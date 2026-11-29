@@ -18,7 +18,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from ocpp_test_suite._framelog import FrameLog, close_text
@@ -36,7 +36,6 @@ from ocpp_test_suite.model import (
     Await,
     Capture,
     Disconnect,
-    Expect,
     Reconnect,
     Scenario,
     Send,
@@ -120,16 +119,28 @@ class _Run:
         except UnresolvedTemplate as exc:
             raise _StepFailed(f"unresolved placeholder '{exc.name}' in the scenario") from None
 
+    @staticmethod
+    def _hook_problem(task: asyncio.Task[HookOutcome]) -> str | None:
+        """Why a finished hook task counts as a failure, or ``None`` when it succeeded."""
+        if task.cancelled():
+            return None
+        error = task.exception()
+        if error is not None:
+            name = task.get_name()
+            return f'trigger hook "{name}" failed unexpectedly: {type(error).__name__}: {error}'
+        outcome = task.result()
+        return outcome.message if outcome.failed else None
+
     def check_hooks(self) -> None:
         for task in self.hooks:
-            if task.done() and not task.cancelled() and task.result().failed:
-                raise _StepFailed(task.result().message)
+            problem = self._hook_problem(task) if task.done() else None
+            if problem:
+                raise _StepFailed(problem)
 
     async def finish_hooks(self) -> None:
-        outcomes = await asyncio.gather(*self.hooks)
-        for outcome in outcomes:
-            if outcome.failed:
-                raise _StepFailed(outcome.message)
+        if self.hooks:
+            await asyncio.wait(self.hooks)
+        self.check_hooks()
 
     async def cancel_hooks(self) -> None:
         for task in self.hooks:
@@ -193,6 +204,7 @@ class _Run:
             step.hook, self.profile.hooks[step.hook], env, self.profile.hooks_timeout
         )
         self.hooks.append(asyncio.ensure_future(coroutine))
+        self.hooks[-1].set_name(step.hook)
 
     def capture(self, step: Capture) -> None:
         if self.last is None:
@@ -207,23 +219,27 @@ class _Run:
 
     async def await_call(self, step: Await) -> None:
         match = self.render(step.match) if step.match is not None else None
-        taken = 0
 
         def found():
-            nonlocal taken
-            for index, (frame, call) in enumerate(self.log.inbound):
-                if call.action == step.action:
-                    taken = index
-                    return frame
+            # The first call of this action that fits; other calls stay for later steps.
+            for index, (_, call) in enumerate(self.log.inbound):
+                if call.action == step.action and (
+                    match is None or mismatch(match, call.payload) is None
+                ):
+                    return index + 1  # truthy even for index 0
 
-        frame = await self.wait_for(found, step.within + self.timing.grace)
-        if frame is None:
-            raise _StepFailed(f"the CSMS did not call {step.action} within {_seconds(step.within)}")
-        _, call = self.log.inbound.pop(taken)
-        self.last = call.payload
-        problem = mismatch(match, call.payload) if match is not None else None
-        if problem:
-            raise _StepFailed(f"{step.action} call did not match: {problem}")
+        taken = await self.wait_for(found, step.within + self.timing.grace)
+        if taken is None:
+            calls = [c for _, c in self.log.inbound if c.action == step.action]
+            if not calls:
+                raise _StepFailed(
+                    f"the CSMS did not call {step.action} within {_seconds(step.within)}"
+                )
+            raise _StepFailed(
+                f"{len(calls)} call(s) of {step.action} arrived, none matched: "
+                f"{mismatch(match, calls[0].payload)}"
+            )
+        self.last = self.log.inbound.pop(taken - 1)[1].payload
 
     async def send(self, step: Send) -> None:
         resends = 0
@@ -231,10 +247,10 @@ class _Run:
             reply = await self.send_once(step)
             if not (step.setup and step.action == "BootNotification"):
                 return
-            status = reply.get("status") if isinstance(reply, dict) else None
+            status = reply.get("status") if reply is not None else None
             if status == self.profile.expected_boot_status:
                 return
-            if status != "Pending" or resends >= BOOT_MAX_RESENDS:
+            if reply is None or status != "Pending" or resends >= BOOT_MAX_RESENDS:
                 raise BootNotAccepted(self._boot_message(status, resends))
             interval = reply.get("interval")
             wait = interval if isinstance(interval, int | float) else 0
@@ -243,21 +259,25 @@ class _Run:
 
     def _boot_message(self, status: Any, resends: int) -> str:
         again = f" after {resends} resend(s)" if resends else ""
+        got = (
+            f"its BootNotification status is {status}{again}"
+            if status is not None
+            else "it sent no BootNotificationResponse (a CallError, or the connection closed)"
+        )
         return (
-            f"The CSMS did not accept station {self.spec.cp_id}: its BootNotification status is "
-            f"{status}{again}, expected_boot_status is {self.profile.expected_boot_status}. "
+            f"The CSMS did not accept station {self.spec.cp_id}: {got}, "
+            f"expected_boot_status is {self.profile.expected_boot_status}. "
             "Check that the station id exists in your CSMS and that the credentials and "
             "security profile match, or set expected_boot_status in ocpp-test.yaml."
         )
 
-    async def send_once(self, step: Send) -> dict:
+    async def send_once(self, step: Send) -> dict | None:
+        """Send once and judge the answer. Returns the reply payload, or ``None`` when the
+        answer was not a CallResult (an expected CallError, or a tolerated close)."""
         payload = self.render(step.payload)
-        expect = Expect(
-            within=step.expect.within,
-            match=self.render(step.expect.match) if step.expect.match is not None else None,
-            call_error=step.expect.call_error,
-            close_is_warn=step.expect.close_is_warn,
-        )
+        match = step.expect.match
+        expect = replace(step.expect, match=self.render(match) if match is not None else None)
+        self.last = None  # a later capture must not read an older reply
         limit = expect.within if expect.within is not None else self.profile.default_timeout
         await self.log.pull()
         mark = self.log.cursor
@@ -278,7 +298,7 @@ class _Run:
             text += f"answering {step.action}"
             if expect.close_is_warn:
                 self.log.problem("warn", text)
-                return {}
+                return None
             raise _StepFailed(text)
         frame, message = hit
         deadline = self.log.sent.get(uid, (step.action, started))[1] + limit
@@ -298,7 +318,7 @@ class _Run:
                     f"{step.action} was answered with CallError {message.code}, "
                     f"expected one of {', '.join(expect.call_error)}"
                 )
-            return {}
+            return None
         if expect.call_error is not None:
             raise _StepFailed(
                 f"{step.action} was answered with a CallResult, "
@@ -326,7 +346,10 @@ class _Run:
 
         hit = await self.wait_for(answered, limit + self.timing.grace)
         if hit is None:
-            self.log.problem("warn", f"no response to the raw frame within {_seconds(limit)}")
+            text = f"the CSMS did not answer the malformed frame within {_seconds(limit)}"
+            if not expect.no_answer_is_warn:
+                raise _StepFailed(text)
+            self.log.problem("warn", text)
             return
         if hit[0] == "closed":
             self.log.stray_closes.remove(hit[1])

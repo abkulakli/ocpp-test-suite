@@ -64,7 +64,12 @@ class FrameLog:
         return any(level == "fail" for level, _ in self.problems)
 
     def _check_schema(
-        self, action: str, kind: Literal["request", "response"], frame: Frame, body: dict
+        self,
+        action: str,
+        kind: Literal["request", "response"],
+        frame: Frame,
+        body: dict,
+        origin: str = "",
     ) -> None:
         if action not in known_actions(self.ocpp):
             return  # an extension action, or a deliberate negative test
@@ -72,7 +77,7 @@ class FrameLog:
         if errors:
             self.problem(
                 "warn" if self.lenient else "fail",
-                f"{action} {kind} (frame {frame.seq}) failed schema validation: "
+                f"{origin}{action} {kind} (frame {frame.seq}) failed schema validation: "
                 + "; ".join(errors),
             )
 
@@ -99,13 +104,15 @@ class FrameLog:
                 self.inbound.append((frame, message))
             self._check_schema(message.action, "request", frame, message.payload)
         elif isinstance(message, CallResult):
+            origin = ""
             if from_station:
                 action = self.csms_calls.get(message.uid)
+                origin = "station reply (simulator): "
             else:
                 action = (self.sent.get(message.uid) or (None, 0.0))[0]
                 self.replies[message.uid] = (frame, message)
             if action is not None:
-                self._check_schema(action, "response", frame, message.payload)
+                self._check_schema(action, "response", frame, message.payload, origin)
         elif not from_station:
             self.replies[message.uid] = (frame, message)
             self.errors.append((frame, message))

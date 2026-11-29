@@ -93,6 +93,14 @@ def test_invalid_values_are_setup_errors(tmp_path, text):
     assert "ocpp-test.yaml" in info.value.message
 
 
+@pytest.mark.parametrize("key", ["default_timeout", "hooks_timeout"])
+@pytest.mark.parametrize("value", [".nan", ".inf", "-.inf"])
+def test_non_finite_numbers_are_rejected_naming_the_key(tmp_path, key, value):
+    with pytest.raises(SetupError) as info:
+        load_profile(write(tmp_path, f"{key}: {value}\n"))
+    assert key in info.value.message
+
+
 def test_unreadable_path_is_setup_error(tmp_path):
     with pytest.raises(SetupError):
         load_profile(tmp_path)  # a directory

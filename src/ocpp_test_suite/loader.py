@@ -117,6 +117,7 @@ def _expect(raw: dict | None) -> Expect:
         match=raw.get("match"),
         call_error=tuple(call_error) if call_error else None,
         close_is_warn=raw.get("close_is_warn", False),
+        no_answer_is_warn=raw.get("no_answer_is_warn", False),
     )
 
 

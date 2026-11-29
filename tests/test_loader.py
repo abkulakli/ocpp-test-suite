@@ -317,6 +317,7 @@ def test_every_step_kind_is_parsed(tmp_path):
             expect:
               call_error: [NotImplemented, GenericError]
               close_is_warn: true
+              no_answer_is_warn: true
               within: 1500ms
           - set_reply: Reset
             call_error: NotSupported
@@ -342,7 +343,7 @@ def test_every_step_kind_is_parsed(tmp_path):
         Send("Heartbeat", {}, Expect(call_error=("NotImplemented",))),
         SendRaw(
             "[2, 'x', 'Nope', {}]",
-            Expect(1.5, None, ("NotImplemented", "GenericError"), True),
+            Expect(1.5, None, ("NotImplemented", "GenericError"), True, True),
         ),
         SetReply("Reset", None, "NotSupported"),
         SetReply("GetLog", None, None),

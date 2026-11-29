@@ -18,12 +18,15 @@ class Expect:
     ``match`` is a subset the reply payload must contain. ``call_error`` lists the error
     codes that count as the right answer (any of them). ``close_is_warn`` makes a CSMS that
     closes the socket instead of answering a ``warn`` rather than a ``fail``.
+    ``no_answer_is_warn`` does the same for a raw frame the CSMS never answers (a ``fail``
+    otherwise).
     """
 
     within: float | None = None
     match: dict | None = None
     call_error: tuple[str, ...] | None = None
     close_is_warn: bool = False
+    no_answer_is_warn: bool = False
 
 
 @dataclass(frozen=True)

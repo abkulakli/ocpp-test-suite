@@ -482,7 +482,13 @@ async def test_send_raw_outcomes():
     silent, _ = await run(
         SendRaw("{", Expect(within=0.2)), behavior=CsmsBehavior(malformed_reply="none")
     )
-    assert silent.status == "warn" and SECONDS.search(silent.reason), silent.reason
+    assert silent.status == "fail" and SECONDS.search(silent.reason), silent.reason
+    quiet_ok, _ = await run(
+        SendRaw("{", Expect(within=0.2, no_answer_is_warn=True)),
+        behavior=CsmsBehavior(malformed_reply="none"),
+    )
+    assert quiet_ok.status == "warn", quiet_ok
+    assert "did not answer the malformed frame" in quiet_ok.reason, quiet_ok.reason
 
     any_error, _ = await run(SendRaw("{", Expect(within=1)))
     assert any_error.status == "pass"
@@ -550,3 +556,110 @@ async def test_running_hook_is_killed_when_the_scenario_fails_first():
     )
     assert result.status == "fail" and "Heartbeat" in result.reason
     assert time.monotonic() - started < 3, "the scenario waited for its running hook"
+
+
+def _csms_call(uid, action, payload):
+    from fake_adapter import encode_call
+
+    return encode_call(uid, action, payload)
+
+
+async def test_await_skips_calls_that_do_not_match_and_takes_one_that_does():
+    async def script(station):
+        for uid, key in (("c1", "A"), ("c2", "B")):
+            station.emit(
+                "from_csms", _csms_call(uid, "ChangeConfiguration", {"key": key, "value": "1"})
+            )
+
+    result, _ = await run(
+        Await("ChangeConfiguration", 1, match={"key": "B"}),
+        Capture({"k": "$.key"}),
+        Await("ChangeConfiguration", 1, match={"key": "A"}),
+        adapter=FakeAdapter(script),
+    )
+    assert result.status == "pass", result.reason
+
+
+async def test_await_timeout_reports_how_many_calls_arrived_and_why_none_matched():
+    async def script(station):
+        for uid in ("c1", "c2"):
+            station.emit(
+                "from_csms", _csms_call(uid, "ChangeConfiguration", {"key": "A", "value": "1"})
+            )
+
+    result, _ = await run(
+        Await("ChangeConfiguration", 0.2, match={"key": "C"}), adapter=FakeAdapter(script)
+    )
+    assert result.status == "fail"
+    assert "2 call(s) of ChangeConfiguration arrived, none matched" in result.reason
+    assert "key: expected 'C', got 'A'" in result.reason, result.reason
+    none, _ = await run(Await("ChangeConfiguration", 0.2, match={"key": "C"}))
+    assert "did not call ChangeConfiguration" in none.reason
+
+
+async def test_hook_that_exits_but_leaves_a_background_child_is_not_a_timeout():
+    profile = Profile(hooks={"h": "sleep 2 & echo done >&2; exit 0"}, hooks_timeout=5)
+    started = time.monotonic()
+    result, _ = await run(Trigger("h"), profile=profile)
+    assert result.status == "pass", result.reason
+    assert time.monotonic() - started < 3
+
+
+async def test_hook_that_cannot_be_spawned_fails_with_a_reason(monkeypatch):
+    import ocpp_test_suite._hooks as hooks
+
+    async def boom(*args, **kwargs):
+        raise OSError("no sh here")
+
+    monkeypatch.setattr(hooks.asyncio, "create_subprocess_exec", boom)
+    result, _ = await run(Trigger("h"), profile=Profile(hooks={"h": "true"}))
+    assert result.status == "fail"
+    assert 'trigger hook "h"' in result.reason and "no sh here" in result.reason, result.reason
+
+
+async def test_unexpected_hook_task_error_fails_with_a_reason(monkeypatch):
+    import ocpp_test_suite.executor as executor
+
+    async def broken(*args, **kwargs):
+        raise RuntimeError("internal")
+
+    monkeypatch.setattr(executor, "run_hook", broken)
+    at_end, _ = await run(Trigger("h"), profile=Profile(hooks={"h": "true"}))
+    assert at_end.status == "fail"
+    assert 'trigger hook "h"' in at_end.reason and "internal" in at_end.reason
+    during, _ = await run(Trigger("h"), Await("Reset", 1), profile=Profile(hooks={"h": "true"}))
+    assert during.status == "fail" and "internal" in during.reason
+
+
+async def test_capture_after_a_call_error_does_not_read_the_previous_reply():
+    result, _ = await run(
+        Send("Heartbeat"),
+        Send("NoSuchAction", expect=Expect(call_error=("NotImplemented",))),
+        Capture({"x": "$.currentTime"}),
+    )
+    assert result.status == "fail" and "nothing to read" in result.reason, result.reason
+
+
+async def test_schema_failure_in_a_station_reply_is_labelled_as_the_simulator():
+    async def script(station):
+        station.emit(
+            "from_csms", _csms_call("c1", "ChangeConfiguration", {"key": "A", "value": "1"})
+        )
+        station.emit("to_csms", '[3,"c1",{"status":"Nope"}]')
+
+    result, _ = await run(Sleep(0.05), adapter=FakeAdapter(script))
+    assert result.status == "fail"
+    assert "station reply (simulator)" in result.reason, result.reason
+    assert "status" in result.reason
+
+
+async def test_boot_without_a_response_message_is_named_as_such():
+    async def script(station):
+        station.reply_for = lambda action, payload: None
+
+    adapter = FakeAdapter(script)
+    step = Send("BootNotification", BOOT, Expect(call_error=("NotImplemented",)), setup=True)
+    with pytest.raises(BootNotAccepted) as info:
+        await run_scenario(scenario(step), adapter, spec("CPX"), Profile(), False, timing=FAST)
+    assert "no BootNotificationResponse" in info.value.message
+    assert "status None" not in info.value.message and "CPX" in info.value.message

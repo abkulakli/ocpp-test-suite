@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
@@ -79,7 +80,7 @@ def _string_map(path: Path, key: str, value: Any) -> dict[str, str]:
 
 def _number(path: Path, key: str, value: Any, *, integer: bool, minimum: float) -> Any:
     ok = isinstance(value, int) if integer else isinstance(value, int | float)
-    if not ok or isinstance(value, bool) or value < minimum:
+    if not ok or isinstance(value, bool) or not math.isfinite(value) or value < minimum:
         kind = "an integer" if integer else "a number"
         raise _error(path, f"'{key}' must be {kind} >= {minimum:g}")
     return value if integer else float(value)
