@@ -448,3 +448,21 @@ def test_bad_any_of_is_a_scenario_error_naming_the_step(tmp_path, alternatives, 
 def test_a_key_that_merely_starts_with_a_dollar_is_not_checked(tmp_path):
     steps = "  - send: Heartbeat\n    expect:\n      match:\n        $other: 1"
     assert load_one(tmp_path, steps)
+
+
+def test_an_unreadable_file_is_reported_with_the_system_reason(tmp_path, monkeypatch):
+    from ocpp_test_suite.loader import _read_yaml
+
+    folder = tmp_path / "dir.yaml"
+    folder.mkdir()
+    with pytest.raises(ScenarioFileError) as info:
+        _read_yaml(folder)
+    assert "cannot read file: Is a directory" in str(info.value)
+
+    def refuse(self, *args, **kwargs):
+        raise OSError("disk went away")
+
+    monkeypatch.setattr(Path, "read_text", refuse)
+    with pytest.raises(ScenarioFileError) as info:
+        _read_yaml(tmp_path / "x.yaml")
+    assert "cannot read file: disk went away" in str(info.value)
