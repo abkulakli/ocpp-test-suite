@@ -1,0 +1,124 @@
+"""The ``ocpp-test.yaml`` profile: station identity, tokens, ids, timeouts and trigger hooks."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from ocpp_test_suite.adapters import SetupError
+
+_DEFAULT_STATION = {"vendor": "OpenOCPPTest", "model": "VirtualCP", "serial": "OTS-0001"}
+
+
+@dataclass(frozen=True)
+class Profile:
+    station: dict[str, str] = field(default_factory=lambda: dict(_DEFAULT_STATION))
+    id_tokens: dict[str, str] = field(default_factory=dict)
+    connector_id: int = 1
+    evse_id: int = 1
+    expected_boot_status: str = "Accepted"
+    default_timeout: float = 5.0
+    hooks: dict[str, str] = field(default_factory=dict)
+    hooks_timeout: float = 30.0
+    security_profile: int = 0
+
+    def context(self) -> dict[str, Any]:
+        """Names a scenario can use in ``{{...}}`` placeholders.
+
+        ``station``, ``id_token`` (also ``id_tokens``), ``connector_id`` and ``evse_id`` are
+        available at the top level, and everything except the hooks under ``profile``.
+        """
+        public = {f.name: getattr(self, f.name) for f in fields(self) if f.name not in ("hooks",)}
+        return {
+            "profile": public,
+            "station": self.station,
+            "id_token": self.id_tokens,
+            "id_tokens": self.id_tokens,
+            "connector_id": self.connector_id,
+            "evse_id": self.evse_id,
+        }
+
+    def has(self, requirement: str) -> bool:
+        """Whether a ``requires`` key (``hooks.remote_start``, ``id_token.valid``) is set."""
+        current: Any = {
+            "station": self.station,
+            "id_token": self.id_tokens,
+            "id_tokens": self.id_tokens,
+            "hooks": self.hooks,
+            "connector_id": self.connector_id,
+            "evse_id": self.evse_id,
+            "expected_boot_status": self.expected_boot_status,
+            "default_timeout": self.default_timeout,
+            "hooks_timeout": self.hooks_timeout,
+            "security_profile": self.security_profile,
+        }
+        for part in requirement.split("."):
+            if not isinstance(current, dict) or part not in current:
+                return False
+            current = current[part]
+        return current is not None and current != "" and current != {}
+
+
+KEYS = tuple(f.name for f in fields(Profile))
+
+
+def _error(path: Path, message: str) -> SetupError:
+    return SetupError(f"{path}: {message}")
+
+
+def _string_map(path: Path, key: str, value: Any) -> dict[str, str]:
+    if not isinstance(value, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) and v for k, v in value.items()
+    ):
+        raise _error(path, f"'{key}' must map names to non-empty strings")
+    return dict(value)
+
+
+def _number(path: Path, key: str, value: Any, *, integer: bool, minimum: float) -> Any:
+    ok = isinstance(value, int) if integer else isinstance(value, int | float)
+    if not ok or isinstance(value, bool) or value < minimum:
+        kind = "an integer" if integer else "a number"
+        raise _error(path, f"'{key}' must be {kind} >= {minimum:g}")
+    return value if integer else float(value)
+
+
+def load_profile(path: Path | str | None) -> Profile:
+    """Read a profile file; ``None`` gives the defaults. Problems are :class:`SetupError`."""
+    if path is None:
+        return Profile()
+    path = Path(path)
+    if not path.is_file():
+        raise SetupError(f"Profile file not found: {path}")
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        raise _error(path, f"cannot read the profile: {exc}") from exc
+    if raw is None:
+        return Profile()
+    if not isinstance(raw, dict):
+        raise _error(path, "the profile must be a mapping of keys to values")
+    unknown = sorted(str(k) for k in raw if k not in KEYS)
+    if unknown:
+        raise _error(path, f"unknown key(s) {', '.join(unknown)}. Allowed keys: {', '.join(KEYS)}")
+    values: dict[str, Any] = {}
+    for key, value in raw.items():
+        if key in ("station", "id_tokens", "hooks"):
+            values[key] = _string_map(path, key, value)
+        elif key in ("connector_id", "evse_id"):
+            values[key] = _number(path, key, value, integer=True, minimum=0)
+        elif key == "security_profile":
+            values[key] = _number(path, key, value, integer=True, minimum=0)
+            if values[key] > 3:
+                raise _error(path, "'security_profile' must be 0, 1, 2 or 3")
+        elif key in ("default_timeout", "hooks_timeout"):
+            values[key] = _number(path, key, value, integer=False, minimum=0.001)
+        elif not isinstance(value, str) or not value:
+            raise _error(path, f"'{key}' must be a non-empty string")
+        else:
+            values[key] = value
+    if "station" in values:
+        values["station"] = {**_DEFAULT_STATION, **values["station"]}
+    return Profile(**values)

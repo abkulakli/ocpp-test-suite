@@ -1,0 +1,118 @@
+"""Profile loading: defaults, validation and requirement lookup."""
+
+from __future__ import annotations
+
+import pytest
+
+from ocpp_test_suite.adapters import SetupError
+from ocpp_test_suite.profile import Profile, load_profile
+
+
+def write(tmp_path, text):
+    path = tmp_path / "ocpp-test.yaml"
+    path.write_text(text)
+    return path
+
+
+def test_defaults_when_no_path():
+    p = load_profile(None)
+    assert p.station == {"vendor": "OpenOCPPTest", "model": "VirtualCP", "serial": "OTS-0001"}
+    assert p.id_tokens == {} and p.hooks == {}
+    assert (p.connector_id, p.evse_id) == (1, 1)
+    assert p.expected_boot_status == "Accepted"
+    assert p.default_timeout == 5.0 and p.hooks_timeout == 30.0 and p.security_profile == 0
+
+
+def test_loads_every_key(tmp_path):
+    path = write(
+        tmp_path,
+        """
+station: {vendor: V, model: M, serial: S}
+id_tokens: {valid: A, invalid: B}
+connector_id: 2
+evse_id: 3
+expected_boot_status: Rejected
+default_timeout: 7
+hooks: {remote_start: "echo hi"}
+hooks_timeout: 4.5
+security_profile: 1
+""",
+    )
+    p = load_profile(path)
+    assert p.station == {"vendor": "V", "model": "M", "serial": "S"}
+    assert p.id_tokens == {"valid": "A", "invalid": "B"}
+    assert (p.connector_id, p.evse_id, p.security_profile) == (2, 3, 1)
+    assert p.expected_boot_status == "Rejected"
+    assert p.default_timeout == 7.0 and p.hooks_timeout == 4.5
+    assert p.hooks == {"remote_start": "echo hi"}
+
+
+def test_partial_station_is_merged_over_defaults(tmp_path):
+    p = load_profile(write(tmp_path, "station: {vendor: Acme}\n"))
+    assert p.station == {"vendor": "Acme", "model": "VirtualCP", "serial": "OTS-0001"}
+
+
+def test_empty_file_gives_defaults(tmp_path):
+    assert load_profile(write(tmp_path, "")) == Profile()
+
+
+def test_profile_unknown_key(tmp_path):
+    with pytest.raises(SetupError) as info:
+        load_profile(write(tmp_path, "bogus_key: 1\nother: 2\n"))
+    assert "bogus_key" in info.value.message and "other" in info.value.message
+
+
+def test_missing_explicit_path_names_it(tmp_path):
+    with pytest.raises(SetupError) as info:
+        load_profile(tmp_path / "nope.yaml")
+    assert "nope.yaml" in info.value.message
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- a\n- b\n",
+        "key: [unclosed\n",
+        "station: nope\n",
+        "id_tokens: [a]\n",
+        "id_tokens: {valid: 5}\n",
+        "hooks: {x: 3}\n",
+        "hooks: {x: ''}\n",
+        "connector_id: one\n",
+        "connector_id: true\n",
+        "default_timeout: 0\n",
+        "default_timeout: fast\n",
+        "hooks_timeout: -1\n",
+        "expected_boot_status: ''\n",
+        "security_profile: 7\n",
+    ],
+)
+def test_invalid_values_are_setup_errors(tmp_path, text):
+    with pytest.raises(SetupError) as info:
+        load_profile(write(tmp_path, text))
+    assert "ocpp-test.yaml" in info.value.message
+
+
+def test_unreadable_path_is_setup_error(tmp_path):
+    with pytest.raises(SetupError):
+        load_profile(tmp_path)  # a directory
+
+
+def test_has_hooks_and_tokens():
+    p = Profile(id_tokens={"valid": "A"}, hooks={"remote_start": "x", "empty": ""})
+    assert p.has("hooks.remote_start")
+    assert not p.has("hooks.remote_stop")
+    assert not p.has("hooks.empty")
+    assert p.has("id_token.valid") and p.has("id_tokens.valid")
+    assert not p.has("id_token.invalid")
+    assert p.has("station.vendor") and p.has("connector_id")
+    assert not p.has("nothing")
+
+
+def test_context_exposes_station_tokens_and_ids():
+    p = Profile(id_tokens={"valid": "A"})
+    ctx = p.context()
+    assert ctx["station"]["vendor"] == "OpenOCPPTest"
+    assert ctx["id_token"] == {"valid": "A"} == ctx["profile"]["id_tokens"]
+    assert ctx["profile"]["connector_id"] == 1 and ctx["evse_id"] == 1
+    assert "hooks" not in ctx["profile"]

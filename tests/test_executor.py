@@ -1,0 +1,552 @@
+"""Scenario executor over the fake adapter: log-based checks, boot handling and hooks."""
+
+from __future__ import annotations
+
+import re
+import shlex
+import time
+from pathlib import Path
+
+import pytest
+from fake_adapter import CsmsBehavior, FakeAdapter
+
+from ocpp_test_suite.adapters import (
+    ALL_CAPABILITIES,
+    AdapterSetupError,
+    QuotaExceeded,
+    SetupError,
+    StationSpec,
+)
+from ocpp_test_suite.executor import BootNotAccepted, ScenarioResult, Timing, run_scenario
+from ocpp_test_suite.model import (
+    Await,
+    Capture,
+    Disconnect,
+    Expect,
+    Reconnect,
+    Scenario,
+    Send,
+    SendRaw,
+    SetReply,
+    Sleep,
+    Trigger,
+)
+from ocpp_test_suite.profile import Profile
+
+FAST = Timing(poll_interval=0.01, grace=0.3, boot_interval_bounds=(0.0, 0.05))
+HOOK = Path(__file__).parent / "acceptance" / "hooks" / "fake_csms_call.sh"
+SECONDS = re.compile(r"\d+(\.\d+)?\s*s\b")
+
+BOOT = {"chargePointVendor": "V", "chargePointModel": "M"}
+
+
+def scenario(*steps, requires=(), needs=ALL_CAPABILITIES, ocpp="1.6") -> Scenario:
+    return Scenario(
+        id="v16.core.test",
+        title="A test",
+        ocpp=ocpp,
+        spec_refs=("1.6:4.1",),
+        summary="s",
+        tags=(),
+        requires=tuple(requires),
+        needs=frozenset(needs),
+        steps=tuple(steps),
+        source=Path("test.yaml"),
+    )
+
+
+def spec(cp_id="CP1") -> StationSpec:
+    return StationSpec("wss://csms.example.test/ocpp", cp_id, "1.6", None, 0, {})
+
+
+def boot(**kwargs) -> Send:
+    return Send("BootNotification", BOOT, setup=True, **kwargs)
+
+
+async def run(
+    *steps,
+    behavior=None,
+    profile=None,
+    lenient=False,
+    adapter=None,
+    requires=(),
+    needs=ALL_CAPABILITIES,
+    timing=FAST,
+) -> tuple[ScenarioResult, FakeAdapter]:
+    adapter = adapter or FakeAdapter(behavior or CsmsBehavior())
+    result = await run_scenario(
+        scenario(*steps, requires=requires, needs=needs),
+        adapter,
+        spec(),
+        profile or Profile(),
+        lenient,
+        timing=timing,
+    )
+    return result, adapter
+
+
+async def test_send_match_pass_and_mismatch_fail():
+    ok, adapter = await run(Send("Heartbeat", expect=Expect(match={}, within=1)))
+    assert ok.status == "pass" and ok.reason == "", ok
+    assert [f.direction for f in ok.frames if f.direction != "event"] == ["to_csms", "from_csms"]
+    assert ok.spec_refs == ("1.6:4.1",) and ok.scenario_id == "v16.core.test"
+    assert ok.title == "A test" and ok.duration_s >= 0
+    assert adapter.closed == ["fake-station-1"]
+
+    good, _ = await run(Send("BootNotification", BOOT, Expect(match={"status": "Accepted"})))
+    assert good.status == "pass"
+    bad, _ = await run(
+        Send("BootNotification", BOOT, Expect(match={"status": "Rejected"})),
+    )
+    assert bad.status == "fail"
+    assert "status" in bad.reason and "Accepted" in bad.reason
+
+
+async def test_send_timeout_names_action():
+    result, _ = await run(
+        Send("Heartbeat", expect=Expect(within=0.3)), behavior=CsmsBehavior(no_reply_to="Heartbeat")
+    )
+    assert result.status == "fail"
+    assert "Heartbeat" in result.reason and SECONDS.search(result.reason), result.reason
+
+
+async def test_default_timeout_comes_from_the_profile():
+    result, _ = await run(
+        Send("Heartbeat"),
+        behavior=CsmsBehavior(no_reply_to="Heartbeat"),
+        profile=Profile(default_timeout=0.25),
+    )
+    assert result.status == "fail" and "0.25s" in result.reason, result.reason
+
+
+async def test_late_response_reported_as_late():
+    behavior = CsmsBehavior(reply_stamp_late_s=60.0, late_reply_to="Heartbeat")
+    started = time.monotonic()
+    result, _ = await run(Send("Heartbeat", expect=Expect(within=1)), behavior=behavior)
+    assert result.status == "fail" and "late by" in result.reason, result.reason
+    assert re.search(r"late by 5\d{4} ms", result.reason), result.reason
+    assert time.monotonic() - started < 1, "a visible late reply must fail without waiting"
+
+
+async def test_log_lag_tolerated():
+    result, _ = await run(
+        Send("Heartbeat", expect=Expect(within=1)), behavior=CsmsBehavior(log_lag_s=0.15)
+    )
+    assert result.status == "pass", result.reason
+
+
+async def test_unsolicited_calls_ignored_for_matching():
+    result, _ = await run(
+        Send("BootNotification", BOOT, Expect(match={"status": "Accepted"})),
+        Send("Heartbeat"),
+        behavior=CsmsBehavior(send_unsolicited_get_configuration=True),
+    )
+    assert result.status == "pass", result.reason
+    assert any("GetConfiguration" in f.text for f in result.frames if f.direction == "from_csms")
+
+
+async def test_call_error_expectation():
+    behavior = CsmsBehavior()
+    right, _ = await run(
+        Send("NoSuchAction", expect=Expect(call_error=("NotImplemented", "NotSupported"))),
+        behavior=behavior,
+    )
+    assert right.status == "pass", right.reason
+    wrong_code, _ = await run(
+        Send("NoSuchAction", expect=Expect(call_error=("ProtocolError",))), behavior=behavior
+    )
+    assert wrong_code.status == "fail" and "NotImplemented" in wrong_code.reason
+    unexpected, _ = await run(Send("NoSuchAction"), behavior=behavior)
+    assert unexpected.status == "fail" and "NotImplemented" in unexpected.reason
+    result_instead, _ = await run(Send("Heartbeat", expect=Expect(call_error=("InternalError",))))
+    assert result_instead.status == "fail" and "CallResult" in result_instead.reason
+
+
+async def test_close_instead_of_answer_fails_or_warns():
+    behavior = CsmsBehavior(unknown_action_reply="close")
+    failing, _ = await run(Send("NoSuchAction"), behavior=behavior)
+    assert failing.status == "fail" and "1002" in failing.reason, failing.reason
+    warning, _ = await run(
+        Send("NoSuchAction", expect=Expect(close_is_warn=True)), behavior=behavior
+    )
+    assert warning.status == "warn" and "1002" in warning.reason
+
+
+async def test_schema_error_strict_and_lenient():
+    behavior = CsmsBehavior(invalid_heartbeat_payload=True)
+    strict, _ = await run(Send("Heartbeat"), behavior=behavior)
+    assert strict.status == "fail"
+    assert "currentTime" in strict.reason and "Heartbeat" in strict.reason, strict.reason
+    assert any(f.text == '{"currentTime":12345}' or "12345" in f.text for f in strict.frames)
+    lenient, _ = await run(Send("Heartbeat"), behavior=behavior, lenient=True)
+    assert lenient.status == "warn" and "currentTime" in lenient.reason
+
+
+async def test_invalid_request_payload_is_a_schema_failure():
+    result, _ = await run(Send("BootNotification", {"chargePointVendor": "V"}))
+    assert result.status == "fail" and "chargePointModel" in result.reason, result.reason
+
+
+async def test_schema_check_skips_actions_without_a_schema():
+    result, _ = await run(
+        Send("NoSuchAction", expect=Expect(call_error=("NotImplemented",))),
+    )
+    assert result.status == "pass", result.reason
+
+
+async def test_malformed_frame_from_csms_fails():
+    async def script(station):
+        station.emit("from_csms", "not json at all")
+
+    result, _ = await run(Sleep(0.05), adapter=FakeAdapter(script))
+    assert result.status == "fail" and "malformed" in result.reason.lower(), result.reason
+
+
+async def test_set_reply_then_await_and_capture(tmp_path):
+    adapter = FakeAdapter(queue_dir=tmp_path)
+    profile = Profile(
+        id_tokens={"valid": "VALID-TOKEN-1"},
+        hooks={
+            "remote_start": f"FAKE_CSMS_QUEUE={shlex.quote(str(tmp_path))} sh {HOOK} "
+            "RemoteStartTransaction"
+        },
+        default_timeout=1,
+    )
+    result, _ = await run(
+        SetReply("RemoteStartTransaction", reply={"status": "Accepted"}),
+        Trigger("remote_start"),
+        Await("RemoteStartTransaction", 1, match={"connectorId": 1}),
+        Capture({"tag": "$.idTag"}),
+        Send(
+            "Authorize",
+            {"idTag": "{{tag}}"},
+            Expect(match={"idTagInfo": {"status": "Accepted"}}),
+        ),
+        adapter=adapter,
+        profile=profile,
+        requires=("hooks.remote_start",),
+    )
+    assert result.status == "pass", result.reason
+    assert adapter.stations["fake-station-1"].overrides == {
+        "RemoteStartTransaction": ({"status": "Accepted"}, None)
+    }
+
+
+async def test_set_reply_call_error_and_default_restore():
+    adapter = FakeAdapter()
+    result, _ = await run(
+        SetReply("Reset", call_error="NotSupported"), SetReply("Reset"), adapter=adapter
+    )
+    assert result.status == "pass"
+    assert adapter.stations["fake-station-1"].overrides == {}
+
+
+async def test_await_timeout_and_mismatch_and_capture_errors(tmp_path):
+    hook = f"FAKE_CSMS_QUEUE={shlex.quote(str(tmp_path))} sh {HOOK} Reset Hard"
+    profile = Profile(hooks={"reset_hard": hook}, default_timeout=1)
+
+    timeout, _ = await run(Await("Reset", 0.2))
+    assert timeout.status == "fail" and "Reset" in timeout.reason and SECONDS.search(timeout.reason)
+
+    mismatch, _ = await run(
+        Trigger("reset_hard"),
+        Await("Reset", 1, match={"type": "Soft"}),
+        adapter=FakeAdapter(queue_dir=tmp_path),
+        profile=profile,
+    )
+    assert mismatch.status == "fail" and "type" in mismatch.reason, mismatch.reason
+
+    no_last, _ = await run(Capture({"x": "$.y"}))
+    assert no_last.status == "fail" and "capture" in no_last.reason.lower()
+
+    missing, _ = await run(Send("Heartbeat"), Capture({"x": "$.nothing"}))
+    assert missing.status == "fail" and "nothing" in missing.reason
+
+    bad_path, _ = await run(Send("Heartbeat"), Capture({"x": "nothing"}))
+    assert bad_path.status == "fail" and "JSONPath" in bad_path.reason
+
+
+async def test_capture_feeds_later_templates():
+    result, _ = await run(
+        Send("BootNotification", BOOT),
+        Capture({"boot_status": "$.status"}),
+        Send(
+            "DataTransfer",
+            {
+                "vendorId": "x",
+                "data": "{{boot_status}}-{{station.vendor}}-{{profile.connector_id}}",
+            },
+            Expect(match={"status": "UnknownVendorId"}),
+        ),
+    )
+    assert result.status == "pass", result.reason
+    sent = [f.text for f in result.frames if f.direction == "to_csms"][-1]
+    assert "Accepted-OpenOCPPTest-1" in sent
+
+
+async def test_unresolved_template_fails_the_scenario():
+    result, _ = await run(Send("Heartbeat", {"x": "{{nope}}"}))
+    assert result.status == "fail" and "nope" in result.reason
+
+
+async def test_requires_and_capability_skips_without_opening_station():
+    adapter = FakeAdapter()
+    skipped, _ = await run(
+        Send("Heartbeat"), adapter=adapter, requires=("id_token.valid", "hooks.remote_start")
+    )
+    assert skipped.status == "skipped"
+    assert skipped.reason == "needs id_token.valid, hooks.remote_start in ocpp-test.yaml"
+    assert adapter.opened == [] and adapter.open_attempts == 0
+
+    limited = FakeAdapter(capabilities={"send", "frames"})
+    cap, _ = await run(
+        SendRaw("x"),
+        Disconnect(),
+        adapter=limited,
+        needs={"send", "frames", "send_raw", "disconnect"},
+    )
+    assert cap.status == "skipped"
+    assert cap.reason == "not supported by fake: disconnect, send_raw"
+    assert limited.open_attempts == 0
+
+
+async def test_trigger_without_a_hook_is_skipped_before_any_station():
+    result, adapter = await run(Trigger("remote_start"))
+    assert result.status == "skipped" and "needs hooks.remote_start" in result.reason
+    assert adapter.open_attempts == 0
+
+
+async def test_capability_raised_mid_run_is_a_skip():
+    limited = FakeAdapter(capabilities={"send", "frames"})
+    result, _ = await run(SendRaw("x"), adapter=limited, needs={"send", "frames"})
+    assert result.status == "skipped" and "send_raw" in result.reason
+    assert limited.closed == ["fake-station-1"]
+
+
+async def test_boot_pending_then_accepted():
+    result, adapter = await run(
+        boot(), Send("Heartbeat"), behavior=CsmsBehavior(boot_pending_times=1)
+    )
+    assert result.status == "pass", result.reason
+    assert adapter.calls("BootNotification") == 2
+
+
+async def test_boot_pending_resend_waits_the_clamped_interval():
+    timing = Timing(poll_interval=0.01, grace=0.3, boot_interval_bounds=(0.2, 0.2))
+    started = time.monotonic()
+    result, adapter = await run(boot(), behavior=CsmsBehavior(boot_pending_times=1), timing=timing)
+    assert result.status == "pass" and time.monotonic() - started >= 0.2
+    assert adapter.calls("BootNotification") == 2
+
+
+async def test_boot_pending_forever_raises_after_three_resends():
+    adapter = FakeAdapter(CsmsBehavior(boot_status="Pending"))
+    with pytest.raises(BootNotAccepted) as info:
+        await run_scenario(scenario(boot()), adapter, spec("CPX"), Profile(), False, timing=FAST)
+    assert adapter.calls("BootNotification") == 4
+    message = info.value.message
+    assert "CPX" in message and "Pending" in message and "expected_boot_status" in message
+    assert isinstance(info.value, SetupError)
+    assert adapter.closed == ["fake-station-1"]
+
+
+async def test_boot_rejected_raises():
+    adapter = FakeAdapter(CsmsBehavior(boot_status="Rejected"))
+    with pytest.raises(BootNotAccepted) as info:
+        await run_scenario(scenario(boot()), adapter, spec("CPX"), Profile(), False, timing=FAST)
+    assert adapter.calls("BootNotification") == 1
+    for needle in ("CPX", "Rejected", "Accepted", "expected_boot_status"):
+        assert needle in info.value.message
+    assert adapter.closed == ["fake-station-1"]
+
+
+async def test_expected_boot_status_rejected_passes():
+    result, _ = await run(
+        boot(),
+        Send("Heartbeat"),
+        behavior=CsmsBehavior(boot_status="Rejected"),
+        profile=Profile(expected_boot_status="Rejected"),
+    )
+    assert result.status == "pass", result.reason
+
+
+async def test_non_setup_boot_is_checked_like_any_send():
+    result, adapter = await run(
+        Send("BootNotification", BOOT, Expect(match={"status": "Accepted"})),
+        behavior=CsmsBehavior(boot_status="Rejected"),
+    )
+    assert result.status == "fail" and adapter.calls("BootNotification") == 1
+
+
+async def test_failing_setup_step_aborts_the_run():
+    adapter = FakeAdapter(CsmsBehavior(no_reply_to="BootNotification"))
+    with pytest.raises(SetupError) as info:
+        await run_scenario(
+            scenario(Send("BootNotification", BOOT, Expect(within=0.2), setup=True)),
+            adapter,
+            spec("CPX"),
+            Profile(),
+            False,
+            timing=FAST,
+        )
+    assert "CPX" in info.value.message and "BootNotification" in info.value.message
+    assert adapter.closed == ["fake-station-1"]
+
+
+async def test_hook_env_failure_timeout(tmp_path):
+    out = tmp_path / "env.txt"
+    env_hook = f"printenv | grep '^OCPP_' | sort > {shlex.quote(str(out))}"
+    profile = Profile(id_tokens={"valid": "TOK"}, connector_id=2, evse_id=3, hooks={"h": env_hook})
+    ok, _ = await run(
+        Send("BootNotification", BOOT, Expect(match={"status": "Accepted"})),
+        Capture({"transaction_id": "$.status"}),
+        Trigger("h"),
+        profile=profile,
+    )
+    assert ok.status == "pass", ok.reason
+    env = dict(line.split("=", 1) for line in out.read_text().splitlines())
+    assert env == {
+        "OCPP_CP_ID": "CP1",
+        "OCPP_EVSE_ID": "3",
+        "OCPP_CONNECTOR_ID": "2",
+        "OCPP_ID_TOKEN": "TOK",
+        "OCPP_TRANSACTION_ID": "Accepted",
+    }
+
+    failing = Profile(hooks={"h": "echo 'admin api down' >&2; exit 3"}, default_timeout=1)
+    bad, _ = await run(Trigger("h"), Await("Reset", 1), profile=failing)
+    assert bad.status == "fail"
+    assert bad.reason == 'trigger hook "h" exited 3: admin api down', bad.reason
+
+    spew = "python3 -c \"import sys; sys.stderr.write('x'*2000+'END')\"; exit 4"
+    long_err = Profile(hooks={"h": spew})
+    tail, _ = await run(Trigger("h"), profile=long_err)
+    assert tail.status == "fail" and tail.reason.endswith("END")
+    assert len(tail.reason) < 600
+
+    hanging = Profile(hooks={"h": "sleep 30"}, hooks_timeout=0.3, default_timeout=5)
+    started = time.monotonic()
+    slow, _ = await run(Trigger("h"), Await("Reset", 5), profile=hanging)
+    assert time.monotonic() - started < 3, "the hanging hook held the scenario"
+    assert slow.status == "fail" and 'trigger hook "h"' in slow.reason
+    assert "timed out" in slow.reason
+
+
+async def test_hook_failure_is_found_at_scenario_end():
+    profile = Profile(hooks={"h": "echo oops >&2; exit 1"})
+    result, _ = await run(Trigger("h"), profile=profile)
+    assert result.status == "fail" and 'trigger hook "h" exited 1: oops' in result.reason
+
+
+async def test_hook_with_no_stderr_still_names_the_exit_code():
+    result, _ = await run(Trigger("h"), profile=Profile(hooks={"h": "exit 5"}))
+    assert result.status == "fail" and "exited 5" in result.reason
+
+
+async def test_unexpected_close_fails():
+    async def script(station):
+        station.close(1006, "gone")
+
+    result, adapter = await run(Sleep(0.05), adapter=FakeAdapter(script))
+    assert result.status == "fail" and "1006" in result.reason and "gone" in result.reason
+    assert adapter.closed == ["fake-station-1"]
+
+
+async def test_planned_disconnect_and_reconnect_are_not_failures():
+    result, _ = await run(Send("Heartbeat"), Disconnect(), Reconnect(), Send("Heartbeat"))
+    assert result.status == "pass", result.reason
+    assert [f.event for f in result.frames if f.direction == "event"] == [
+        "connected",
+        "closed",
+        "connected",
+    ]
+
+
+async def test_send_raw_outcomes():
+    expect = Expect(call_error=("FormationViolation",), close_is_warn=True)
+    ok, _ = await run(SendRaw('["truncated', expect))
+    assert ok.status == "pass", ok.reason
+
+    wrong, _ = await run(SendRaw("{", expect), behavior=CsmsBehavior(malformed_reply="wrong_code"))
+    assert wrong.status == "fail" and "InternalError" in wrong.reason
+
+    closed, _ = await run(SendRaw("{", expect), behavior=CsmsBehavior(malformed_reply="close"))
+    assert closed.status == "warn" and "1002" in closed.reason
+
+    hard_close, _ = await run(
+        SendRaw("{", Expect(call_error=("FormationViolation",))),
+        behavior=CsmsBehavior(malformed_reply="close"),
+    )
+    assert hard_close.status == "fail"
+
+    silent, _ = await run(
+        SendRaw("{", Expect(within=0.2)), behavior=CsmsBehavior(malformed_reply="none")
+    )
+    assert silent.status == "warn" and SECONDS.search(silent.reason), silent.reason
+
+    any_error, _ = await run(SendRaw("{", Expect(within=1)))
+    assert any_error.status == "pass"
+
+
+async def test_sleep_step_waits():
+    started = time.monotonic()
+    result, _ = await run(Sleep(0.2))
+    assert result.status == "pass" and time.monotonic() - started >= 0.2
+
+
+async def test_station_closed_even_on_error():
+    failing, adapter = await run(
+        Send("Heartbeat"), behavior=CsmsBehavior(invalid_heartbeat_payload=True)
+    )
+    assert failing.status == "fail" and adapter.closed == ["fake-station-1"]
+    assert adapter.open_now == set()
+
+    async def explode(station):
+        raise RuntimeError("script failed")
+
+    adapter = FakeAdapter(explode)
+    with pytest.raises(RuntimeError):
+        await run_scenario(scenario(Sleep(0)), adapter, spec(), Profile(), False, timing=FAST)
+
+
+async def test_setup_errors_propagate_and_station_is_closed():
+    quota = FakeAdapter(CsmsBehavior(quota_after_stations=0))
+    with pytest.raises(QuotaExceeded):
+        await run_scenario(scenario(Sleep(0)), quota, spec(), Profile(), False, timing=FAST)
+    unreachable = FakeAdapter(CsmsBehavior(reachable=False))
+    with pytest.raises(AdapterSetupError):
+        await run_scenario(scenario(Sleep(0)), unreachable, spec(), Profile(), False, timing=FAST)
+
+    mid = FakeAdapter(CsmsBehavior(quota_after_frames=1))
+    with pytest.raises(QuotaExceeded):
+        await run_scenario(
+            scenario(Send("Heartbeat"), Send("Heartbeat")),
+            mid,
+            spec(),
+            Profile(),
+            False,
+            timing=FAST,
+        )
+    assert mid.closed == ["fake-station-1"]
+
+
+async def test_close_station_failure_does_not_mask_the_result():
+    class Flaky(FakeAdapter):
+        async def close_station(self, handle):
+            raise OSError("gone")
+
+    result, _ = await run(Sleep(0), adapter=Flaky())
+    assert result.status == "pass"
+
+
+async def test_running_hook_is_killed_when_the_scenario_fails_first():
+    profile = Profile(hooks={"h": "sleep 30"}, hooks_timeout=30, default_timeout=0.2)
+    started = time.monotonic()
+    result, _ = await run(
+        Trigger("h"),
+        Send("Heartbeat"),
+        behavior=CsmsBehavior(no_reply_to="Heartbeat"),
+        profile=profile,
+    )
+    assert result.status == "fail" and "Heartbeat" in result.reason
+    assert time.monotonic() - started < 3, "the scenario waited for its running hook"
