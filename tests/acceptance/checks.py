@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import html
+import re
+import shlex
+
 from common import FOOTER_URL, HOOKS_DIR, RunResult
 from fake_adapter import CsmsBehavior
 
@@ -17,11 +21,22 @@ NEEDS = {
     "v201": {"authorize_valid": "id_token.", "request_start": "hooks.", "reset_on_idle": "hooks."},
 }
 
-#: The scenario a hook-failure spec drives, per version.
+#: The scenario and hook a hook-failure spec drives, per version.
 HOOK_SCENARIO = {
     "v16": ("remote_start", "remote_start"),
     "v201": ("request_start", "request_start"),
 }
+
+#: How a spec reference of the Heartbeat scenario looks in each version.
+HEARTBEAT_REF = {"v16": r"1\.6:[\w.]+", "v201": r"\bG02\b"}
+
+#: (malformed_reply, expected status, expected exit code)
+MALFORMED_CASES = [
+    ("FormatViolation", "pass", 0),
+    ("close", "warn", 0),
+    ("none", "warn", 0),
+    ("wrong_code", "fail", 1),
+]
 
 
 def check_all_core_pass(run, version: str) -> None:
@@ -33,6 +48,17 @@ def check_all_core_pass(run, version: str) -> None:
     suite = r.suite()
     assert suite.get("failures") == "0" and suite.get("errors", "0") == "0"
     assert r.output.rstrip().splitlines()[-1].find(FOOTER_URL) != -1, r.output[-300:]
+    # Run structure: scenarios run in id order, one fresh station each, one at a time, every
+    # station closed again.
+    ids = list(cases)
+    assert ids == sorted(ids), "JUnit order must follow the sorted scenario ids"
+    adapter = r.adapter
+    assert len(adapter.opened) == 16 and len(adapter.closed) == 16, (
+        adapter.opened,
+        adapter.closed,
+    )
+    assert adapter.max_open == 1, "two stations were open at the same time"
+    assert adapter.open_now == set(), "a station was left open"
 
 
 def check_minimal_profile(run, version: str) -> None:
@@ -60,6 +86,12 @@ def check_unknown_action_wrong_code(run, version: str) -> None:
     assert "InternalError" in case["reason"] or "NotImplemented" in case["reason"], case
 
 
+def check_malformed_frame(run, version: str, reply: str, status: str, exit_code: int) -> None:
+    r = run(version, CsmsBehavior(malformed_reply=reply), select=("malformed_frame",))
+    assert r.exit_code == exit_code, r.describe()
+    assert r.by_name("malformed_frame")["status"] == status, r.cases()
+
+
 def check_unsolicited_call(run, version: str) -> None:
     r = run(version, CsmsBehavior(send_unsolicited_get_configuration=True))
     assert r.exit_code == 0, r.describe()
@@ -68,7 +100,7 @@ def check_unsolicited_call(run, version: str) -> None:
 
 def check_failing_hook(run, version: str) -> None:
     scenario, hook = HOOK_SCENARIO[version]
-    command = f"sh {HOOKS_DIR / 'failing_hook.sh'}"
+    command = f"sh {shlex.quote(str(HOOKS_DIR / 'failing_hook.sh'))}"
     r = run(version, select=(scenario,), hooks={hook: command})
     assert r.exit_code == 1, r.describe()
     case = r.by_name(scenario)
@@ -79,10 +111,32 @@ def check_failing_hook(run, version: str) -> None:
 
 def check_invalid_payload(run, version: str) -> None:
     behavior = CsmsBehavior(invalid_heartbeat_payload=True)
-    strict = run(version, behavior, select=("heartbeat",))
+    strict = run(version, behavior, select=("heartbeat",), html=True)
     assert strict.exit_code == 1, strict.describe()
-    assert strict.by_name("heartbeat")["status"] == "fail"
-    assert "currentTime" in strict.by_name("heartbeat")["reason"]
+    case = strict.by_name("heartbeat")
+    assert case["status"] == "fail"
+    assert "currentTime" in case["reason"]
+    # A failing check shows its evidence: the offending frame and the requirement it covers.
+    frame = '{"currentTime":12345}'
+    ref = re.compile(HEARTBEAT_REF[version])
+    assert frame in case["reason"], case["reason"]
+    assert ref.search(case["reason"]), case["reason"]
+    page = html.unescape(strict.html_text)
+    assert frame in page and ref.search(page)
     lenient = run(version, behavior, select=("heartbeat",), extra=("--lenient",))
     assert lenient.exit_code == 0, lenient.describe()
     assert lenient.by_name("heartbeat")["status"] == "warn"
+
+
+def check_station_closed_after_failure(run, version: str) -> None:
+    r = run(version, CsmsBehavior(invalid_heartbeat_payload=True), select=("heartbeat",))
+    assert r.exit_code == 1, r.describe()
+    assert len(r.adapter.opened) == 1 and len(r.adapter.closed) == 1
+    assert r.adapter.open_now == set()
+
+
+def check_station_closed_after_setup_error(run, version: str) -> None:
+    r = run(version, CsmsBehavior(boot_status="Rejected"), select=("heartbeat",))
+    r.assert_setup_error("Rejected")
+    assert len(r.adapter.opened) == 1 and len(r.adapter.closed) == 1
+    assert r.adapter.open_now == set()

@@ -330,3 +330,92 @@ def test_hook_script_writes_one_json_line(tmp_path):
     assert line["action"] == "Reset" and line["param"] == "Hard"
     assert line["id_token"] == "T" and line["evse_id"] == "2"
     assert sys.version_info >= (3, 11)
+
+
+async def test_new_station_with_same_cp_id_does_not_replay_old_hook_commands(tmp_path):
+    adapter = FakeAdapter(queue_dir=tmp_path)
+    first = await opened(adapter)
+    queue(tmp_path, "Reset", "Hard")
+    assert len([f for f in await adapter.frames(first, 0) if f.text]) == 2  # call + answer
+    await adapter.close_station(first)
+    second = await opened(adapter)
+    assert [f.seq for f in await adapter.frames(second, 0)] == [1]  # connected only, no replay
+    queue(tmp_path, "Reset", "Soft")
+    calls = [decode(f) for f in await adapter.frames(second, 1) if f.direction == "from_csms"]
+    assert [c[3] for c in calls] == [{"type": "Soft"}]
+
+
+async def test_commands_queued_before_the_first_read_are_still_delivered(tmp_path):
+    adapter = FakeAdapter(queue_dir=tmp_path)
+    handle = await opened(adapter)
+    queue(tmp_path, "Reset", "Soft")
+    queue(tmp_path, "Reset", "Hard")
+    calls = [decode(f)[3] for f in await adapter.frames(handle, 1) if f.direction == "from_csms"]
+    assert calls == [{"type": "Soft"}, {"type": "Hard"}]
+
+
+async def test_no_reply_to_keeps_the_csms_silent_for_that_action():
+    adapter = FakeAdapter(CsmsBehavior(no_reply_to="Heartbeat"))
+    handle = await opened(adapter)
+    await adapter.send(handle, "Heartbeat", {})
+    await adapter.send(handle, "StatusNotification", {})
+    directions = [
+        (f.direction, decode(f)[2] if f.text else None) for f in await adapter.frames(handle, 1)
+    ]
+    assert directions == [
+        ("to_csms", "Heartbeat"),
+        ("to_csms", "StatusNotification"),
+        ("from_csms", {}),
+    ]
+
+
+async def test_reply_stamp_late_is_visible_at_once_but_stamped_later():
+    behavior = CsmsBehavior(reply_stamp_late_s=10.0, late_reply_to="Heartbeat")
+    adapter = FakeAdapter(behavior)
+    handle = await opened(adapter)
+    await adapter.send(handle, "Heartbeat", {})
+    await adapter.send(handle, "StatusNotification", {})
+    frames = await adapter.frames(handle, 0)
+    assert [f.direction for f in frames[1:]] == ["to_csms", "from_csms", "to_csms", "from_csms"]
+    assert frames[2].at - frames[1].at >= 10.0  # the Heartbeat answer is stamped late
+    assert frames[4].at - frames[3].at < 1.0  # other answers are not
+
+
+async def test_malformed_wrong_code_and_credentials_in_call_errors(monkeypatch):
+    monkeypatch.setenv("SIMITNOW_API_KEY", "sk-leak-1")
+    adapter = FakeAdapter(CsmsBehavior(malformed_reply="wrong_code", leak_secrets=True))
+    handle = await opened(adapter, password="pw-leak-2")
+    await adapter.send_raw(handle, "not json")
+    err = decode((await adapter.frames(handle, 0))[-1])
+    assert err[2] == "InternalError"
+    assert "pw-leak-2" in err[3] and "sk-leak-1" in err[3]
+
+
+async def test_quota_after_stations_trips_on_open_not_before():
+    adapter = FakeAdapter(CsmsBehavior(quota_after_stations=2))
+    for _ in range(2):
+        await opened(adapter)
+    with pytest.raises(QuotaExceeded):
+        await opened(adapter)
+    assert len(adapter.opened) == 2 and adapter.open_attempts == 3
+
+
+async def test_quota_after_zero_frames_refuses_the_first_open():
+    adapter = FakeAdapter(CsmsBehavior(quota_after_frames=0))
+    with pytest.raises(QuotaExceeded):
+        await opened(adapter)
+    assert adapter.opened == []
+
+
+async def test_specs_open_tracking_and_call_counts():
+    adapter = FakeAdapter()
+    first = await opened(adapter, password="pw")
+    assert adapter.specs[0].password == "pw" and adapter.open_now == {first}
+    await adapter.send(first, "Heartbeat", {})
+    await adapter.send(first, "Heartbeat", {})
+    assert adapter.calls("Heartbeat") == 2 and adapter.calls("Authorize") == 0
+    second = await opened(adapter)
+    assert adapter.max_open == 2
+    await adapter.close_station(first)
+    await adapter.close_station(second)
+    assert adapter.open_now == set() and adapter.closed == [first, second]

@@ -92,6 +92,7 @@ class RunResult:
     def assert_setup_error(self, *needles: str) -> None:
         assert self.exit_code == 2, self.describe()
         assert "Usage:" not in self.output, self.describe()
+        assert "Traceback" not in self.output, self.describe()
         assert "Setup error" in self.output, self.describe()
         for needle in needles:
             assert needle in self.output, f"{needle!r} missing from output\n{self.describe()}"
@@ -100,13 +101,26 @@ class RunResult:
         return f"exit={self.exit_code} exception={self.exception!r}\n{self.output}"
 
 
-def write_profile(path: Path, version: str, queue_dir: Path, hooks: dict | None = None) -> Path:
+def write_profile(
+    path: Path,
+    version: str,
+    queue_dir: Path,
+    hooks: dict | None = None,
+    overrides: dict | None = None,
+) -> Path:
+    """Write a full profile. ``hooks`` replaces hook commands (a ``None`` value removes the
+    hook); ``overrides`` replaces or adds top-level profile keys."""
+
     def command(action: str, param: str) -> str:
         script = shlex.quote(str(HOOKS_DIR / "fake_csms_call.sh"))
         return f"FAKE_CSMS_QUEUE={shlex.quote(str(queue_dir))} sh {script} {action} {param}".strip()
 
     commands = {name: command(*spec) for name, spec in HOOKS[version].items()}
-    commands.update(hooks or {})
+    for name, command_line in (hooks or {}).items():
+        if command_line is None:
+            commands.pop(name, None)
+        else:
+            commands[name] = command_line
     profile = {
         "station": {"vendor": "OpenOCPPTest", "model": "VirtualCP", "serial": "OTS-0001"},
         "id_tokens": {"valid": "VALID-TOKEN-1", "invalid": "INVALID-TOKEN-1"},
@@ -116,5 +130,6 @@ def write_profile(path: Path, version: str, queue_dir: Path, hooks: dict | None 
         "hooks": commands,
         "hooks_timeout": 10,
     }
+    profile.update(overrides or {})
     path.write_text(yaml.safe_dump(profile))
     return path

@@ -38,12 +38,13 @@ def run(tmp_path, monkeypatch):
         version: str,
         behavior: CsmsBehavior | None = None,
         *,
-        profile: str = "full",  # "full" | "none"
+        profile: str = "full",  # "full" | "none" (no profile at all) | "missing" (bad path)
+        profile_overrides: dict | None = None,
         hooks: dict | None = None,
         select: tuple[str, ...] = (),
         extra: tuple[str, ...] = (),
         capabilities: frozenset[str] | None = None,
-        simulator: str = "fake",
+        simulator: str | None = "fake",  # None: omit --simulator (the default adapter)
         csms_url: str = CSMS_URL,
         junit: bool = True,
         html: bool = False,
@@ -59,13 +60,22 @@ def run(tmp_path, monkeypatch):
         monkeypatch.setattr(adapters, "load_adapter", fake_load)
         args = [
             "run", "--csms-url", csms_url, "--cp-id", CP_ID, "--ocpp", OCPP[version],
-            "--simulator", simulator, "--no-color",
+            "--no-color",
         ]  # fmt: skip
+        if simulator is not None:
+            args += ["--simulator", simulator]
         if profile == "full":
-            path = write_profile(tmp_path / "ocpp-test.yaml", version, queue_dir, hooks)
+            path = write_profile(
+                tmp_path / "ocpp-test.yaml", version, queue_dir, hooks, profile_overrides
+            )
             args += ["--profile", str(path)]
+        elif profile == "missing":
+            args += ["--profile", str(tmp_path / "nope.yaml")]
         junit_path = tmp_path / "junit.xml" if junit else None
         html_path = tmp_path / "report.html" if html else None
+        for stale in (junit_path, html_path):  # a spec may invoke the CLI twice
+            if stale is not None and stale.exists():
+                stale.unlink()
         if junit_path:
             args += ["--junit", str(junit_path)]
         if html_path:

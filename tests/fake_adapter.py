@@ -52,7 +52,8 @@ class CsmsBehavior:
     boot_pending_times: int = 0
     #: "NotImplemented" (correct), "close" (CSMS closes the socket), "wrong_code".
     unknown_action_reply: str = "NotImplemented"
-    #: "FormatViolation" (the version's correct code), "close", "none" (silence).
+    #: "FormatViolation" (the version's correct code), "wrong_code" (InternalError),
+    #: "close", "none" (silence).
     malformed_reply: str = "FormatViolation"
     #: After BootNotification the CSMS calls GetConfiguration (1.6) or GetBaseReport (2.0.1)
     #: before it answers the boot call, so matching must go by message id.
@@ -63,14 +64,25 @@ class CsmsBehavior:
     log_lag_s: float = 0.0
     #: CSMS answers happen this long after the call (the frame's own timestamp is late too).
     reply_delay_s: float = 0.0
+    #: CSMS answers are visible at once but stamped this much later (a simulator clock that
+    #: runs ahead): the frame is "late by" more than the step timeout without being missing.
+    reply_stamp_late_s: float = 0.0
+    #: Limit ``reply_stamp_late_s`` to answers of this action (None: every answer).
+    late_reply_to: str | None = None
+    #: The CSMS never answers calls of this action (silence).
+    no_reply_to: str | None = None
     #: Raise QuotaExceeded once this many frames were recorded by the adapter.
     quota_after_frames: int | None = None
+    #: Raise QuotaExceeded when a station is opened after this many were opened before
+    #: (the quota runs out between scenarios; scenarios open one station each).
+    quota_after_stations: int | None = None
     #: False: open_station fails as if the simulator could not reach the CSMS.
     reachable: bool = True
     #: Tokens the CSMS accepts; every other token is answered Invalid.
     valid_tokens: tuple[str, ...] = DEFAULT_VALID_TOKENS
-    #: Echo credentials into the frame log the way a careless simulator might
-    #: (password in the connection URL, API key in an authorization detail).
+    #: Echo credentials into the frame log the way a careless simulator might (password in
+    #: the connection URL and in CallError descriptions, API key in an authorization detail
+    #: and in CallError descriptions).
     leak_secrets: bool = False
 
 
@@ -212,6 +224,7 @@ class _Pending:
     text: str
     event: str | None
     detail: dict | None
+    stamp_offset: float = 0.0
 
 
 class FakeStation:
@@ -234,7 +247,11 @@ class FakeStation:
         self._uid = 0
         self._csms_uid = 0
         self._boots = 0
-        self._queue_pos = 0
+        # A new station starts at the end of the queue, so hook commands queued for an
+        # earlier station with the same cp_id are never replayed.
+        self._queue_pos = self._queue_length()
+        #: Every frame ever emitted as (direction, text), whatever the log lag.
+        self.emitted: list[tuple[str, str]] = []
         self.last_transaction_id: int | str | None = None
 
     # -- time and log ---------------------------------------------------------------
@@ -246,16 +263,30 @@ class FakeStation:
         stamp = datetime.fromtimestamp(self._now(), tz=UTC)
         return stamp.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
-    def _push(self, direction: str, text: str, delay: float = 0.0, event=None, detail=None) -> None:
+    def _push(self, direction, text, delay=0.0, event=None, detail=None, stamp_offset=0.0) -> None:
         self._order += 1
         if direction != "event":
             self.adapter.frame_count += 1
+            self.emitted.append((direction, text))
         self._pending.append(
-            _Pending(self._now() + delay, self._order, direction, text, event, detail)
+            _Pending(self._now() + delay, self._order, direction, text, event, detail, stamp_offset)
         )
 
-    def emit(self, direction: str, text: str, delay: float = 0.0) -> None:
-        self._push(direction, text, delay)
+    def emit(
+        self, direction: str, text: str, delay: float = 0.0, stamp_offset: float = 0.0
+    ) -> None:
+        self._push(direction, text, delay, stamp_offset=stamp_offset)
+
+    def calls(self, action: str, direction: str = "to_csms") -> int:
+        """How many CALLs of ``action`` were emitted in ``direction`` (log lag ignored)."""
+        n = 0
+        for d, text in self.emitted:
+            if d != direction:
+                continue
+            msg = json.loads(text) if text.startswith("[") else None
+            if isinstance(msg, list) and len(msg) == 4 and msg[0] == 2 and msg[2] == action:
+                n += 1
+        return n
 
     def emit_event(self, event: str, detail: dict) -> None:
         self._push("event", "", 0.0, event, detail)
@@ -271,7 +302,14 @@ class FakeStation:
         self._pending = [p for p in self._pending if p.due + lag > now]
         for p in ready:
             self._frames.append(
-                Frame(len(self._frames) + 1, p.due, p.direction, p.text, p.event, p.detail)
+                Frame(
+                    len(self._frames) + 1,
+                    p.due + p.stamp_offset,
+                    p.direction,
+                    p.text,
+                    p.event,
+                    p.detail,
+                )
             )
         return [f for f in self._frames if f.seq > after_seq]
 
@@ -344,13 +382,20 @@ class FakeStation:
             return {"status": "UnknownVendorId"}
         return {}
 
+    def _describe(self, text: str) -> str:
+        """CallError description; a leaky simulator appends the credentials it holds."""
+        if not self.behavior.leak_secrets:
+            return text
+        secrets = [self.spec.password or "", os.environ.get("SIMITNOW_API_KEY", "")]
+        return f"{text} (auth: {' '.join(x for x in secrets if x)})"
+
     def _unknown_action(self, uid: str) -> None:
         mode = self.behavior.unknown_action_reply
         if mode == "close":
             self.close(1002, "unknown action")
         else:
             code = "NotImplemented" if mode == "NotImplemented" else "InternalError"
-            self.emit("from_csms", encode_error(uid, code, "Action is not known"))
+            self.emit("from_csms", encode_error(uid, code, self._describe("Action is not known")))
 
     def _malformed(self) -> None:
         mode = self.behavior.malformed_reply
@@ -359,8 +404,12 @@ class FakeStation:
         elif mode == "none":
             return
         else:
-            code = "FormationViolation" if self.version == "v16" else "FormatViolation"
-            self.emit("from_csms", encode_error("-1", code, "Message is not a valid OCPP-J frame"))
+            if mode == "wrong_code":
+                code = "InternalError"
+            else:
+                code = "FormationViolation" if self.version == "v16" else "FormatViolation"
+            text = self._describe("Message is not a valid OCPP-J frame")
+            self.emit("from_csms", encode_error("-1", code, text))
 
     def next_uid(self) -> str:
         self._uid += 1
@@ -369,6 +418,8 @@ class FakeStation:
     def station_call(self, uid: str, action: str, payload: dict, text: str | None = None) -> None:
         """The station sends a CALL; the CSMS answers according to its behaviour."""
         self.emit("to_csms", text or encode_call(uid, action, payload))
+        if action == self.behavior.no_reply_to:
+            return
         reply = self.reply_for(action, payload)
         if reply is None:
             self._unknown_action(uid)
@@ -377,9 +428,18 @@ class FakeStation:
             self._csms_calls("GetConfiguration" if self.version == "v16" else "GetBaseReport",
                              {} if self.version == "v16" else
                              {"requestId": 1, "reportBase": "FullInventory"})  # fmt: skip
-        self.emit("from_csms", encode_result(uid, reply), self.behavior.reply_delay_s)
+        self.emit(
+            "from_csms",
+            encode_result(uid, reply),
+            self.behavior.reply_delay_s,
+            self._stamp_offset(action),
+        )
         if action == "StopTransaction":
             self.last_transaction_id = None
+
+    def _stamp_offset(self, action: str) -> float:
+        late_to = self.behavior.late_reply_to
+        return self.behavior.reply_stamp_late_s if late_to in (None, action) else 0.0
 
     def raw(self, text: str) -> None:
         """The station sends arbitrary text."""
@@ -437,13 +497,21 @@ class FakeStation:
             "connectorId": 1,
         }
 
+    def _queue_path(self) -> Path | None:
+        if self.adapter.queue_dir is None:
+            return None
+        return Path(self.adapter.queue_dir) / f"{self.spec.cp_id}.jsonl"
+
+    def _queue_length(self) -> int:
+        path = self._queue_path()
+        if path is None or not path.exists():
+            return 0
+        return len(path.read_text().split("\n")[:-1])
+
     def poll_commands(self) -> None:
         """Pick up CSMS-initiated calls that trigger hooks queued for this station."""
-        queue = self.adapter.queue_dir
-        if queue is None:
-            return
-        path = Path(queue) / f"{self.spec.cp_id}.jsonl"
-        if not path.exists():
+        path = self._queue_path()
+        if path is None or not path.exists():
             return
         lines = path.read_text().split("\n")[:-1]  # only complete lines
         new, self._queue_pos = lines[self._queue_pos :], len(lines)
@@ -478,8 +546,12 @@ class FakeAdapter:
         self.queue_dir = queue_dir
         self.clock = clock
         self.stations: dict[str, FakeStation] = {}
-        self.opened: list[str] = []  # cp_ids, in order
+        self.opened: list[str] = []  # cp_ids of stations opened, in order
         self.closed: list[str] = []  # handles, in order
+        self.open_attempts = 0  # open_station calls, including refused ones
+        self.specs: list[StationSpec] = []  # every spec open_station received
+        self.open_now: set[str] = set()  # handles currently open
+        self.max_open = 0  # the most stations open at the same time
         self.frame_count = 0
         self.next_transaction_id = 1000
 
@@ -500,6 +572,10 @@ class FakeAdapter:
         if limit is not None and self.frame_count >= limit:
             raise QuotaExceeded("Daily message quota exceeded.", plans_url=PLANS_URL)
 
+    def calls(self, action: str, direction: str = "to_csms") -> int:
+        """CALLs of ``action`` emitted in ``direction`` across all stations."""
+        return sum(st.calls(action, direction) for st in self.stations.values())
+
     def _connected(self, handle: str) -> FakeStation:
         station = self._station(handle)
         if not station.connected:
@@ -507,16 +583,23 @@ class FakeAdapter:
         return station
 
     async def open_station(self, spec: StationSpec) -> str:
+        self.open_attempts += 1
+        self.specs.append(spec)
         if not self.behavior.reachable:
             raise AdapterSetupError(
                 f"The simulator could not reach the CSMS at {spec.csms_url}. "
                 "Check that the URL is reachable from the internet."
             )
         self._quota()
+        limit = self.behavior.quota_after_stations
+        if limit is not None and len(self.opened) >= limit:
+            raise QuotaExceeded("Daily message quota exceeded.", plans_url=PLANS_URL)
         handle = f"fake-station-{len(self.opened) + 1}"
         station = FakeStation(self, handle, spec, self.behavior)
         self.stations[handle] = station
         self.opened.append(spec.cp_id)
+        self.open_now.add(handle)
+        self.max_open = max(self.max_open, len(self.open_now))
         station.connect()
         if self.script is not None:
             await self.script(station)
@@ -558,6 +641,7 @@ class FakeAdapter:
     async def close_station(self, handle: str) -> None:
         station = self._station(handle)
         station.close(1000, "station removed")
+        self.open_now.discard(handle)
         self.closed.append(handle)
 
     async def frames(self, handle: str, after_seq: int) -> list[Frame]:

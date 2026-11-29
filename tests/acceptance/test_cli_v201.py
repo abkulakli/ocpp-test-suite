@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import pytest
 from checks import (
+    MALFORMED_CASES,
     check_all_core_pass,
     check_failing_hook,
     check_invalid_payload,
+    check_malformed_frame,
     check_minimal_profile,
+    check_station_closed_after_failure,
+    check_station_closed_after_setup_error,
     check_unknown_action_wrong_code,
     check_unsolicited_call,
 )
@@ -36,3 +41,16 @@ def test_unsolicited_csms_call_does_not_break_matching(run):
 
 def test_failing_hook_fails_scenario(run):
     check_failing_hook(run, V)
+
+
+@pytest.mark.parametrize(("reply", "status", "exit_code"), MALFORMED_CASES)
+def test_malformed_frame_outcomes(run, reply, status, exit_code):
+    check_malformed_frame(run, V, reply, status, exit_code)
+
+
+def test_station_is_closed_after_a_failing_scenario(run):
+    check_station_closed_after_failure(run, V)
+
+
+def test_station_is_closed_after_a_setup_error(run):
+    check_station_closed_after_setup_error(run, V)
