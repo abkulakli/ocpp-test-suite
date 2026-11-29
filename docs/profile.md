@@ -2,7 +2,7 @@
 
 A profile describes the station the suite simulates and the CSMS it talks to. Pass it with `ocpp-test run --profile ocpp-test.yaml`. The suite never looks for a profile on its own; without `--profile` every key has its default.
 
-[examples/ocpp-test.yaml](../examples/ocpp-test.yaml) is a complete file to copy. Unknown keys are a setup error, so a typo cannot go unnoticed.
+[examples/ocpp-test.yaml](../examples/ocpp-test.yaml) is a complete file to copy. Unknown keys are a setup error, also inside `station` and `id_tokens`, so a typo cannot go unnoticed.
 
 ## Keys
 
@@ -17,7 +17,7 @@ A profile describes the station the suite simulates and the CSMS it talks to. Pa
 | `default_timeout` | `5` | Seconds a step waits for the CSMS to answer when the scenario sets no limit. |
 | `hooks` | none | Trigger hooks, by name. See below. |
 | `hooks_timeout` | `30` | Seconds a hook may run before it is killed and the scenario fails. |
-| `security_profile` | `0` | OCPP security profile of the connection, 0 to 3. `--security-profile` overrides it. The Basic auth password is never a profile key: pass it with `--password` or the `OCPP_TEST_PASSWORD` environment variable. |
+| `security_profile` | `0` | OCPP security profile of the connection, 0 to 3. `--security-profile` takes 0 to 2 and overrides it; 3 can only be set here. The Basic auth password is never a profile key: pass it with `--password` or the `OCPP_TEST_PASSWORD` environment variable. |
 
 A scenario lists what it needs in `requires` (for example `id_token.valid` or `hooks.remote_start`). If a key is missing, the scenario is skipped and the report says which one.
 
@@ -51,6 +51,7 @@ hooks:
 
 ### How a hook runs
 
+- It runs where `ocpp-test` runs, not where the simulator runs. With pip that is your machine, so a hook can reach a CSMS on `localhost`. With the Docker image or the GitHub Action it runs inside the container, where `localhost` is the container itself and your files are only the ones you mounted or checked out. The images include `curl`; any other tool your hook needs has to be in the image.
 - It runs with `sh -c`, in its own process group, with no standard input.
 - It gets these environment variables, on top of your own:
 
@@ -96,11 +97,11 @@ The two OCPP 2.0.1 reset hooks may send either reset type. The OCPP 1.6 reset ho
 
 ### Remote stop
 
-A remote-stop hook must use `OCPP_TRANSACTION_ID`. The scenario checks that the CSMS asks to stop the transaction the suite started, so a hook that stops "the latest transaction" or a hard-coded id fails it.
+The OCPP 1.6 `remote_stop` hook and the OCPP 2.0.1 `request_stop` hook must use `OCPP_TRANSACTION_ID`. The scenario checks that the CSMS asks to stop the transaction the suite started, so a hook that stops "the latest transaction" or a hard-coded id fails it.
 
 ```yaml
 hooks:
   remote_stop: curl -fsS -X POST "https://csms.example.com/admin/remote-stop?cp=$OCPP_CP_ID&tx=$OCPP_TRANSACTION_ID"
 ```
 
-If a remote stop fails, the transaction can stay open on your CSMS. A CSMS that allows one transaction per token will then refuse a later scenario that starts another one with the same token. Close the open transaction in the CSMS, or use a fresh `id_tokens.valid`, before you run again.
+If a remote stop or a stop request fails, the transaction can stay open on your CSMS. A CSMS that allows one transaction per token will then refuse a later scenario that starts another one with the same token. Close the open transaction in the CSMS, or use a fresh `id_tokens.valid`, before you run again.

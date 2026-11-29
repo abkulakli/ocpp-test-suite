@@ -25,6 +25,12 @@ ID_TOKEN_TYPES = (
 
 _DEFAULT_STATION = {"vendor": "OpenOCPPTest", "model": "VirtualCP", "serial": "OTS-0001"}
 
+#: The only keys the nested maps accept: a typo there would otherwise go unnoticed.
+NESTED_KEYS = {
+    "station": tuple(_DEFAULT_STATION),
+    "id_tokens": ("valid", "invalid"),
+}
+
 
 @dataclass(frozen=True)
 class Profile:
@@ -90,6 +96,13 @@ def _string_map(path: Path, key: str, value: Any) -> dict[str, str]:
         isinstance(k, str) and isinstance(v, str) and v for k, v in value.items()
     ):
         raise _error(path, f"'{key}' must map names to non-empty strings")
+    allowed = NESTED_KEYS.get(key)
+    unknown = [name for name in value if allowed is not None and name not in allowed]
+    if unknown:
+        raise _error(
+            path,
+            f"unknown key(s) {', '.join(unknown)} in '{key}'. Allowed keys: {', '.join(allowed)}",
+        )
     return dict(value)
 
 

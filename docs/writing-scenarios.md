@@ -38,7 +38,7 @@ steps:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `id` | yes | `<v16\|v201>.<group>.<name>`: lower-case letters, digits and underscores. It starts with the name of the folder the file sits in. |
+| `id` | yes | `<v16\|v201>.<group>.<name>`: lower-case letters, digits and underscores. It starts with `v16.` or `v201.`, matching the version folder the file sits in. The group in the id is not tied to a folder name. |
 | `title` | yes | One line for the report. |
 | `ocpp` | yes | `"1.6"` or `"2.0.1"`, matching the folder. |
 | `spec_refs` | yes | The requirements the scenario checks, by id or section number (`B01`, `F03.FR.01`, `1.6:4.8`). Cite them; do not copy specification text into a scenario. |

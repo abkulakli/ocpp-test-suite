@@ -29,7 +29,7 @@ A tunnel is a small program that gives your local port a public address. Many ex
 - WebSocket support: the tunnel must pass WebSocket upgrades. Most do; if the registration never gets answered, check the tunnel's own log first.
 - OCPP subprotocol: the station asks for `ocpp1.6` or `ocpp2.0.1`. A proxy in front of your CSMS must pass the `Sec-WebSocket-Protocol` header through unchanged.
 - Security profile: a tunnel that ends TLS for you means the CSMS sees plain WebSocket traffic. If your CSMS requires a Basic auth password, set it with `--password` or `OCPP_TEST_PASSWORD`, and use `--security-profile` to match what your CSMS expects.
-- Hooks: a trigger hook is a shell command run by `ocpp-test` itself, so it can reach `localhost` even though the simulator cannot.
+- Hooks: a trigger hook is a shell command run by `ocpp-test` itself, so it can reach a CSMS on `localhost` even though the simulator cannot. That holds when you run `ocpp-test` from pip. With the Docker image or the GitHub Action the hook runs inside the container, where `localhost` is the container, not your machine.
 - Exposure: anyone with the tunnel address can try to connect to your CSMS while the tunnel is open. Stop it when the run ends, and do not tunnel a CSMS that holds real customer data.
 - Addresses: many free tunnels give you a new address on each start, so update `--csms-url` when it changes.
 

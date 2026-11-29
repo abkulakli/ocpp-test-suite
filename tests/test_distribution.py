@@ -104,6 +104,7 @@ def test_the_readme_coverage_block_is_current():
 def test_no_endorsement_words(path):
     text = path.read_text(encoding="utf-8")
     text = _without_generated_block(text)
+    text = text.replace("ca-certificates", "")  # the Debian package name the Dockerfile installs
     if path.name == "README.md":
         text = text.replace(DISCLAIMER.split(" Passing")[0], "").replace(
             "Passing these checks is not certification of any kind.", ""
@@ -256,3 +257,26 @@ def test_dockerfile_default_image_is_non_root_and_runs_ocpp_test():
     assert "python:3.13-slim" in stages[0]
     action_stage = next(s for s in stages if s.startswith("base AS action"))
     assert "USER" not in action_stage, "GitHub runs a container action as root"
+
+
+def test_dockerfile_installs_curl_for_the_documented_hooks():
+    text = (REPO / "Dockerfile").read_text()
+    base = re.split(r"^FROM ", text, flags=re.M)[1]
+    assert "apt-get install -y --no-install-recommends" in base
+    assert "curl" in base and "ca-certificates" in base
+    assert "rm -rf /var/lib/apt/lists/*" in base
+    # Both final images build on the stage that has curl.
+    assert text.count("FROM base AS") == 2
+
+
+def test_release_pypi_job_can_read_the_repository():
+    release = yaml.safe_load((REPO / ".github" / "workflows" / "release.yml").read_text())
+    assert release["jobs"]["pypi"]["permissions"] == {"id-token": "write", "contents": "read"}
+
+
+def test_docs_say_where_hooks_run_and_that_the_cli_flag_stops_at_two():
+    profile = " ".join((REPO / "docs" / "profile.md").read_text().split())
+    assert "inside the container" in profile and "`localhost`" in profile
+    assert "`--security-profile` takes 0 to 2" in profile
+    tunnel = (REPO / "docs" / "tunnel.md").read_text()
+    assert "inside the container" in " ".join(tunnel.split())

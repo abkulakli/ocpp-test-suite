@@ -181,3 +181,24 @@ def test_integer_keys_stay_integers_and_timeouts_become_floats(tmp_path):
     assert profile.connector_id == 2 and isinstance(profile.connector_id, int)
     assert profile.default_timeout == 5.0 and isinstance(profile.default_timeout, float)
     assert profile.hooks_timeout == 2.5
+
+
+@pytest.mark.parametrize(
+    ("text", "key", "allowed"),
+    [
+        ("id_tokens: {valid: A, vaild: B}\n", "vaild", "valid, invalid"),
+        ("id_tokens: {other: A}\n", "other", "valid, invalid"),
+        ("station: {vendor: V, modle: M}\n", "modle", "vendor, model, serial"),
+        ("station: {serial_number: S}\n", "serial_number", "vendor, model, serial"),
+    ],
+)
+def test_unknown_nested_keys_are_setup_errors_naming_them(tmp_path, text, key, allowed):
+    with pytest.raises(SetupError) as info:
+        load_profile(write(tmp_path, text))
+    message = info.value.message
+    assert key in message and allowed in message and "ocpp-test.yaml" in message
+
+
+def test_every_known_nested_key_is_accepted(tmp_path):
+    p = load_profile(write(tmp_path, "id_tokens: {invalid: B}\nstation: {serial: S}\n"))
+    assert p.id_tokens == {"invalid": "B"} and p.station["serial"] == "S"

@@ -106,6 +106,6 @@ The suite imports only the adapter you ask for, so a broken adapter never affect
 
 ## Trying it
 
-- `ocpp-test run --simulator mysim --select heartbeat --ocpp 1.6` is the smallest real run: registration plus a heartbeat.
+- `ocpp-test run --simulator mysim --csms-url wss://csms.example.com/ocpp --cp-id TEST01 --ocpp 1.6 --select heartbeat` is the smallest real run: registration plus a heartbeat.
 - The suite's own tests use a fake adapter, `tests/fake_adapter.py` in this repository, that replays scripted frame logs, correct and broken. It is a good model for the behaviour a real adapter has to reproduce, and it shows how to unit-test yours without a network.
 - Run `ocpp-test list --ocpp 1.6` to see which scenarios need which capabilities (`needs:`). A first adapter with only `send` and `frames` runs the ones that need nothing else.

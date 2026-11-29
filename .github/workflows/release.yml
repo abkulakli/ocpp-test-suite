@@ -57,6 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
+      contents: read
       id-token: write # PyPI trusted publishing, no API token
     steps:
       - uses: actions/checkout@v4

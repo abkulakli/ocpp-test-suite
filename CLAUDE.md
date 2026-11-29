@@ -22,9 +22,10 @@ be plugged in through the `ocpp_test_suite.adapters` entry-point group.
   the disclaimer in the README, which states that the tool is not certified by anyone.
 - **No OCPP connections from the suite.** No module opens a WebSocket (or any other OCPP
   connection) to a central system. All OCPP traffic goes through an adapter.
-- **SimItNow is only the default adapter.** It appears in exactly three places: the adapter
-  itself, one footer line in the terminal and HTML reports, and one README section. It never
-  appears in JUnit XML output.
+- **SimItNow is only the default adapter.** Docs may tell users to sign up and set
+  `SIMITNOW_API_KEY`. Beyond that it appears in the adapter itself, one footer line in the
+  terminal and HTML reports, and one marketing section in the README. It never appears in
+  JUnit XML output.
 - **Nothing private in committed files.** No code, hostnames or data from any private
   repository, and no business plans, quotas, prices or internal paths.
 - **Everything is written in English:** code, comments, docs, commit messages and scenario

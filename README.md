@@ -49,9 +49,9 @@ The container works in `/work`, so a profile file and the reports live in your c
     SIMITNOW_API_KEY: ${{ secrets.SIMITNOW_API_KEY }}
 ```
 
-The action writes `ocpp-test-results/junit.xml` and `ocpp-test-results/report.html`. [examples/github-workflow.yml](examples/github-workflow.yml) is a complete workflow that runs both OCPP versions and uploads the reports. Inputs: `csms-url`, `cp-id`, `ocpp`, `simulator`, `profile`, `select`, `tag`, `lenient`, `security-profile`, `junit` and `html`. Secrets are environment variables, never inputs.
+To use a `profile:` input, add an `actions/checkout` step first so the file is in the workspace. The action writes `ocpp-test-results/junit.xml` and `ocpp-test-results/report.html`. [examples/github-workflow.yml](examples/github-workflow.yml) is a complete workflow that runs both OCPP versions and uploads the reports. Inputs: `csms-url`, `cp-id`, `ocpp`, `simulator`, `profile`, `select`, `tag`, `lenient`, `security-profile`, `junit` and `html`. Secrets are environment variables, never inputs.
 
-Without a profile file, scenarios that need an identifier token or a way to start a CSMS action are skipped, and the rest run. Add a [profile](#profile-and-hooks) to run them all.
+Without a profile file, scenarios that need an identifier token or a way to start a CSMS action are skipped, and the rest run. Add a [profile](#profile-and-hooks) with the tokens and hooks you need to run more of them.
 
 ## Your CSMS must be reachable from the internet
 
@@ -72,7 +72,7 @@ Every scenario ends in one of four states:
 | --- | --- |
 | 0 | No scenario failed. |
 | 1 | At least one scenario failed. |
-| 2 | The run could not be completed: no API key, a CSMS the simulator cannot reach, a station the CSMS did not accept, a bad profile or scenario file, no scenarios matched, or the simulator's usage quota ran out. Scenarios that did not run are listed as skipped. |
+| 2 | The run could not be completed: no API key, a CSMS the simulator cannot reach, a station the CSMS did not accept, a bad profile or scenario file, no scenarios matched, or the simulator's usage quota ran out. The report keeps the results gathered so far. Only a quota stop also lists the scenarios that did not run, as skipped. |
 
 `--junit FILE` writes a JUnit XML report for CI systems. `--html FILE` writes a single self-contained HTML page. Secrets such as the API key and the Basic auth password never appear in any output.
 
