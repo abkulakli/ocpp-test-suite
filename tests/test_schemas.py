@@ -79,3 +79,16 @@ def test_validate_does_not_need_ocpp_package():
         "assert validate('2.0.1', 'Heartbeat', 'request', {}) == []\n"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_error_paths_write_list_indexes_in_brackets_and_keys_with_dots():
+    payload = {
+        "connectorId": 1,
+        "meterValue": [
+            {"timestamp": "2026-01-01T00:00:00Z", "sampledValue": [{"value": "1", "format": "x"}]}
+        ],
+    }
+    errors = validate("1.6", "MeterValues", "request", payload)
+    assert errors == [
+        "$.meterValue[0].sampledValue[0].format: 'x' is not one of ['Raw', 'SignedData']"
+    ]

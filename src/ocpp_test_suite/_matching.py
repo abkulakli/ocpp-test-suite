@@ -54,7 +54,7 @@ def mismatch(expected: Any, actual: Any, path: str = "$") -> str | None:
 
 def _name(path: str, key: str | None = None) -> str:
     full = path if key is None else f"{path}.{key}"
-    return full.removeprefix("$.") if full != "$" else full
+    return full.removeprefix("$.")
 
 
 def _short(value: Any) -> str:

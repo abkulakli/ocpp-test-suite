@@ -54,3 +54,25 @@ def test_jsonpath_index_and_key():
         jsonpath_get(doc, "$.a[5]")
     with pytest.raises(ValueError):
         jsonpath_get(doc, "a.b")
+
+
+def test_template_paths_walk_into_lists_by_index():
+    ctx = {"a": ["x", "y"], "n": {"k": [{"v": 1}]}}
+    assert render("{{a.0}}", ctx) == "x" and render("{{a.1}}", ctx) == "y"
+    assert render("{{n.k.0.v}}", ctx) == 1
+    for name in ("a.2", "a.first", "a.-1", "a.0.0", "n.k.0.v.0"):
+        with pytest.raises(UnresolvedTemplate):
+            render("{{" + name + "}}", ctx)
+
+
+def test_jsonpath_errors_name_the_step_that_leads_nowhere():
+    doc = {"a": [1], "k": {}}
+    with pytest.raises(KeyError) as key_error:
+        jsonpath_get(doc, "$.k.missing")
+    assert "$.k.missing: nothing at missing" in str(key_error.value)
+    with pytest.raises(KeyError) as index_error:
+        jsonpath_get(doc, "$.a[3]")
+    assert "$.a[3]: nothing at [3]" in str(index_error.value)
+    with pytest.raises(KeyError) as wrong_kind:
+        jsonpath_get(doc, "$.a.x")
+    assert "nothing at x" in str(wrong_kind.value)

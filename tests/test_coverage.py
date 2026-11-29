@@ -233,3 +233,23 @@ def test_extractor_reads_section_numbers_from_synthetic_texts():
     assert tool.ids(text, "1.6") == ["1.6:4.2", "1.6:4.2.1", "1.6:7.2"]
     assert tool.ids(text, "1.6-j") == ["1.6J:3.1", "1.6J:4.2", "1.6J:4.2.1", "1.6J:6.1"]
     assert tool.ids(text, "2.0.1-j") == ["OCPP-J:3.1", "OCPP-J:4.2", "OCPP-J:4.2.1", "OCPP-J:6.1"]
+
+
+def test_check_and_write_say_what_they_did(workdir):
+    wrote = run_coverage(workdir, "--write")
+    assert wrote.exit_code == 0 and wrote.output == ""
+    checked = run_coverage(workdir, "--check")
+    assert checked.exit_code == 0 and checked.output.strip() == "coverage matrix ok"
+    printed = run_coverage(workdir)
+    assert "coverage matrix ok" not in printed.output and "| **Total** |" in printed.output
+
+
+def test_write_fails_only_when_the_markers_are_missing_not_for_a_bad_matrix(workdir):
+    path = workdir / "coverage" / "v16.yaml"
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    del doc["requirements"]["1.6:4.1"]
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    assert run_coverage(workdir, "--write").exit_code == 0
+    (workdir / "README.md").write_text("# none\n", encoding="utf-8")
+    result = run_coverage(workdir, "--write")
+    assert result.exit_code == 1 and "coverage:start" in result.output

@@ -706,3 +706,49 @@ async def test_boot_without_a_response_message_is_named_as_such():
         await run_scenario(scenario(step), adapter, spec("CPX"), Profile(), False, timing=FAST)
     assert "no BootNotificationResponse" in info.value.message
     assert "status None" not in info.value.message and "CPX" in info.value.message
+
+
+# --- boot resend wait and failure texts ---------------------------------------------------
+
+
+async def test_boot_pending_wait_is_the_answered_interval_up_to_the_upper_bound():
+    timing = Timing(poll_interval=0.01, grace=0.3, boot_interval_bounds=(0.0, 0.3))
+    started = time.monotonic()
+    result, _ = await run(boot(), behavior=CsmsBehavior(boot_pending_times=1), timing=timing)
+    assert result.status == "pass", result.reason
+    assert time.monotonic() - started >= 0.3
+
+
+async def test_boot_pending_with_an_interval_that_is_no_number_waits_the_lower_bound():
+    timing = Timing(poll_interval=0.01, grace=0.3, boot_interval_bounds=(0.0, 5.0))
+    started = time.monotonic()
+    result, adapter = await run(
+        boot(),
+        behavior=CsmsBehavior(boot_pending_times=1, boot_pending_interval="soon"),
+        lenient=True,
+        timing=timing,
+    )
+    assert result.status in ("pass", "warn"), result.reason
+    assert adapter.calls("BootNotification") == 2
+    assert time.monotonic() - started < 2.0
+
+
+async def test_boot_failure_text_counts_resends_only_when_there_were_some():
+    pending = FakeAdapter(CsmsBehavior(boot_status="Pending"))
+    with pytest.raises(BootNotAccepted) as after_resends:
+        await run_scenario(scenario(boot()), pending, spec(), Profile(), False, timing=FAST)
+    assert "after 3 resend(s)" in after_resends.value.message
+    rejected = FakeAdapter(CsmsBehavior(boot_status="Rejected"))
+    with pytest.raises(BootNotAccepted) as at_once:
+        await run_scenario(scenario(boot()), rejected, spec(), Profile(), False, timing=FAST)
+    assert "resend" not in at_once.value.message
+
+
+async def test_an_unexpected_call_error_names_its_description_only_when_it_has_one():
+    with_text, _ = await run(Send("NoSuchAction"))
+    assert "CallError NotImplemented: Action is not known" in with_text.reason
+    without_text, _ = await run(
+        Send("NoSuchAction"), behavior=CsmsBehavior(unknown_action_reply="empty_description")
+    )
+    assert "CallError NotImplemented" in without_text.reason
+    assert "NotImplemented:" not in without_text.reason

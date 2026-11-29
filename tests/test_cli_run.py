@@ -477,3 +477,62 @@ def test_scenarios_dir_with_only_the_other_version_is_fine(cli, tmp_path):
     put(other, "v201/core/h.yaml", scenario_yaml("v201.core.h", ocpp="2.0.1"))
     result = CliRunner().invoke(main, ["list", "--ocpp", "1.6", "--scenarios-dir", str(other)])
     assert result.exit_code == 0 and "0 scenarios" in result.output
+
+
+# --- what the command hands to the report -----------------------------------------------
+
+
+@pytest.fixture
+def seen_by_report(monkeypatch):
+    """Record the (secrets, color) the command passes to the terminal report."""
+    from ocpp_test_suite import cli as cli_module
+
+    seen = []
+    real = cli_module.render_terminal
+
+    def spy(results, meta, color):
+        seen.append((meta.secrets, color))
+        return real(results, meta, color)
+
+    monkeypatch.setattr(cli_module, "render_terminal", spy)
+    return seen
+
+
+@pytest.mark.parametrize(
+    ("args", "env", "expected"),
+    [
+        ((), None, ()),
+        (("--password", "pw"), None, ("pw",)),
+        (("--password", "pw"), "key", ("pw", "key")),
+        ((), "key", ("key",)),
+        (("--password", ""), "", ()),
+    ],
+)
+def test_only_secrets_that_are_set_are_redacted(
+    cli, mine, seen_by_report, monkeypatch, args, env, expected
+):
+    if env is not None:
+        monkeypatch.setenv("SIMITNOW_API_KEY", env)
+    result, _ = cli(*run_args(mine, "--select", "a_first", *args))
+    assert result.exit_code == 0, result.output
+    assert seen_by_report == [(expected, False)]
+
+
+@pytest.mark.parametrize(
+    ("tty", "no_color", "color"),
+    [(True, False, True), (True, True, False), (False, False, False), (False, True, False)],
+)
+def test_color_needs_a_terminal_and_no_no_color_flag(
+    cli, mine, seen_by_report, monkeypatch, tty, no_color, color
+):
+    from types import SimpleNamespace
+
+    from ocpp_test_suite import cli as cli_module
+
+    monkeypatch.setattr(
+        cli_module, "sys", SimpleNamespace(stdout=SimpleNamespace(isatty=lambda: tty))
+    )
+    args = [a for a in run_args(mine, "--select", "a_first") if a != "--no-color"]
+    result, _ = cli(*args, *(["--no-color"] if no_color else []))
+    assert result.exit_code == 0, result.output
+    assert [c for _, c in seen_by_report] == [color]

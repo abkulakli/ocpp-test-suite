@@ -41,10 +41,6 @@ class CallError:
     details: dict[str, Any]
 
 
-def _is_type_id(value: Any, expected: int) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value == expected
-
-
 def parse_frame(text: str) -> Call | CallResult | CallError:
     """Parse one OCPP-J frame, raising :class:`FrameError` when it is malformed."""
     try:

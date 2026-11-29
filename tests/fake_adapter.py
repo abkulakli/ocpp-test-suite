@@ -29,6 +29,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from ocpp_test_suite.adapters import (
     ALL_CAPABILITIES,
@@ -50,7 +51,10 @@ class CsmsBehavior:
     boot_status: str = "Accepted"
     #: The first N BootNotification calls answer Pending, later ones use ``boot_status``.
     boot_pending_times: int = 0
-    #: "NotImplemented" (correct), "close" (CSMS closes the socket), "wrong_code".
+    #: The ``interval`` of a Pending BootNotification answer.
+    boot_pending_interval: Any = 1
+    #: "NotImplemented" (correct), "close" (CSMS closes the socket), "wrong_code",
+    #: "empty_description" (the correct code with an empty description).
     unknown_action_reply: str = "NotImplemented"
     #: "FormatViolation" (the version's correct code), "wrong_code" (InternalError),
     #: "close", "none" (silence).
@@ -346,7 +350,7 @@ class FakeStation:
         if action == "BootNotification":
             self._boots += 1
             status = "Pending" if self._boots <= b.boot_pending_times else b.boot_status
-            interval = 10 if status == "Accepted" else 1
+            interval = 10 if status == "Accepted" else b.boot_pending_interval
             return {"currentTime": self._iso(), "interval": interval, "status": status}
         if action == "Heartbeat":
             return (
@@ -394,8 +398,9 @@ class FakeStation:
         if mode == "close":
             self.close(1002, "unknown action")
         else:
-            code = "NotImplemented" if mode == "NotImplemented" else "InternalError"
-            self.emit("from_csms", encode_error(uid, code, self._describe("Action is not known")))
+            code = "InternalError" if mode == "wrong_code" else "NotImplemented"
+            text = "" if mode == "empty_description" else self._describe("Action is not known")
+            self.emit("from_csms", encode_error(uid, code, text))
 
     def _malformed(self) -> None:
         mode = self.behavior.malformed_reply

@@ -158,3 +158,26 @@ def test_id_token_type_outside_the_enum_is_a_setup_error_naming_the_key(tmp_path
 def test_id_token_type_is_available_to_scenarios():
     assert Profile().context()["profile"]["id_token_type"] == "ISO14443"
     assert Profile(id_token_type="Local").context()["profile"]["id_token_type"] == "Local"
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("connector_id: 1.5\n", "an integer"),
+        ("security_profile: 2.0\n", "an integer"),
+        ("default_timeout: soon\n", "a number"),
+    ],
+)
+def test_a_wrong_number_kind_is_named(tmp_path, text, kind):
+    with pytest.raises(SetupError) as info:
+        load_profile(write(tmp_path, text))
+    assert f"must be {kind} >=" in info.value.message
+
+
+def test_integer_keys_stay_integers_and_timeouts_become_floats(tmp_path):
+    profile = load_profile(
+        write(tmp_path, "connector_id: 2\ndefault_timeout: 5\nhooks_timeout: 2.5\n")
+    )
+    assert profile.connector_id == 2 and isinstance(profile.connector_id, int)
+    assert profile.default_timeout == 5.0 and isinstance(profile.default_timeout, float)
+    assert profile.hooks_timeout == 2.5

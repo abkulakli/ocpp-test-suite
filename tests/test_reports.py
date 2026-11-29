@@ -331,3 +331,44 @@ def test_scenario_id_and_meta_strings_are_redacted():
         render_html([r], m),
     ):
         assert "sekret" not in out
+
+
+# --- notes, plurals, trimmed frames and the plans link in every format ------------------------
+
+
+def test_terminal_notes_list_only_warnings_and_skips_that_have_a_reason():
+    quiet = [result("v16.core.a"), result("v16.core.b", "warn"), result("v16.core.c", "skipped")]
+    assert "Notes:" not in render_terminal(quiet, meta(), False)
+    noisy = [result("v16.core.a", "pass", "fine"), result("v16.core.b", "fail", "broken")]
+    assert "Notes:" not in render_terminal(noisy, meta(), False)
+    out = render_terminal(mixed(), meta(), False)
+    assert "Notes:" in out
+    assert "  WARN  v16.core.c_warn: connection closed instead of an error" in out
+    assert "  SKIP  v16.core.d_skip: capability not supported: send_raw" in out
+    assert "  PASS " not in out and "  FAIL  v16.core.b_fail:" not in out
+
+
+@pytest.mark.parametrize(("warns", "word"), [(0, "warnings"), (1, "warning"), (2, "warnings")])
+def test_terminal_summary_pluralizes_warnings(warns, word):
+    rs = [result(f"v16.core.w{i}", "warn", "w") for i in range(warns)]
+    assert f", {warns} {word}, " in render_terminal(rs, meta(), False)
+
+
+def test_terminal_says_how_many_earlier_frames_are_not_shown():
+    many = [frame(i, f'[2,"{i}","Heartbeat",{{}}]') for i in range(1, 31)]
+    out = render_terminal([result("v16.core.x", "fail", "boom", frames=many)], meta(), False)
+    assert "Last 20 frames (10 earlier not shown):" in out
+    few = [frame(i, f'[2,"{i}","Heartbeat",{{}}]') for i in range(1, 4)]
+    out = render_terminal([result("v16.core.x", "fail", "boom", frames=few)], meta(), False)
+    assert "Last 3 frames:" in out and "not shown" not in out
+
+
+def test_junit_plans_link_appears_once_and_only_when_it_adds_something():
+    def out_of(**kw):
+        return render_junit([result("v16.core.a")], meta(**kw))
+
+    assert f"Plans: {PLANS}" in out_of(setup_error="Quota exceeded.", plans_url=PLANS)
+    assert "Plans:" not in out_of(setup_error=f"Quota exceeded, see {PLANS}", plans_url=PLANS)
+    assert "Plans:" not in out_of(setup_error="Quota exceeded.")
+    only_link = out_of(plans_url=PLANS)
+    assert only_link.count(f"Plans: {PLANS}") == 1 and "Setup error" not in only_link
