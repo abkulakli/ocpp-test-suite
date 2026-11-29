@@ -186,8 +186,6 @@ def test_integer_keys_stay_integers_and_timeouts_become_floats(tmp_path):
 @pytest.mark.parametrize(
     ("text", "key", "allowed"),
     [
-        ("id_tokens: {valid: A, vaild: B}\n", "vaild", "valid, invalid"),
-        ("id_tokens: {other: A}\n", "other", "valid, invalid"),
         ("station: {vendor: V, modle: M}\n", "modle", "vendor, model, serial"),
         ("station: {serial_number: S}\n", "serial_number", "vendor, model, serial"),
     ],
@@ -199,6 +197,20 @@ def test_unknown_nested_keys_are_setup_errors_naming_them(tmp_path, text, key, a
     assert key in message and allowed in message and "ocpp-test.yaml" in message
 
 
-def test_every_known_nested_key_is_accepted(tmp_path):
-    p = load_profile(write(tmp_path, "id_tokens: {invalid: B}\nstation: {serial: S}\n"))
-    assert p.id_tokens == {"invalid": "B"} and p.station["serial"] == "S"
+def test_every_known_station_key_is_accepted(tmp_path):
+    p = load_profile(write(tmp_path, "station: {vendor: V, model: M, serial: S}\n"))
+    assert p.station == {"vendor": "V", "model": "M", "serial": "S"}
+
+
+def test_id_tokens_accept_any_name_for_custom_scenarios(tmp_path):
+    p = load_profile(write(tmp_path, "id_tokens: {valid: A, blocked: C, vip_card: D}\n"))
+    assert p.id_tokens == {"valid": "A", "blocked": "C", "vip_card": "D"}
+    assert p.has("id_token.blocked")
+    assert p.context()["id_token"]["vip_card"] == "D"
+
+
+@pytest.mark.parametrize("text", ["id_tokens: {blocked: ''}\n", "id_tokens: {blocked: 5}\n"])
+def test_id_token_values_must_still_be_non_empty_strings(tmp_path, text):
+    with pytest.raises(SetupError) as info:
+        load_profile(write(tmp_path, text))
+    assert "id_tokens" in info.value.message

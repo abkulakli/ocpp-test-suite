@@ -2,14 +2,14 @@
 
 A profile describes the station the suite simulates and the CSMS it talks to. Pass it with `ocpp-test run --profile ocpp-test.yaml`. The suite never looks for a profile on its own; without `--profile` every key has its default.
 
-[examples/ocpp-test.yaml](../examples/ocpp-test.yaml) is a complete file to copy. Unknown keys are a setup error, also inside `station` and `id_tokens`, so a typo cannot go unnoticed.
+[examples/ocpp-test.yaml](../examples/ocpp-test.yaml) is a complete file to copy. Unknown keys are a setup error, also inside `station`, so a typo cannot go unnoticed. `id_tokens` is the one free-form map: its names are up to you.
 
 ## Keys
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `station` | vendor `OpenOCPPTest`, model `VirtualCP`, serial `OTS-0001` | Identity sent in the registration message. Set `vendor`, `model` and `serial`; keys you leave out keep the default. |
-| `id_tokens` | none | `valid` and `invalid` identifier tokens. See below. |
+| `id_tokens` | none | Named identifier tokens. The packaged scenarios use `valid` and `invalid`; add more for your own scenarios. See below. |
 | `id_token_type` | `ISO14443` | The `type` of every `idToken` the OCPP 2.0.1 scenarios send. One of `Central`, `eMAID`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `MacAddress`, `NoAuthorization`. OCPP 1.6 has no token types and ignores it. |
 | `connector_id` | `1` | Connector the scenarios use. |
 | `evse_id` | `1` | EVSE the OCPP 2.0.1 scenarios use. |
@@ -22,6 +22,8 @@ A profile describes the station the suite simulates and the CSMS it talks to. Pa
 A scenario lists what it needs in `requires` (for example `id_token.valid` or `hooks.remote_start`). If a key is missing, the scenario is skipped and the report says which one.
 
 ## Identifier tokens
+
+`id_tokens` may hold extra named tokens (say `blocked`) for custom scenarios, which read them as `{{id_token.blocked}}`. Every value must be a non-empty string. The packaged scenarios use only `valid` and `invalid`.
 
 `id_tokens.valid` is a token your CSMS accepts. The authorization and transaction scenarios use it.
 

@@ -25,11 +25,9 @@ ID_TOKEN_TYPES = (
 
 _DEFAULT_STATION = {"vendor": "OpenOCPPTest", "model": "VirtualCP", "serial": "OTS-0001"}
 
-#: The only keys the nested maps accept: a typo there would otherwise go unnoticed.
-NESTED_KEYS = {
-    "station": tuple(_DEFAULT_STATION),
-    "id_tokens": ("valid", "invalid"),
-}
+#: The only keys ``station`` accepts: a typo there would otherwise go unnoticed. ``id_tokens``
+#: is a free dictionary of named tokens, so custom scenarios can use ``{{id_token.<name>}}``.
+NESTED_KEYS = {"station": tuple(_DEFAULT_STATION)}
 
 
 @dataclass(frozen=True)
