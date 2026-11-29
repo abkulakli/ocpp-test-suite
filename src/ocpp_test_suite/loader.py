@@ -1,0 +1,288 @@
+"""Load scenario YAML files into :class:`~ocpp_test_suite.model.Scenario` objects.
+
+Layout: ``<root>/<vdir>/**/*.yaml`` where ``vdir`` is ``v16`` (OCPP 1.6) or ``v201``
+(OCPP 2.0.1). Files below a ``_fragments`` directory are not scenarios; they hold step lists
+that scenarios pull in with ``include: _fragments/<file>.yaml`` (a path relative to
+``<root>/<vdir>/``).
+
+Every problem in a user-supplied file raises :class:`ScenarioFileError`, which names the file
+and, for step problems, the step as ``steps[<index>]`` (0-based). It is a
+:class:`~ocpp_test_suite.adapters.SetupError`, so the CLI reports it without a traceback.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Iterable
+from functools import cache
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+import yaml
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import best_match
+
+from ocpp_test_suite.adapters import SetupError
+from ocpp_test_suite.model import (
+    Await,
+    Capture,
+    Disconnect,
+    Expect,
+    Include,
+    Reconnect,
+    Scenario,
+    Send,
+    SendRaw,
+    SetReply,
+    Sleep,
+    Step,
+    Trigger,
+)
+
+FRAGMENTS_DIR = "_fragments"
+
+#: Version directory name -> the ``ocpp`` value scenarios in it must declare.
+VERSION_DIRS = {"v16": "1.6", "v201": "2.0.1"}
+_ALIASES = {"1.6": "v16", "2.0.1": "v201"}
+
+#: Step kind keys, in the order used to describe them in messages.
+STEP_KINDS = (
+    "send",
+    "send_raw",
+    "set_reply",
+    "await",
+    "capture",
+    "sleep",
+    "disconnect",
+    "reconnect",
+    "trigger",
+    "include",
+)
+
+_DURATION = re.compile(r"^([0-9]+(?:\.[0-9]+)?)(ms|s)$")
+
+
+class ScenarioFileError(SetupError):
+    """A scenario file is unreadable, invalid, or conflicts with another."""
+
+    def __init__(self, path: Path, message: str) -> None:
+        self.path = path
+        self.message = message
+        super().__init__(f"{path}: {message}")
+
+
+@cache
+def _schema() -> dict:
+    text = resources.files("ocpp_test_suite").joinpath("scenario_schema.json").read_text("utf-8")
+    return json.loads(text)
+
+
+@cache
+def _file_validator() -> Draft202012Validator:
+    return Draft202012Validator(_schema())
+
+
+@cache
+def _step_validator(kind: str) -> Draft202012Validator:
+    return Draft202012Validator(
+        {"$ref": f"#/$defs/step_{kind}", "$defs": _schema()["$defs"]},
+    )
+
+
+def _first_error(validator: Draft202012Validator, doc: Any) -> str | None:
+    error = best_match(validator.iter_errors(doc))
+    if error is None:
+        return None
+    where = ".".join(str(part) for part in error.absolute_path)
+    return f"{where}: {error.message}" if where else error.message
+
+
+def _seconds(value: int | float | str) -> float:
+    if isinstance(value, str):
+        number, unit = _DURATION.match(value).groups()  # type: ignore[union-attr]
+        return float(number) / 1000 if unit == "ms" else float(number)
+    return float(value)
+
+
+def _expect(raw: dict | None) -> Expect:
+    if not raw:
+        return Expect()
+    call_error = raw.get("call_error")
+    if isinstance(call_error, str):
+        call_error = [call_error]
+    return Expect(
+        within=_seconds(raw["within"]) if "within" in raw else None,
+        match=raw.get("match"),
+        call_error=tuple(call_error) if call_error else None,
+        close_is_warn=raw.get("close_is_warn", False),
+    )
+
+
+def _build_step(kind: str, raw: dict) -> Step | Include:
+    if kind == "send":
+        return Send(
+            raw["send"], raw.get("payload", {}), _expect(raw.get("expect")), raw.get("setup", False)
+        )
+    if kind == "send_raw":
+        return SendRaw(raw["send_raw"], _expect(raw.get("expect")))
+    if kind == "set_reply":
+        return SetReply(raw["set_reply"], raw.get("reply"), raw.get("call_error"))
+    if kind == "await":
+        return Await(raw["await"], _seconds(raw["within"]), raw.get("match"))
+    if kind == "capture":
+        return Capture(dict(raw["capture"]))
+    if kind == "sleep":
+        return Sleep(_seconds(raw["sleep"]))
+    if kind == "disconnect":
+        return Disconnect()
+    if kind == "reconnect":
+        return Reconnect()
+    if kind == "trigger":
+        return Trigger(raw["trigger"])
+    return Include(raw["include"])
+
+
+def _parse_step(raw: Any, path: Path, index: int) -> Step | Include:
+    where = f"steps[{index}]"
+    if not isinstance(raw, dict):
+        raise ScenarioFileError(
+            path, f"{where}: a step must be a mapping, got {type(raw).__name__}"
+        )
+    kind = next((key for key in raw if key in STEP_KINDS), None)
+    if kind is None:
+        unknown = ", ".join(repr(key) for key in raw) or "(empty step)"
+        raise ScenarioFileError(
+            path,
+            f"{where}: unknown step key {unknown}; a step starts with one of: "
+            + ", ".join(STEP_KINDS),
+        )
+    problem = _first_error(_step_validator(kind), raw)
+    if problem:
+        raise ScenarioFileError(path, f"{where} ({kind}): {problem}")
+    return _build_step(kind, raw)
+
+
+def _read_yaml(path: Path) -> Any:
+    try:
+        return yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, UnicodeDecodeError) as exc:
+        detail = " ".join(str(exc).split())
+        raise ScenarioFileError(path, f"invalid YAML: {detail}") from exc
+    except OSError as exc:
+        raise ScenarioFileError(path, f"cannot read file: {exc.strerror or exc}") from exc
+
+
+def _resolve_steps(raw_steps: list, path: Path, vroot: Path, chain: tuple[Path, ...]) -> list[Step]:
+    """Parse ``raw_steps`` of ``path``; ``chain`` holds the files being included."""
+    steps: list[Step] = []
+    for index, raw in enumerate(raw_steps):
+        step = _parse_step(raw, path, index)
+        if not isinstance(step, Include):
+            steps.append(step)
+            continue
+        target = (vroot / step.path).resolve()
+        where = f"steps[{index}]"
+        if not target.is_relative_to(vroot.resolve()):
+            raise ScenarioFileError(
+                path, f"{where}: include {step.path!r} points outside {vroot.name}/"
+            )
+        if target in chain:
+            cycle = " -> ".join(p.name for p in (*chain, target))
+            raise ScenarioFileError(path, f"{where}: include cycle ({cycle})")
+        if not target.is_file():
+            raise ScenarioFileError(path, f"{where}: include {step.path!r} does not exist")
+        doc = _read_yaml(target)
+        fragment = doc.get("steps") if isinstance(doc, dict) else doc
+        if not isinstance(fragment, list) or not fragment:
+            raise ScenarioFileError(
+                target, "a fragment is a non-empty list of steps (or a mapping with 'steps')"
+            )
+        steps.extend(_resolve_steps(fragment, target, vroot, (*chain, target)))
+    return steps
+
+
+def _needs(steps: Iterable[Step]) -> frozenset[str]:
+    needs = {"send", "frames"}
+    for step in steps:
+        if isinstance(step, SendRaw):
+            needs.add("send_raw")
+        elif isinstance(step, SetReply):
+            needs.add("set_reply")
+        elif isinstance(step, Disconnect | Reconnect):
+            needs.add("disconnect")
+    return frozenset(needs)
+
+
+def _load_file(path: Path, vdir: str, vroot: Path) -> Scenario:
+    doc = _read_yaml(path)
+    if not isinstance(doc, dict):
+        raise ScenarioFileError(path, "a scenario file is a mapping with id, title, ocpp, ...")
+    problem = _first_error(_file_validator(), doc)
+    if problem:
+        raise ScenarioFileError(path, problem)
+    if not doc["id"].startswith(f"{vdir}."):
+        raise ScenarioFileError(
+            path, f"id {doc['id']!r} does not start with {vdir}. but the file is in {vdir}/"
+        )
+    if doc["ocpp"] != VERSION_DIRS[vdir]:
+        raise ScenarioFileError(
+            path, f"ocpp is {doc['ocpp']!r} but the file is in {vdir}/ ({VERSION_DIRS[vdir]})"
+        )
+    steps = tuple(_resolve_steps(doc["steps"], path, vroot, (path.resolve(),)))
+    return Scenario(
+        id=doc["id"],
+        title=doc["title"],
+        ocpp=doc["ocpp"],
+        spec_refs=tuple(doc["spec_refs"]),
+        summary=doc["summary"],
+        tags=tuple(doc.get("tags", ())),
+        requires=tuple(doc.get("requires", ())),
+        needs=_needs(steps),
+        steps=steps,
+        source=path,
+    )
+
+
+def load_scenarios(
+    root: Path,
+    version: str,
+    select: Iterable[str] = (),
+    tags: Iterable[str] = (),
+) -> list[Scenario]:
+    """Load the scenarios of one OCPP version from ``<root>/<vdir>/``, sorted by id.
+
+    ``version`` is the directory name (``v16``, ``v201``) or the OCPP version (``1.6``,
+    ``2.0.1``). ``select`` keeps scenarios whose id contains any of the given substrings;
+    ``tags`` keeps scenarios that carry all of the given tags. Every file is validated even
+    when it is filtered out, so a broken file is never silently ignored.
+    """
+    vdir = _ALIASES.get(version, version)
+    if vdir not in VERSION_DIRS:
+        raise ValueError(f"unknown version {version!r}; expected one of: {', '.join(VERSION_DIRS)}")
+    vroot = Path(root) / vdir
+    if not vroot.is_dir():
+        return []
+
+    scenarios: dict[str, Scenario] = {}
+    for path in sorted(vroot.rglob("*.yaml")):
+        if FRAGMENTS_DIR in path.relative_to(vroot).parts:
+            continue
+        scenario = _load_file(path, vdir, vroot)
+        if scenario.id in scenarios:
+            raise ScenarioFileError(
+                path,
+                f"duplicate scenario id {scenario.id!r}, also defined in "
+                f"{scenarios[scenario.id].source}",
+            )
+        scenarios[scenario.id] = scenario
+
+    wanted_substrings = tuple(select)
+    wanted_tags = frozenset(tags)
+    return [
+        s
+        for _, s in sorted(scenarios.items())
+        if (not wanted_substrings or any(sub in s.id for sub in wanted_substrings))
+        and wanted_tags <= set(s.tags)
+    ]

@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ocpp-test scenario file",
+  "description": "Validates a scenario file. Each step is validated separately against the $defs entry for its kind, so errors can name the step.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "title", "ocpp", "spec_refs", "summary", "steps"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^v(16|201)\\.[a-z0-9_]+\\.[a-z0-9_]+$",
+      "description": "<v16|v201>.<group>.<name>, lower case"
+    },
+    "title": { "type": "string", "minLength": 1 },
+    "ocpp": { "enum": ["1.6", "2.0.1"] },
+    "spec_refs": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "summary": { "type": "string", "minLength": 1 },
+    "tags": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "requires": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "object" }
+    }
+  },
+  "$defs": {
+    "duration": {
+      "description": "Seconds as a positive number, or a string such as 5s or 500ms.",
+      "oneOf": [
+        { "type": "number", "exclusiveMinimum": 0 },
+        { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s)$" }
+      ]
+    },
+    "sleep_duration": {
+      "oneOf": [
+        { "type": "number", "minimum": 0 },
+        { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s)$" }
+      ]
+    },
+    "expect": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "within": { "$ref": "#/$defs/duration" },
+        "match": { "type": "object" },
+        "call_error": {
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+          ]
+        },
+        "close_is_warn": { "type": "boolean" }
+      }
+    },
+    "step_send": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["send"],
+      "properties": {
+        "send": { "type": "string", "minLength": 1 },
+        "payload": { "type": "object" },
+        "expect": { "$ref": "#/$defs/expect" },
+        "setup": { "type": "boolean" }
+      }
+    },
+    "step_send_raw": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["send_raw"],
+      "properties": {
+        "send_raw": { "type": "string" },
+        "expect": { "$ref": "#/$defs/expect" }
+      }
+    },
+    "step_set_reply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["set_reply"],
+      "properties": {
+        "set_reply": { "type": "string", "minLength": 1 },
+        "reply": { "type": "object" },
+        "call_error": { "type": "string", "minLength": 1 }
+      },
+      "not": { "required": ["reply", "call_error"] }
+    },
+    "step_await": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["await", "within"],
+      "properties": {
+        "await": { "type": "string", "minLength": 1 },
+        "within": { "$ref": "#/$defs/duration" },
+        "match": { "type": "object" }
+      }
+    },
+    "step_capture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capture"],
+      "properties": {
+        "capture": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "step_sleep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sleep"],
+      "properties": { "sleep": { "$ref": "#/$defs/sleep_duration" } }
+    },
+    "step_disconnect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["disconnect"],
+      "properties": { "disconnect": { "const": true } }
+    },
+    "step_reconnect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reconnect"],
+      "properties": { "reconnect": { "const": true } }
+    },
+    "step_trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trigger"],
+      "properties": { "trigger": { "type": "string", "minLength": 1 } }
+    },
+    "step_include": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["include"],
+      "properties": { "include": { "type": "string", "minLength": 1 } }
+    }
+  }
+}
