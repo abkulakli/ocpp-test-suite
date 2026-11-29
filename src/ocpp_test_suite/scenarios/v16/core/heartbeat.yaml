@@ -1,0 +1,9 @@
+id: v16.core.heartbeat
+title: Heartbeat is answered with the current time
+ocpp: "1.6"
+spec_refs: ["1.6:4.6"]
+summary: A registered station sends a Heartbeat and gets a response that carries the central system time.
+tags: [core]
+steps:
+  - include: _fragments/boot.yaml
+  - send: Heartbeat

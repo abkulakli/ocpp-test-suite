@@ -1,0 +1,16 @@
+id: v16.core.authorize_invalid
+title: An unknown identifier is refused
+ocpp: "1.6"
+spec_refs: ["1.6:4.1", "1.6:7.2"]
+summary: The central system answers Authorize for an identifier it does not know with status Invalid.
+tags: [core, authorization]
+requires: [id_token.invalid]
+steps:
+  - include: _fragments/boot.yaml
+  - send: Authorize
+    payload:
+      idTag: "{{id_token.invalid}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Invalid

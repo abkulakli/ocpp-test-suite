@@ -1,0 +1,21 @@
+# Registers the station: BootNotification (a setup step, so a CSMS that does not accept the
+# station stops the run) and the first StatusNotification of the charge point and its connector.
+steps:
+  - send: BootNotification
+    setup: true
+    payload:
+      chargePointVendor: "{{station.vendor}}"
+      chargePointModel: "{{station.model}}"
+      chargePointSerialNumber: "{{station.serial}}"
+  - send: StatusNotification
+    payload:
+      connectorId: 0
+      errorCode: NoError
+      status: Available
+      timestamp: "{{now}}"
+  - send: StatusNotification
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      errorCode: NoError
+      status: Available
+      timestamp: "{{now}}"

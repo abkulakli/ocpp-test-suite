@@ -1,0 +1,35 @@
+id: v16.core.remote_stop
+title: The central system can stop a transaction remotely
+ocpp: "1.6"
+spec_refs: ["1.6:5.12", "1.6:4.8", "1.6:4.10"]
+summary: With a transaction running, the central system sends RemoteStopTransaction for that transaction after the trigger hook runs.
+tags: [core, remote]
+requires: [id_token.valid, hooks.remote_stop]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StartTransaction
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStart: 0
+      timestamp: "{{now}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted
+  - capture:
+      transaction_id: $.transactionId
+  - set_reply: RemoteStopTransaction
+    reply:
+      status: Accepted
+  - trigger: remote_stop
+  - await: RemoteStopTransaction
+    within: 30s
+    match:
+      transactionId: "{{transaction_id}}"
+  - send: StopTransaction
+    payload:
+      transactionId: "{{transaction_id}}"
+      meterStop: 0
+      timestamp: "{{now}}"
+      reason: Remote

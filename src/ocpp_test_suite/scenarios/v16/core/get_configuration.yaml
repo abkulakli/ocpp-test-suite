@@ -1,0 +1,18 @@
+id: v16.core.get_configuration
+title: The central system can read the station configuration
+ocpp: "1.6"
+spec_refs: ["1.6:5.8"]
+summary: After the trigger hook runs, the central system sends GetConfiguration and the station's answer is checked against the schema.
+tags: [core, remote]
+requires: [hooks.get_configuration]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetConfiguration
+    reply:
+      configurationKey:
+        - key: HeartbeatInterval
+          readonly: false
+          value: "300"
+  - trigger: get_configuration
+  - await: GetConfiguration
+    within: 30s

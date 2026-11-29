@@ -1,0 +1,8 @@
+id: v16.core.boot_accepted
+title: Station registration is accepted
+ocpp: "1.6"
+spec_refs: ["1.6:4.2"]
+summary: The central system accepts a booting station and acknowledges the status reports it sends right after.
+tags: [core]
+steps:
+  - include: _fragments/boot.yaml

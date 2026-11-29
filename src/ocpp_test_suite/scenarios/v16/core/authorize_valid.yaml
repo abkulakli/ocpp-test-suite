@@ -1,0 +1,16 @@
+id: v16.core.authorize_valid
+title: A known identifier is authorized
+ocpp: "1.6"
+spec_refs: ["1.6:4.1"]
+summary: The central system answers Authorize for the valid identifier from the profile with status Accepted.
+tags: [core, authorization]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - send: Authorize
+    payload:
+      idTag: "{{id_token.valid}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted

@@ -1,0 +1,20 @@
+id: v16.connection.reconnect_reboot
+title: A station that reboots and reconnects is registered again
+ocpp: "1.6"
+spec_refs: ["1.6:4.2", "1.6:4.2.1"]
+summary: After the connection drops and the station reconnects and boots again, the central system accepts it and answers a Heartbeat.
+tags: [connection]
+steps:
+  - include: _fragments/boot.yaml
+  - disconnect: true
+  - sleep: 2s
+  - reconnect: true
+  - send: BootNotification
+    payload:
+      chargePointVendor: "{{station.vendor}}"
+      chargePointModel: "{{station.model}}"
+      chargePointSerialNumber: "{{station.serial}}"
+    expect:
+      match:
+        status: "{{profile.expected_boot_status}}"
+  - send: Heartbeat

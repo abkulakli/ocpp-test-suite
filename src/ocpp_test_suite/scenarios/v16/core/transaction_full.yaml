@@ -1,0 +1,50 @@
+id: v16.core.transaction_full
+title: A full transaction is recorded
+ocpp: "1.6"
+spec_refs: ["1.6:4.8", "1.6:4.7", "1.6:4.10"]
+summary: A station starts a transaction, reports two meter readings and stops it, and the central system answers each message.
+tags: [core, transaction]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StartTransaction
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStart: 0
+      timestamp: "{{now}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted
+  - capture:
+      transaction_id: $.transactionId
+  - send: MeterValues
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      transactionId: "{{transaction_id}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: "500"
+              context: Sample.Periodic
+              measurand: Energy.Active.Import.Register
+              unit: Wh
+  - send: MeterValues
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      transactionId: "{{transaction_id}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: "1000"
+              context: Sample.Periodic
+              measurand: Energy.Active.Import.Register
+              unit: Wh
+  - send: StopTransaction
+    payload:
+      transactionId: "{{transaction_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStop: 1000
+      timestamp: "{{now}}"
+      reason: Local

@@ -1,0 +1,17 @@
+id: v16.core.remote_start
+title: The central system can start a transaction remotely
+ocpp: "1.6"
+spec_refs: ["1.6:5.11"]
+summary: After the trigger hook runs, the central system sends RemoteStartTransaction carrying the valid identifier from the profile.
+tags: [core, remote]
+requires: [id_token.valid, hooks.remote_start]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: RemoteStartTransaction
+    reply:
+      status: Accepted
+  - trigger: remote_start
+  - await: RemoteStartTransaction
+    within: 30s
+    match:
+      idTag: "{{id_token.valid}}"

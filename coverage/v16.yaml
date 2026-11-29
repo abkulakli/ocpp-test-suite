@@ -1,0 +1,21 @@
+# OCPP 1.6 requirements and whether a scenario covers them. A requirement with no status is
+# covered by at least one scenario that cites it in spec_refs. Refs are "1.6:<section>" for
+# the OCPP 1.6 specification (edition 2) and "1.6J:<section>" for the OCPP-J 1.6 RPC rules.
+requirements:
+  "1.6:4.1": {}
+  "1.6:4.2": {}
+  "1.6:4.2.1": {}
+  "1.6:4.6": {}
+  "1.6:4.7": {}
+  "1.6:4.8": {}
+  "1.6:4.9": {}
+  "1.6:4.10": {}
+  "1.6:5.3": {}
+  "1.6:5.8": {}
+  "1.6:5.11": {}
+  "1.6:5.12": {}
+  "1.6:5.14": {}
+  "1.6:5.17": {}
+  "1.6:7.2": {}
+  "1.6J:4.1.2": {}
+  "1.6J:4.2.3": {}

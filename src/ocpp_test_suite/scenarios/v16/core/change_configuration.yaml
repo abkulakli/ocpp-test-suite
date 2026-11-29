@@ -1,0 +1,15 @@
+id: v16.core.change_configuration
+title: The central system can change the station configuration
+ocpp: "1.6"
+spec_refs: ["1.6:5.3"]
+summary: After the trigger hook runs, the central system sends ChangeConfiguration and the station's answer is checked against the schema.
+tags: [core, remote]
+requires: [hooks.change_configuration]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ChangeConfiguration
+    reply:
+      status: Accepted
+  - trigger: change_configuration
+  - await: ChangeConfiguration
+    within: 30s
