@@ -108,7 +108,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 0
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f0f5220>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_log_lag_does_not_fail_ste0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf6920e90>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_log_lag_does_not_fail_ste0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 _____________________ test_unknown_action_wrong_code_fails _____________________
 <repo>/tests/acceptance/test_cli_v16.py:64: in test_unknown_action_wrong_code_fails
     check_unknown_action_wrong_code(run, V)
@@ -130,7 +130,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 0
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f60b9b0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_unknown_action_not_implem0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf6cd1b50>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_unknown_action_not_implem0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 ______________________ test_unknown_action_close_is_warn _______________________
 <repo>/tests/acceptance/test_cli_v16.py:75: in test_unknown_action_close_is_warn
     assert r.exit_code == 0, r.describe()
@@ -141,7 +141,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 0
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f582030>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_unknown_action_close_is_w0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf687e030>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_unknown_action_close_is_w0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 ____________ test_malformed_frame_outcomes[FormatViolation-pass-0] _____________
 <repo>/tests/acceptance/test_cli_v16.py:82: in test_malformed_frame_outcomes
     check_malformed_frame(run, V, reply, status, exit_code)
@@ -207,7 +207,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 1
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f236a50>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_invalid_token_fails_autho0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf659e970>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_invalid_token_fails_autho0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 _______________ test_silent_csms_fails_naming_action_and_timeout _______________
 <repo>/tests/acceptance/test_cli_v16.py:101: in test_silent_csms_fails_naming_action_and_timeout
     assert r.exit_code == 1, r.describe()
@@ -218,7 +218,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 1
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f237a10>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_silent_csms_fails_naming_0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf659f930>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_silent_csms_fails_naming_0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 __________ test_reply_stamped_after_the_deadline_is_reported_as_late ___________
 <repo>/tests/acceptance/test_cli_v16.py:110: in test_reply_stamped_after_the_deadline_is_reported_as_late
     assert r.exit_code == 1, r.describe()
@@ -229,7 +229,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 1
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f2d0ef0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_reply_stamped_after_the_d0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf65dfad0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_reply_stamped_after_the_d0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 ______________________ test_boot_rejected_is_setup_error _______________________
 <repo>/tests/acceptance/test_cli_v16.py:120: in test_boot_rejected_is_setup_error
     r.assert_setup_error(CP_ID, "Rejected", "expected_boot_status")
@@ -251,7 +251,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 0
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f294650>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_boot_pending_then_accepte0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf6887710>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_boot_pending_then_accepte0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 _________ test_boot_pending_forever_is_setup_error_after_three_resends _________
 <repo>/tests/acceptance/test_cli_v16.py:132: in test_boot_pending_forever_is_setup_error_after_three_resends
     r.assert_setup_error(CP_ID, "Pending")
@@ -273,7 +273,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 0
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f56fc50>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_expected_boot_status_reje0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf6886c90>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_expected_boot_status_reje0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 _____________________ test_unreachable_csms_is_setup_error _____________________
 <repo>/tests/acceptance/test_cli_v16.py:149: in test_unreachable_csms_is_setup_error
     r.assert_setup_error(CSMS_URL)
@@ -429,7 +429,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 0
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f56fe90>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_missing_capability_skips_0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf6887c50>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_missing_capability_skips_0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 _______ test_missing_disconnect_capability_skips_the_reconnect_scenario ________
 <repo>/tests/acceptance/test_cli_v16.py:266: in test_missing_disconnect_capability_skips_the_reconnect_scenario
     assert r.exit_code == 0, r.describe()
@@ -440,7 +440,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 0
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f56f950>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_missing_disconnect_capabi0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf6887f50>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_missing_disconnect_capabi0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 _______________________ test_failing_hook_fails_scenario _______________________
 <repo>/tests/acceptance/test_cli_v16.py:276: in test_failing_hook_fails_scenario
     check_failing_hook(run, V)
@@ -462,7 +462,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 1
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f294950>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_hanging_hook_times_out_in0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf64fc710>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_hanging_hook_times_out_in0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 ________ test_partial_profile_skips_only_the_scenario_missing_its_hook _________
 <repo>/tests/acceptance/test_cli_v16.py:297: in test_partial_profile_skips_only_the_scenario_missing_its_hook
     assert r.exit_code == 0, r.describe()
@@ -473,7 +473,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 0
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f295610>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_partial_profile_skips_onl0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf64fd3d0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_partial_profile_skips_onl0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 _____________ test_password_and_security_profile_reach_the_adapter _____________
 <repo>/tests/acceptance/test_cli_v16.py:308: in test_password_and_security_profile_reach_the_adapter
     assert r.exit_code == 0, r.describe()
@@ -484,7 +484,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 0
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f295850>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_password_and_security_pro0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf64fd610>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_password_and_security_pro0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 ____________ test_password_from_the_environment_reaches_the_adapter ____________
 <repo>/tests/acceptance/test_cli_v16.py:318: in test_password_from_the_environment_reaches_the_adapter
     assert r.exit_code == 0, r.describe()
@@ -495,7 +495,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 0
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f295910>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_password_from_the_environ0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf64fd6d0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_password_from_the_environ0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 _______________ test_no_password_and_open_connection_by_default ________________
 <repo>/tests/acceptance/test_cli_v16.py:325: in test_no_password_and_open_connection_by_default
     assert r.exit_code == 0, r.describe()
@@ -506,7 +506,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 0
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f295cd0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_no_password_and_open_conn0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf64fda90>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_no_password_and_open_conn0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 __________________________ test_secrets_never_printed __________________________
 <repo>/tests/acceptance/test_cli_v16.py:336: in test_secrets_never_printed
     assert r.exit_code == 1, r.describe()
@@ -517,9 +517,9 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 1
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f56eed0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_secrets_never_printed0/junit.xml'), html_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_secrets_never_printed0/report.html'), exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf6886090>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_secrets_never_printed0/junit.xml'), html_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_secrets_never_printed0/report.html'), exception=None, _cases=[]).exit_code
 ______________ test_credentials_in_the_csms_url_are_never_echoed _______________
-<repo>/tests/acceptance/test_cli_v16.py:357: in test_credentials_in_the_csms_url_are_never_echoed
+<repo>/tests/acceptance/test_cli_v16.py:358: in test_credentials_in_the_csms_url_are_never_echoed
     assert result.exit_code == 1, result.describe()
 E   AssertionError: exit=2 exception=None
 E     Usage: main [OPTIONS] COMMAND [ARGS]...
@@ -528,9 +528,9 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 1
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f56fad0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_credentials_in_the_csms_u0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf68877d0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_credentials_in_the_csms_u0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
 _______________________ test_junit_has_no_simitnow_text ________________________
-<repo>/tests/acceptance/test_cli_v16.py:368: in test_junit_has_no_simitnow_text
+<repo>/tests/acceptance/test_cli_v16.py:369: in test_junit_has_no_simitnow_text
     assert r.exit_code == 0, r.describe()
 E   AssertionError: exit=2 exception=None
 E     Usage: main [OPTIONS] COMMAND [ARGS]...
@@ -539,9 +539,9 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 0
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f56da90>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_junit_has_no_simitnow_tex0/junit.xml'), html_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_junit_has_no_simitnow_tex0/report.html'), exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf6886f90>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_junit_has_no_simitnow_tex0/junit.xml'), html_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_junit_has_no_simitnow_tex0/report.html'), exception=None, _cases=[]).exit_code
 _____________ test_footer_appears_once_and_html_is_self_contained ______________
-<repo>/tests/acceptance/test_cli_v16.py:376: in test_footer_appears_once_and_html_is_self_contained
+<repo>/tests/acceptance/test_cli_v16.py:377: in test_footer_appears_once_and_html_is_self_contained
     assert r.exit_code == 0, r.describe()
 E   AssertionError: exit=2 exception=None
 E     Usage: main [OPTIONS] COMMAND [ARGS]...
@@ -550,7 +550,7 @@ E
 E     Error: No such command 'run'.
 E     
 E   assert 2 == 0
-E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7b819f56fe90>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_footer_appears_once_and_h0/junit.xml'), html_path=PosixPath('/tmp/pytest-of-user/pytest-10/test_footer_appears_once_and_h0/report.html'), exception=None, _cases=[]).exit_code
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x75cdf6887c50>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_footer_appears_once_and_h0/junit.xml'), html_path=PosixPath('/tmp/pytest-of-user/pytest-13/test_footer_appears_once_and_h0/report.html'), exception=None, _cases=[]).exit_code
 ______________ test_all_core_scenarios_pass_against_correct_csms _______________
 <repo>/tests/acceptance/test_cli_v201.py:23: in test_all_core_scenarios_pass_against_correct_csms
     check_all_core_pass(run, V)
@@ -742,4 +742,4 @@ FAILED tests/acceptance/test_cli_v201.py::test_malformed_frame_outcomes[none-war
 FAILED tests/acceptance/test_cli_v201.py::test_malformed_frame_outcomes[wrong_code-fail-1]
 FAILED tests/acceptance/test_cli_v201.py::test_station_is_closed_after_a_failing_scenario
 FAILED tests/acceptance/test_cli_v201.py::test_station_is_closed_after_a_setup_error
-============================== 56 failed in 1.34s ==============================
+============================== 56 failed in 1.04s ==============================

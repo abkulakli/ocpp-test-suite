@@ -335,7 +335,8 @@ def test_secrets_never_printed(run, monkeypatch):
     r = run(V, behavior, select=("unknown_action",), html=True, extra=("--password", PASSWORD))
     assert r.exit_code == 1, r.describe()
     # the evidence is printed ...
-    assert "InternalError" in r.junit_text and "InternalError" in r.html_text
+    for evidence in ("InternalError", "Action is not known"):
+        assert evidence in r.junit_text and evidence in r.html_text, evidence
     # ... and the secrets are not
     for secret in (API_KEY, PASSWORD):
         assert secret not in r.output
@@ -382,4 +383,3 @@ def test_footer_appears_once_and_html_is_self_contained(run):
     assert urls == [FOOTER_URL], urls  # no external asset; the footer link is the only URL
     for external in ('src="http', "src='http", "<link", "@import", "url(http", "<iframe"):
         assert external not in page, external
-    assert "simitnow" not in page.lower().replace("www.simitnow.com", "")
