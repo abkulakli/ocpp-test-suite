@@ -1,0 +1,38 @@
+# Testing a CSMS on your own machine
+
+The default simulator runs in the cloud. It connects to your CSMS over the internet, so a CSMS that listens on `localhost`, `127.0.0.1` or a private address such as `192.168.x.x` is out of reach. The run stops before it sends anything and tells you so.
+
+For local development there are two ways around this.
+
+1. Deploy the CSMS somewhere public, for example a staging environment. This is what a CI job needs.
+2. Open a tunnel from a public address to the CSMS on your machine. Use it for a quick run while you develop.
+
+## Using a tunnel
+
+A tunnel is a small program that gives your local port a public address. Many exist; ngrok and cloudflared are two common ones, named here as examples and not as a recommendation. Whichever you use, the steps are the same.
+
+1. Start your CSMS and note its WebSocket port, say `9000`.
+2. Start the tunnel and point it at that port. With ngrok, `ngrok http 9000`; with cloudflared, `cloudflared tunnel --url http://localhost:9000`.
+3. Copy the public HTTPS address the tunnel prints, for example `https://abc123.example-tunnel.test`.
+4. Change the scheme to `wss://` (the tunnel carries WebSocket traffic over the same address) and add the path your CSMS serves OCPP on:
+
+   ```bash
+   ocpp-test run --csms-url wss://abc123.example-tunnel.test/ocpp --cp-id TEST01 --ocpp 1.6
+   ```
+
+   Do not add the charge point id to the URL. The station adds its own.
+
+5. Make sure the charge point id is known to your CSMS, the same as for a real station.
+
+## Things to check
+
+- WebSocket support: the tunnel must pass WebSocket upgrades. Most do; if the registration never gets answered, check the tunnel's own log first.
+- OCPP subprotocol: the station asks for `ocpp1.6` or `ocpp2.0.1`. A proxy in front of your CSMS must pass the `Sec-WebSocket-Protocol` header through unchanged.
+- Security profile: a tunnel that ends TLS for you means the CSMS sees plain WebSocket traffic. If your CSMS requires a Basic auth password, set it with `--password` or `OCPP_TEST_PASSWORD`, and use `--security-profile` to match what your CSMS expects.
+- Hooks: a trigger hook is a shell command run by `ocpp-test` itself, so it can reach `localhost` even though the simulator cannot.
+- Exposure: anyone with the tunnel address can try to connect to your CSMS while the tunnel is open. Stop it when the run ends, and do not tunnel a CSMS that holds real customer data.
+- Addresses: many free tunnels give you a new address on each start, so update `--csms-url` when it changes.
+
+## In CI
+
+A CI job that tests a CSMS started inside the job has the same problem: the simulator cannot see the runner's network. Either test a deployed environment, or start a tunnel as a step of the job before running `ocpp-test`.

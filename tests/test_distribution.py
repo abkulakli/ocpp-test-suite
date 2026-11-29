@@ -1,0 +1,258 @@
+"""Docs, examples and release files: they agree with the code and keep the project's rules."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+from click.testing import CliRunner
+
+from ocpp_test_suite.cli import main
+from ocpp_test_suite.model import Trigger
+from ocpp_test_suite.profile import KEYS, load_profile
+from ocpp_test_suite.runner import collect_scenarios
+
+REPO = Path(__file__).resolve().parents[1]
+README = (REPO / "README.md").read_text(encoding="utf-8")
+ACTION = yaml.safe_load((REPO / "action.yml").read_text(encoding="utf-8"))
+
+PROSE_FILES = [
+    REPO / "README.md",
+    REPO / "CONTRIBUTING.md",
+    REPO / "docs" / "profile.md",
+    REPO / "docs" / "writing-scenarios.md",
+    REPO / "docs" / "writing-an-adapter.md",
+    REPO / "docs" / "tunnel.md",
+    REPO / "examples" / "ocpp-test.yaml",
+    REPO / "examples" / "github-workflow.yml",
+    REPO / "action.yml",
+    REPO / "Dockerfile",
+    REPO / ".github" / "workflows" / "release.yml",
+]
+BANNED = re.compile(r"certif|complian|official|turkey", re.IGNORECASE)
+UTM_LINK = "https://www.simitnow.com/?utm_source=ocpp-test-suite&utm_medium=readme"
+
+DISCLAIMER = (
+    "ocpp-test-suite is an independent project. It is not affiliated with or endorsed by the "
+    "Open Charge Alliance. OCPP is a trademark of the Open Charge Alliance. Passing these "
+    "checks is not certification of any kind."
+)
+
+
+def _without_generated_block(text: str) -> str:
+    return re.sub(r"<!-- coverage:start -->.*?<!-- coverage:end -->", "", text, flags=re.S)
+
+
+def _sections(text: str) -> list[str]:
+    return re.findall(r"^## (.+)$", text, flags=re.M)
+
+
+# -- README -------------------------------------------------------------------------------
+
+
+def test_readme_follows_the_section_plan():
+    assert _sections(README) == [
+        "Quickstart",
+        "Your CSMS must be reachable from the internet",
+        "Results and exit codes",
+        "Profile and hooks",
+        "Writing scenarios",
+        "Using another simulator",
+        "Coverage",
+        "Testing at scale",
+        "Disclaimer",
+        "Contributing",
+        "License",
+    ]
+
+
+def test_readme_says_up_front_that_simitnow_is_the_default():
+    intro = README.split("## Quickstart")[0]
+    assert "SimItNow is the default simulator" in intro
+    assert "adapters" in intro
+
+
+def test_quickstart_has_the_three_routes_and_the_key():
+    quickstart = README.split("## Quickstart")[1].split("\n## ")[0]
+    for heading in ("### pip", "### Docker", "### GitHub Action"):
+        assert heading in quickstart
+    assert "SIMITNOW_API_KEY" in quickstart
+    assert "pip install ocpp-test-suite" in quickstart
+
+
+def test_the_disclaimer_is_in_the_readme_in_full():
+    section = README.split("## Disclaimer")[1].split("\n## ")[0]
+    assert " ".join(section.split()) == DISCLAIMER
+
+
+def test_the_only_marketing_link_is_one_utm_link_in_testing_at_scale():
+    texts = {p: p.read_text(encoding="utf-8") for p in PROSE_FILES}
+    assert sum(t.count("utm_source") for t in texts.values()) == 1
+    scale = README.split("## Testing at scale")[1].split("\n## ")[0]
+    assert scale.count(UTM_LINK) == 1
+    assert len(scale.strip().splitlines()) == 1, "one short paragraph"
+
+
+def test_the_readme_coverage_block_is_current():
+    result = CliRunner().invoke(main, ["coverage", "--check"], catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize("path", PROSE_FILES, ids=lambda p: str(p.relative_to(REPO)))
+def test_no_endorsement_words(path):
+    text = path.read_text(encoding="utf-8")
+    text = _without_generated_block(text)
+    if path.name == "README.md":
+        text = text.replace(DISCLAIMER.split(" Passing")[0], "").replace(
+            "Passing these checks is not certification of any kind.", ""
+        )
+    assert not BANNED.search(text), BANNED.search(text).group(0)
+
+
+def _links(path: Path) -> list[str]:
+    text = path.read_text(encoding="utf-8")
+    return [m for m in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", text) if "://" not in m]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [p for p in PROSE_FILES if p.suffix == ".md"],
+    ids=lambda p: str(p.relative_to(REPO)),
+)
+def test_relative_links_resolve(path):
+    for link in _links(path):
+        assert (path.parent / link).resolve().exists(), f"{path.name}: broken link {link}"
+
+
+# -- the YAML in the docs actually loads --------------------------------------------------
+
+
+def _scenario_blocks(text: str) -> list[str]:
+    blocks = re.findall(r"```yaml\n(.*?)```", text, flags=re.S)
+    return [b for b in blocks if re.match(r"id: v(16|201)\.", b)]
+
+
+def test_the_example_scenarios_in_the_docs_load_and_list(tmp_path):
+    blocks = _scenario_blocks(README) + _scenario_blocks(
+        (REPO / "docs" / "writing-scenarios.md").read_text(encoding="utf-8")
+    )
+    assert len(blocks) == 2
+    for index, block in enumerate(blocks):
+        root = tmp_path / str(index)
+        folder = root / "v16" / "core"
+        folder.mkdir(parents=True)
+        # The fragment the example includes is the packaged one: give the folder a copy.
+        fragments = root / "v16" / "_fragments"
+        fragments.mkdir()
+        packaged = REPO / "src/ocpp_test_suite/scenarios/v16/_fragments/boot.yaml"
+        (fragments / "boot.yaml").write_text(packaged.read_text())
+        (folder / "doc_example.yaml").write_text(block.replace("heartbeat_is_fast", "doc_example"))
+        result = CliRunner().invoke(
+            main, ["list", "--ocpp", "1.6", "--scenarios-dir", str(root), "--select", "doc_example"]
+        )
+        assert result.exit_code == 0, result.output
+        assert "1 scenario for OCPP 1.6" in result.output
+
+
+def test_example_profile_loads_and_covers_every_hook_the_scenarios_use():
+    profile = load_profile(REPO / "examples" / "ocpp-test.yaml")
+    assert set(profile.id_tokens) == {"valid", "invalid"}
+    used = {
+        step.hook
+        for version in ("1.6", "2.0.1")
+        for scenario in collect_scenarios(version)
+        for step in scenario.steps
+        if isinstance(step, Trigger)
+    }
+    assert set(profile.hooks) == used
+
+
+def test_profile_doc_lists_every_key_and_every_hook():
+    doc = (REPO / "docs" / "profile.md").read_text(encoding="utf-8")
+    keys = re.findall(r"^\| `(\w+)` \|", doc.split("## Keys")[1].split("\n## ")[0], flags=re.M)
+    assert set(keys) == set(KEYS)
+    hooks_section = doc.split("### Hook names")[1].split("\n### ")[0]
+    documented = set(re.findall(r"^\| `(\w+)` \|", hooks_section, flags=re.M))
+    used = {
+        step.hook
+        for version in ("1.6", "2.0.1")
+        for scenario in collect_scenarios(version)
+        for step in scenario.steps
+        if isinstance(step, Trigger)
+    }
+    assert documented == used
+
+
+def test_profile_doc_states_the_review_contracts():
+    doc = " ".join((REPO / "docs" / "profile.md").read_text(encoding="utf-8").split())
+    for needle in (
+        "must be a token your CSMS will refuse",
+        "`Invalid`, `Blocked` or `Expired`",
+        "`Invalid`, `Unknown`, `Blocked` or `Expired`",
+        "`id_token_type`",
+        "`ISO14443`",
+        "sh -c",
+        "OCPP_CP_ID",
+        "OCPP_EVSE_ID",
+        "OCPP_CONNECTOR_ID",
+        "OCPP_ID_TOKEN",
+        "OCPP_TRANSACTION_ID",
+        "must use `OCPP_TRANSACTION_ID`",
+        "exit with code 0",
+        "`hooks_timeout`",
+        "after the hook started",
+        "either reset type",
+        "`expected_boot_status: Accepted`",
+        "`Pending` or `Rejected`",
+        "one transaction per token",
+    ):
+        assert needle in doc, f"docs/profile.md no longer says: {needle}"
+
+
+# -- the example workflow and the release workflow ------------------------------------------
+
+
+def test_example_workflow_uses_only_real_action_inputs_and_the_secret():
+    workflow = yaml.safe_load((REPO / "examples" / "github-workflow.yml").read_text())
+    steps = workflow["jobs"]["ocpp"]["steps"]
+    runs = [s for s in steps if str(s.get("uses", "")).startswith("abkulakli/ocpp-test-suite@")]
+    assert len(runs) == 1
+    step = runs[0]
+    assert set(step["with"]) <= set(ACTION["inputs"])
+    required = {name for name, spec in ACTION["inputs"].items() if spec.get("required")}
+    assert required <= set(step["with"])
+    assert step["env"]["SIMITNOW_API_KEY"] == "${{ secrets.SIMITNOW_API_KEY }}"
+    uploads = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert uploads and uploads[0].get("if") == "always()"
+    # The reports the action writes are the ones the upload step picks up.
+    assert "ocpp-test-results" in uploads[0]["with"]["path"]
+    assert step["with"]["junit"].startswith("ocpp-test-results/")
+    assert step["with"]["html"].startswith("ocpp-test-results/")
+
+
+def test_release_workflow_publishes_package_images_and_moves_v1():
+    release = yaml.safe_load((REPO / ".github" / "workflows" / "release.yml").read_text())
+    triggers = release.get("on") or release.get(True)
+    assert triggers["push"]["tags"] == ["v*"]
+    jobs = release["jobs"]
+    assert jobs["pypi"]["permissions"]["id-token"] == "write"
+    text = (REPO / ".github" / "workflows" / "release.yml").read_text()
+    assert "pypa/gh-action-pypi-publish" in text
+    assert text.count("linux/amd64,linux/arm64") == 2
+    assert "target: cli" in text and "target: action" in text
+    assert "ghcr.io/abkulakli/ocpp-test-suite" in text
+    assert "refs/tags/v1" in text
+    assert set(jobs["move-v1"]["needs"]) == {"check", "pypi", "image"}
+
+
+def test_dockerfile_default_image_is_non_root_and_runs_ocpp_test():
+    text = (REPO / "Dockerfile").read_text()
+    stages = re.split(r"^FROM ", text, flags=re.M)[1:]
+    assert stages[-1].startswith("base AS cli"), "the last stage is the default build"
+    assert "USER ocpp" in stages[-1]
+    assert 'ENTRYPOINT ["ocpp-test"]' in stages[-1]
+    assert "python:3.13-slim" in stages[0]
+    action_stage = next(s for s in stages if s.startswith("base AS action"))
+    assert "USER" not in action_stage, "GitHub runs a container action as root"

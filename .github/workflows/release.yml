@@ -1,0 +1,127 @@
+name: Release
+
+# A tag such as v0.1.0 publishes the package to PyPI and two images to GHCR, then moves the
+# floating v1 tag. Nothing here runs until the repository exists and the owner has set up
+# PyPI trusted publishing (environment "pypi") and made the GHCR package public.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/abkulakli/ocpp-test-suite
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      floating: ${{ steps.meta.outputs.floating }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Tag matches the package version
+        id: meta
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          package=$(python -c "import re,pathlib; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', pathlib.Path('src/ocpp_test_suite/__init__.py').read_text()).group(1))")
+          if [ "$version" != "$package" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match the package version $package" >&2
+            exit 1
+          fi
+          floating=false
+          # v1 is the channel the action and the :1 images follow: 0.x and 1.x releases that
+          # are not pre-releases.
+          case "$GITHUB_REF_NAME" in
+            *-*) ;;
+            v0.* | v1.*) floating=true ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "floating=$floating" >> "$GITHUB_OUTPUT"
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check .
+      - name: Coverage matrix
+        run: ocpp-test coverage --check
+      - name: Test
+        run: pytest --cov=ocpp_test_suite --cov-branch --cov-fail-under=80
+
+  pypi:
+    needs: check
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # PyPI trusted publishing, no API token
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build
+        run: |
+          python -m pip install build
+          python -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  image:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tags
+        id: tags
+        run: |
+          version="${{ needs.check.outputs.version }}"
+          cli="$IMAGE:$version"
+          action="$IMAGE:$version-action"
+          if [ "${{ needs.check.outputs.floating }}" = "true" ]; then
+            cli="$cli,$IMAGE:1"
+            action="$action,$IMAGE:1-action"
+          fi
+          echo "cli=$cli" >> "$GITHUB_OUTPUT"
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+      - name: Command line image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: cli
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.cli }}
+      - name: GitHub Action image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: action
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.action }}
+
+  move-v1:
+    needs: [check, pypi, image]
+    if: needs.check.outputs.floating == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Move the v1 tag to this release
+        run: |
+          git tag -f v1 "$GITHUB_SHA"
+          git push --force origin refs/tags/v1

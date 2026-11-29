@@ -53,5 +53,9 @@ src/ocpp_test_suite/
   coverage.py     requirements matrix and the coverage command
 tests/            pytest suite
 coverage/         requirements matrices (v16.yaml, v201.yaml); tools/extract_req_ids.py lists ids
-.github/workflows/ci.yml
+docs/              user guides (profile, writing scenarios, writing an adapter, tunnel)
+examples/          a profile and a GitHub workflow to copy
+action.yml         Docker GitHub Action; docker/action-entrypoint.sh maps its inputs to flags
+Dockerfile         stages: base, action (root, for the Action), cli (non-root, default)
+.github/workflows/ci.yml, release.yml
 ```

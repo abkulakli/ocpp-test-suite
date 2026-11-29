@@ -1,0 +1,52 @@
+name: OCPP test suite
+description: >-
+  Run the ocpp-test YAML scenarios against your OCPP central system (CSMS). Pass secrets as
+  environment variables, never as inputs: SIMITNOW_API_KEY for the default simulator and
+  OCPP_TEST_PASSWORD for a CSMS that needs a Basic auth password.
+author: DDOSoft
+branding:
+  icon: check-circle
+  color: blue
+
+inputs:
+  csms-url:
+    description: WebSocket URL of the CSMS under test. It must be reachable from the internet.
+    required: true
+  cp-id:
+    description: Charge point id the simulated station connects as.
+    required: true
+  ocpp:
+    description: "OCPP version to test: 1.6 or 2.0.1."
+    required: true
+  simulator:
+    description: Simulator adapter to drive.
+    required: false
+    default: simitnow
+  profile:
+    description: Path of a profile file (station identity, tokens, trigger hooks). Needs a checkout step.
+    required: false
+  select:
+    description: Run only scenarios whose id contains one of these words (comma or space separated).
+    required: false
+  tag:
+    description: Run only scenarios with all of these tags (comma or space separated).
+    required: false
+  lenient:
+    description: Set to "true" to report schema violations as warnings instead of failures.
+    required: false
+    default: "false"
+  security-profile:
+    description: OCPP security profile, 0, 1 or 2. Overrides the profile file.
+    required: false
+  junit:
+    description: Where to write the JUnit XML report.
+    required: false
+    default: ocpp-test-results/junit.xml
+  html:
+    description: Where to write the HTML report.
+    required: false
+    default: ocpp-test-results/report.html
+
+runs:
+  using: docker
+  image: docker://ghcr.io/abkulakli/ocpp-test-suite:1-action

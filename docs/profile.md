@@ -1,0 +1,106 @@
+# The profile file
+
+A profile describes the station the suite simulates and the CSMS it talks to. Pass it with `ocpp-test run --profile ocpp-test.yaml`. The suite never looks for a profile on its own; without `--profile` every key has its default.
+
+[examples/ocpp-test.yaml](../examples/ocpp-test.yaml) is a complete file to copy. Unknown keys are a setup error, so a typo cannot go unnoticed.
+
+## Keys
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `station` | vendor `OpenOCPPTest`, model `VirtualCP`, serial `OTS-0001` | Identity sent in the registration message. Set `vendor`, `model` and `serial`; keys you leave out keep the default. |
+| `id_tokens` | none | `valid` and `invalid` identifier tokens. See below. |
+| `id_token_type` | `ISO14443` | The `type` of every `idToken` the OCPP 2.0.1 scenarios send. One of `Central`, `eMAID`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `MacAddress`, `NoAuthorization`. OCPP 1.6 has no token types and ignores it. |
+| `connector_id` | `1` | Connector the scenarios use. |
+| `evse_id` | `1` | EVSE the OCPP 2.0.1 scenarios use. |
+| `expected_boot_status` | `Accepted` | The registration status that counts as success. See below. |
+| `default_timeout` | `5` | Seconds a step waits for the CSMS to answer when the scenario sets no limit. |
+| `hooks` | none | Trigger hooks, by name. See below. |
+| `hooks_timeout` | `30` | Seconds a hook may run before it is killed and the scenario fails. |
+| `security_profile` | `0` | OCPP security profile of the connection, 0 to 3. `--security-profile` overrides it. The Basic auth password is never a profile key: pass it with `--password` or the `OCPP_TEST_PASSWORD` environment variable. |
+
+A scenario lists what it needs in `requires` (for example `id_token.valid` or `hooks.remote_start`). If a key is missing, the scenario is skipped and the report says which one.
+
+## Identifier tokens
+
+`id_tokens.valid` is a token your CSMS accepts. The authorization and transaction scenarios use it.
+
+`id_tokens.invalid` must be a token your CSMS will refuse. The authorize-invalid scenario passes when the CSMS answers with one of these statuses:
+
+- OCPP 1.6: `Invalid`, `Blocked` or `Expired`.
+- OCPP 2.0.1: `Invalid`, `Unknown`, `Blocked` or `Expired`.
+
+Any other status, `Accepted` included, fails the scenario. Pick a string that cannot belong to a real user.
+
+## Registration status
+
+The suite assumes `expected_boot_status: Accepted` for the full set. Registration is a setup step: if the CSMS answers anything else, the run stops with a setup error, because nothing after it would mean much. A `Pending` answer is retried up to three times, waiting the interval the CSMS gave (between 1 and 30 seconds).
+
+Set `Pending` or `Rejected` only for a run that targets the registration behaviour itself, for example with `--select boot`. The other scenarios assume a registered station, so keep `Accepted` for them.
+
+## Trigger hooks
+
+Some checks need your CSMS to start something: a remote start, a reset, a variable read. The suite has no way to make your CSMS do that, so you supply a shell command per action. When a scenario reaches its trigger step, the suite runs your command and then waits for the CSMS call that the command should cause.
+
+```yaml
+hooks:
+  remote_start: >-
+    curl -fsS -X POST https://csms.example.com/admin/remote-start
+    -d "cp=$OCPP_CP_ID" -d "token=$OCPP_ID_TOKEN" -d "connector=$OCPP_CONNECTOR_ID"
+```
+
+### How a hook runs
+
+- It runs with `sh -c`, in its own process group, with no standard input.
+- It gets these environment variables, on top of your own:
+
+  | Variable | Value |
+  | --- | --- |
+  | `OCPP_CP_ID` | The charge point id of the station (`--cp-id`). |
+  | `OCPP_EVSE_ID` | `evse_id` from the profile. |
+  | `OCPP_CONNECTOR_ID` | `connector_id` from the profile. |
+  | `OCPP_ID_TOKEN` | `id_tokens.valid`, or empty when it is not set. |
+  | `OCPP_TRANSACTION_ID` | The id of the transaction the scenario started, or empty when none has started. |
+
+- It must exit with code 0 and finish within `hooks_timeout` seconds (30 by default). A non-zero exit, a start failure or a timeout fails the scenario, and the report shows the exit code and the end of stderr. A timed-out hook is killed together with its children.
+- An `await` step after a trigger only counts CSMS calls that arrived after the hook started. A call the CSMS made earlier, after registration for example, cannot stand in for the one the hook is meant to cause.
+- A hook may return as soon as your CSMS has accepted the request; the CSMS call can arrive after the hook exits. The suite waits up to 30 seconds for it.
+
+### Hook names
+
+OCPP 1.6:
+
+| Hook | The CSMS should then send |
+| --- | --- |
+| `remote_start` | RemoteStartTransaction |
+| `remote_stop` | RemoteStopTransaction for the running transaction |
+| `reset_soft` | Reset of type `Soft` |
+| `reset_hard` | Reset of type `Hard` |
+| `get_configuration` | GetConfiguration |
+| `change_configuration` | ChangeConfiguration |
+| `trigger_status_notification` | TriggerMessage asking for a StatusNotification |
+
+OCPP 2.0.1:
+
+| Hook | The CSMS should then send |
+| --- | --- |
+| `request_start` | RequestStartTransaction |
+| `request_stop` | RequestStopTransaction for the running transaction |
+| `reset_on_idle` | Reset of type `OnIdle` or `Immediate` |
+| `reset_with_transaction` | Reset of type `OnIdle` or `Immediate`, while a transaction runs |
+| `get_variables` | GetVariables |
+| `set_variables` | SetVariables |
+| `trigger_status_notification` | TriggerMessage asking for a StatusNotification |
+
+The two OCPP 2.0.1 reset hooks may send either reset type. The OCPP 1.6 reset hooks send the type their name says.
+
+### Remote stop
+
+A remote-stop hook must use `OCPP_TRANSACTION_ID`. The scenario checks that the CSMS asks to stop the transaction the suite started, so a hook that stops "the latest transaction" or a hard-coded id fails it.
+
+```yaml
+hooks:
+  remote_stop: curl -fsS -X POST "https://csms.example.com/admin/remote-stop?cp=$OCPP_CP_ID&tx=$OCPP_TRANSACTION_ID"
+```
+
+If a remote stop fails, the transaction can stay open on your CSMS. A CSMS that allows one transaction per token will then refuse a later scenario that starts another one with the same token. Close the open transaction in the CSMS, or use a fresh `id_tokens.valid`, before you run again.

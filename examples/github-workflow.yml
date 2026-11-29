@@ -1,0 +1,53 @@
+# Copy this file to .github/workflows/ocpp-test.yml in the repository that holds your CSMS.
+#
+# Before it works you need:
+#   1. A repository secret named SIMITNOW_API_KEY (Settings > Secrets and variables > Actions).
+#   2. A CSMS the internet can reach, for example a staging deployment. Put its address and
+#      the charge point id in the env block below.
+#   3. Optional: a profile file (ocpp-test.yaml) in the repository, for the scenarios that
+#      need tokens or trigger hooks. Then uncomment the profile line below.
+name: OCPP tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CSMS_URL: wss://csms-staging.example.com/ocpp
+
+jobs:
+  ocpp:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # One charge point id per version, so the two jobs never connect as the same station.
+          - ocpp: "1.6"
+            cp-id: CI-TEST-16
+          - ocpp: "2.0.1"
+            cp-id: CI-TEST-201
+    steps:
+      - uses: actions/checkout@v4 # only needed for the profile file
+
+      - name: Run the OCPP scenarios
+        uses: abkulakli/ocpp-test-suite@v1
+        with:
+          csms-url: ${{ env.CSMS_URL }}
+          cp-id: ${{ matrix.cp-id }}
+          ocpp: ${{ matrix.ocpp }}
+          # profile: ocpp-test.yaml
+          junit: ocpp-test-results/junit-${{ matrix.ocpp }}.xml
+          html: ocpp-test-results/report-${{ matrix.ocpp }}.html
+        env:
+          SIMITNOW_API_KEY: ${{ secrets.SIMITNOW_API_KEY }}
+          # OCPP_TEST_PASSWORD: ${{ secrets.OCPP_TEST_PASSWORD }}  # if your CSMS needs Basic auth
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ocpp-test-${{ matrix.ocpp }}
+          path: ocpp-test-results/

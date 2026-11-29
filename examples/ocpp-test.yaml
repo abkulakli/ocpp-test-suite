@@ -1,0 +1,63 @@
+# A profile for ocpp-test. Copy it, replace the placeholders and pass it with:
+#   ocpp-test run --profile ocpp-test.yaml ...
+# Every key is optional. Docs: docs/profile.md
+
+# The identity the station reports when it registers.
+station:
+  vendor: ExampleVendor
+  model: ExampleModel
+  serial: EX-0001
+
+# A token your CSMS accepts, and one it must refuse. The invalid one has to be a refusal
+# (Invalid, Blocked or Expired in OCPP 1.6; also Unknown in OCPP 2.0.1).
+id_tokens:
+  valid: REPLACE-WITH-A-TOKEN-YOUR-CSMS-ACCEPTS
+  invalid: REPLACE-WITH-A-TOKEN-NOBODY-OWNS
+
+# OCPP 2.0.1 only: the type sent with every token.
+id_token_type: ISO14443
+
+connector_id: 1
+evse_id: 1
+
+# Registration status that counts as success. Keep Accepted for the full set.
+expected_boot_status: Accepted
+
+# Seconds a step waits for an answer, and seconds a hook may run.
+default_timeout: 5
+hooks_timeout: 30
+
+# Trigger hooks: shell commands that make your CSMS start an action. Each runs with
+# sh -c and sees OCPP_CP_ID, OCPP_EVSE_ID, OCPP_CONNECTOR_ID, OCPP_ID_TOKEN and
+# OCPP_TRANSACTION_ID. A hook must exit 0. The URLs below are placeholders for your CSMS
+# admin API; leave out a hook and the scenarios that need it are skipped.
+hooks:
+  # OCPP 1.6
+  remote_start: >-
+    curl -fsS -X POST https://csms.example.com/admin/remote-start
+    -d "cp=$OCPP_CP_ID" -d "connector=$OCPP_CONNECTOR_ID" -d "token=$OCPP_ID_TOKEN"
+  remote_stop: >-
+    curl -fsS -X POST https://csms.example.com/admin/remote-stop
+    -d "cp=$OCPP_CP_ID" -d "transaction=$OCPP_TRANSACTION_ID"
+  reset_soft: curl -fsS -X POST "https://csms.example.com/admin/reset?cp=$OCPP_CP_ID&type=Soft"
+  reset_hard: curl -fsS -X POST "https://csms.example.com/admin/reset?cp=$OCPP_CP_ID&type=Hard"
+  get_configuration: curl -fsS "https://csms.example.com/admin/get-configuration?cp=$OCPP_CP_ID"
+  change_configuration: >-
+    curl -fsS -X POST https://csms.example.com/admin/change-configuration
+    -d "cp=$OCPP_CP_ID" -d "key=HeartbeatInterval" -d "value=300"
+  trigger_status_notification: >-
+    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=StatusNotification"
+
+  # OCPP 2.0.1
+  request_start: >-
+    curl -fsS -X POST https://csms.example.com/admin/request-start
+    -d "cp=$OCPP_CP_ID" -d "evse=$OCPP_EVSE_ID" -d "token=$OCPP_ID_TOKEN"
+  request_stop: >-
+    curl -fsS -X POST https://csms.example.com/admin/request-stop
+    -d "cp=$OCPP_CP_ID" -d "transaction=$OCPP_TRANSACTION_ID"
+  reset_on_idle: curl -fsS -X POST "https://csms.example.com/admin/reset?cp=$OCPP_CP_ID&type=OnIdle"
+  reset_with_transaction: curl -fsS -X POST "https://csms.example.com/admin/reset?cp=$OCPP_CP_ID&type=Immediate"
+  get_variables: curl -fsS "https://csms.example.com/admin/get-variables?cp=$OCPP_CP_ID"
+  set_variables: >-
+    curl -fsS -X POST https://csms.example.com/admin/set-variables
+    -d "cp=$OCPP_CP_ID" -d "component=OCPPCommCtrlr" -d "variable=HeartbeatInterval" -d "value=300"

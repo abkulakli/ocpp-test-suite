@@ -1,0 +1,15 @@
+.git
+.github
+.venv
+.superpowers
+.pytest_cache
+.ruff_cache
+.coverage
+__pycache__
+*.egg-info
+build
+dist
+reports
+tests
+docs
+examples

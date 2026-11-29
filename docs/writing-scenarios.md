@@ -1,0 +1,187 @@
+# Writing scenarios
+
+A scenario is one YAML file that says what the simulated station does and what the CSMS must do in return. The packaged scenarios live in `src/ocpp_test_suite/scenarios/`; yours can live anywhere.
+
+## Where files go
+
+```
+my-scenarios/
+  v16/
+    core/
+      heartbeat_is_fast.yaml
+    _fragments/
+      boot.yaml
+  v201/
+    ...
+```
+
+Run them next to the packaged ones with `--scenarios-dir my-scenarios`. The folder must hold `v16/`, `v201/` or both. Files below a `_fragments` folder are step lists, not scenarios. A scenario id that exists twice, in your folder and in the package, is an error.
+
+`ocpp-test list --ocpp 1.6 --scenarios-dir my-scenarios` loads and validates every file without contacting a simulator, so run it after each edit. A mistake in a file is reported with the file name and the step number (`steps[3]`).
+
+## The file
+
+```yaml
+id: v16.core.heartbeat_is_fast
+title: Heartbeat is answered within a second
+ocpp: "1.6"
+spec_refs: ["1.6:4.6"]
+summary: The central system answers a Heartbeat within one second.
+tags: [core]
+requires: []
+steps:
+  - include: _fragments/boot.yaml
+  - send: Heartbeat
+    expect:
+      within: 1s
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `id` | yes | `<v16\|v201>.<group>.<name>`: lower-case letters, digits and underscores. It starts with the name of the folder the file sits in. |
+| `title` | yes | One line for the report. |
+| `ocpp` | yes | `"1.6"` or `"2.0.1"`, matching the folder. |
+| `spec_refs` | yes | The requirements the scenario checks, by id or section number (`B01`, `F03.FR.01`, `1.6:4.8`). Cite them; do not copy specification text into a scenario. |
+| `summary` | yes | One sentence in your own words saying what passes. |
+| `tags` | no | Words you can select with `--tag`. |
+| `requires` | no | Profile keys the scenario needs, such as `id_token.valid` or `hooks.remote_start`. A missing key skips the scenario. A `trigger` step adds its hook to this list on its own. |
+| `steps` | yes | At least one step. |
+
+## Steps
+
+Each step is a mapping with one main key.
+
+### send
+
+The station sends a request and waits for the CSMS to answer.
+
+```yaml
+- send: StartTransaction
+  payload:
+    connectorId: "{{profile.connector_id}}"
+    idTag: "{{id_token.valid}}"
+    meterStart: 0
+    timestamp: "{{now}}"
+  expect:
+    within: 5s
+    match:
+      idTagInfo:
+        status: Accepted
+```
+
+Without `expect`, the answer must arrive within `default_timeout` and be a normal response that passes schema validation. `expect` can hold:
+
+- `within`: the time limit, as seconds (`5`) or a string (`5s`, `500ms`).
+- `match`: a fragment the response payload must contain. See [Matching](#matching).
+- `call_error`: a code, or a list of codes, that counts as the right answer. Any of them passes, and a normal response then fails.
+- `close_is_warn`: if the CSMS closes the connection instead of answering, report a warning instead of a failure.
+
+`setup: true` marks a step the rest of the run depends on. If it fails, the whole run stops with a setup error instead of failing one scenario. The shared boot fragment uses it for the registration message.
+
+### send_raw
+
+Sends text exactly as written, for negative checks. The CSMS is expected to answer with an error frame.
+
+```yaml
+- send_raw: '[2,"{{uuid}}","NoSuchAction",{}]'
+  expect:
+    call_error: [NotImplemented]
+    close_is_warn: true
+```
+
+`no_answer_is_warn: true` makes silence a warning rather than a failure, for the cases where the specification leaves the behaviour open.
+
+### set_reply
+
+Sets what the station answers when the CSMS calls an action. Use it before a trigger so the CSMS gets a sensible answer.
+
+```yaml
+- set_reply: RemoteStopTransaction
+  reply:
+    status: Accepted
+```
+
+Use `call_error: <code>` instead of `reply` to make the station answer with an error. Give neither to restore the simulator's default.
+
+### trigger and await
+
+`trigger` runs the profile hook of that name. `await` then waits for the CSMS to call the station.
+
+```yaml
+- trigger: remote_stop
+- await: RemoteStopTransaction
+  within: 30s
+  match:
+    transactionId: "{{transaction_id}}"
+```
+
+`within` is required on `await`. Only calls that arrive after the hook started count. The call's payload becomes available to a following `capture`. How hooks behave is in [profile.md](profile.md#trigger-hooks).
+
+### capture
+
+Stores values from the last response (or the last awaited call) under names you can use later.
+
+```yaml
+- capture:
+    transaction_id: $.transactionId
+```
+
+The path starts with `$` and supports `.key` and `[0]`. A value that is a `{{...}}` placeholder is rendered once and kept, which is how a scenario makes one id and reuses it:
+
+```yaml
+- capture:
+    transaction_id: "{{uuid}}"
+```
+
+### sleep, disconnect, reconnect
+
+`sleep: 1s` waits. `disconnect: true` drops the station's connection; `reconnect: true` opens it again. A connection that closes without a `disconnect` step fails the scenario.
+
+### include
+
+`include: _fragments/boot.yaml` inlines the steps of a fragment, relative to the version folder. Fragments can include other fragments; cycles are an error. A fragment is a list of steps, or a mapping with a `steps` key.
+
+## Matching
+
+`match` holds a fragment, not the whole payload:
+
+- An object matches when every key you list is present and matches. Extra keys in the payload are fine.
+- A list matches when each item you list matches at least one item in the payload. Order and extra items do not matter.
+- Anything else must be equal. `1` and `true` are different values.
+- `$any_of` accepts alternatives, for a field where the specification allows several answers:
+
+```yaml
+match:
+  idTagInfo:
+    status:
+      $any_of: [Invalid, Blocked, Expired]
+```
+
+An object with `$any_of` has no other keys, and the list is not empty.
+
+## Placeholders
+
+`{{name}}` and `{{a.b}}` inside any string are replaced when the step runs. A string that is exactly one placeholder keeps the value's type, so `connectorId: "{{profile.connector_id}}"` sends a number. A placeholder inside longer text becomes text.
+
+| Name | Value |
+| --- | --- |
+| `now` | The current UTC time in ISO 8601 with milliseconds and a trailing `Z`. |
+| `uuid` | A fresh UUID on every use. Capture it to keep one. |
+| `station.vendor`, `station.model`, `station.serial` | From the profile. |
+| `id_token.valid`, `id_token.invalid` | From the profile. |
+| `profile.connector_id`, `profile.evse_id`, `profile.id_token_type` | From the profile. |
+| `cp_id` | The charge point id. |
+| any `capture` name | The captured value. |
+
+A placeholder that points to nothing fails the scenario with the name in the message.
+
+## What decides the verdict
+
+- Every frame in the log, in both directions, is checked against the message schemas of the OCPP version. A violation fails the scenario, or warns with `--lenient`.
+- A step that does not hold fails the scenario at once and later steps do not run.
+- A frame the CSMS sends that is not valid OCPP fails the scenario.
+- A scenario whose steps need something the simulator cannot do (sending raw text, setting a reply, dropping the connection) is skipped, not failed.
+
+## Naming and citing
+
+Cite requirements by id and describe the behaviour in your own words. The OCPP specifications belong to the Open Charge Alliance; scenario text must not reproduce them. Keep ids lower case and stable, since they are the names CI systems show and keep history for.

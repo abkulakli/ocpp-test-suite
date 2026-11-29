@@ -1,6 +1,121 @@
 # ocpp-test-suite
 
-Runs YAML OCPP test scenarios against a charging-station simulator through pluggable adapters.
+Run YAML test scenarios against your OCPP 1.6 or 2.0.1 central system (CSMS), from a terminal or from CI.
+
+The suite does not simulate a charge point itself. It tells a simulator what to do (connect, send this message, answer that call) and reads back every frame the simulator saw, in both directions. Every check, schema validation included, runs on that frame log, so a verdict reads the same whichever simulator produced it.
+
+SimItNow is the default simulator. Other simulators plug in through adapters; an adapter is a Python class, and [the guide](docs/writing-an-adapter.md) shows how to write one.
+
+Today there are 16 scenarios per OCPP version: registration, heartbeat, status notifications, authorization, a full transaction, remote start and stop, reset, configuration (1.6) and variables (2.0.1), trigger message, an unknown action, a malformed frame, and a reconnect. `ocpp-test list --ocpp 1.6` shows them all.
+
+## Quickstart
+
+You need three things:
+
+1. An API key for the default simulator. Sign up at [simitnow.com](https://www.simitnow.com), then put the key in your environment: `export SIMITNOW_API_KEY=...`. The key is read from the environment only, never from a file or a flag.
+2. A CSMS the internet can reach (see [below](#your-csms-must-be-reachable-from-the-internet)).
+3. A charge point id the CSMS will accept, for example `TEST01`.
+
+Then pick one of three routes.
+
+### pip
+
+```bash
+pip install ocpp-test-suite
+ocpp-test run --csms-url wss://csms.example.com/ocpp --cp-id TEST01 --ocpp 1.6
+```
+
+Use `--ocpp 2.0.1` for OCPP 2.0.1. Give the URL of your CSMS endpoint without the charge point id; the station adds its own id when it connects.
+
+### Docker
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -e SIMITNOW_API_KEY -v "$PWD:/work" \
+  ghcr.io/abkulakli/ocpp-test-suite:1 \
+  run --csms-url wss://csms.example.com/ocpp --cp-id TEST01 --ocpp 1.6 --junit junit.xml
+```
+
+The container works in `/work`, so a profile file and the reports live in your current directory. Passing `--user` lets the container write there.
+
+### GitHub Action
+
+```yaml
+- uses: abkulakli/ocpp-test-suite@v1
+  with:
+    csms-url: wss://csms.example.com/ocpp
+    cp-id: TEST01
+    ocpp: "1.6"
+  env:
+    SIMITNOW_API_KEY: ${{ secrets.SIMITNOW_API_KEY }}
+```
+
+The action writes `ocpp-test-results/junit.xml` and `ocpp-test-results/report.html`. [examples/github-workflow.yml](examples/github-workflow.yml) is a complete workflow that runs both OCPP versions and uploads the reports. Inputs: `csms-url`, `cp-id`, `ocpp`, `simulator`, `profile`, `select`, `tag`, `lenient`, `security-profile`, `junit` and `html`. Secrets are environment variables, never inputs.
+
+Without a profile file, scenarios that need an identifier token or a way to start a CSMS action are skipped, and the rest run. Add a [profile](#profile-and-hooks) to run them all.
+
+## Your CSMS must be reachable from the internet
+
+The default simulator runs in the cloud, so it connects to your CSMS over the internet. A CSMS on `localhost` or a private network address cannot be reached, and the run stops with a setup error that says so. For local development, put a tunnel in front of your CSMS. [docs/tunnel.md](docs/tunnel.md) shows how.
+
+## Results and exit codes
+
+Every scenario ends in one of four states:
+
+| State | Meaning |
+| --- | --- |
+| PASS | Every check held. |
+| FAIL | A check failed. The report shows the reason, the requirement ids and the last frames. |
+| WARN | Something worth a look that does not break the scenario, such as a CSMS that closes the socket on a malformed frame. With `--lenient`, schema violations are warnings too. |
+| SKIP | The scenario needs something that is not there: a profile key, a trigger hook, or a capability the simulator lacks. The reason says which. |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | No scenario failed. |
+| 1 | At least one scenario failed. |
+| 2 | The run could not be completed: no API key, a CSMS the simulator cannot reach, a station the CSMS did not accept, a bad profile or scenario file, no scenarios matched, or the simulator's usage quota ran out. Scenarios that did not run are listed as skipped. |
+
+`--junit FILE` writes a JUnit XML report for CI systems. `--html FILE` writes a single self-contained HTML page. Secrets such as the API key and the Basic auth password never appear in any output.
+
+Narrow a run with `--select TEXT` (scenario ids that contain the text) and `--tag TAG` (scenarios with every tag given). Both can be repeated.
+
+## Profile and hooks
+
+A profile file describes your station and your CSMS: the station identity, a valid and an invalid identifier token, connector and EVSE ids, timeouts, and the commands that make your CSMS start its own actions. Pass it with `--profile ocpp-test.yaml`.
+
+```yaml
+id_tokens:
+  valid: TOKEN-THAT-WORKS
+  invalid: TOKEN-THE-CSMS-REFUSES
+hooks:
+  remote_start: curl -fsS -X POST "https://csms.example.com/admin/start?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN"
+```
+
+Some checks need the CSMS to call the station: a remote start, a reset, a variable read. The suite cannot make your CSMS do that, so a hook does it. A hook is a shell command you write, often a `curl` against your CSMS admin API. A scenario whose hook is missing is skipped.
+
+[docs/profile.md](docs/profile.md) lists every key, every hook name and the exact rules hooks follow. [examples/ocpp-test.yaml](examples/ocpp-test.yaml) is a profile to copy.
+
+## Writing scenarios
+
+A scenario is one YAML file: an id, the requirement ids it checks, and a list of steps. Add your own with `--scenarios-dir`.
+
+```yaml
+id: v16.core.heartbeat_is_fast
+title: Heartbeat is answered within a second
+ocpp: "1.6"
+spec_refs: ["1.6:4.6"]
+summary: The central system answers a Heartbeat within one second.
+steps:
+  - include: _fragments/boot.yaml
+  - send: Heartbeat
+    expect:
+      within: 1s
+```
+
+[docs/writing-scenarios.md](docs/writing-scenarios.md) covers every step type, matching, templating and captures.
+
+## Using another simulator
+
+An adapter is a Python class with a handful of async methods: open a station, send a message, report the frame log. It is registered under the `ocpp_test_suite.adapters` entry-point group, and `--simulator <name>` selects it. Scenarios that need something an adapter cannot do are skipped, not failed. [docs/writing-an-adapter.md](docs/writing-an-adapter.md) has the full contract.
 
 ## Coverage
 
@@ -43,3 +158,19 @@ A requirement is covered by a scenario when at least one packaged scenario cites
 <!-- coverage:end -->
 
 The tables are generated by `ocpp-test coverage --write` from the matrices in `coverage/`.
+
+## Testing at scale
+
+One simulated station shows whether your CSMS answers the way OCPP asks. To see how it behaves when many stations connect at once, SimItNow, the default simulator, can run many stations against your CSMS at the same time. [More at simitnow.com](https://www.simitnow.com/?utm_source=ocpp-test-suite&utm_medium=readme).
+
+## Disclaimer
+
+ocpp-test-suite is an independent project. It is not affiliated with or endorsed by the Open Charge Alliance. OCPP is a trademark of the Open Charge Alliance. Passing these checks is not certification of any kind.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
