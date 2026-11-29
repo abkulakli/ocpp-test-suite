@@ -443,3 +443,37 @@ async def test_run_suite_stops_on_setup_error_without_reporting_the_rest():
     )
     assert outcome.results == [] and outcome.plans_url is None and outcome.setup_error
     assert adapter.open_attempts == 1
+
+
+# --- a mistyped --scenarios-dir -------------------------------------------------------
+
+
+@pytest.mark.parametrize("command", ["run", "list"])
+def test_missing_scenarios_dir_is_a_setup_error(cli, tmp_path, command):
+    gone = tmp_path / "nonexistent"
+    if command == "run":
+        result, _ = cli(*run_args(gone))
+    else:
+        result, _ = cli("list", "--ocpp", "1.6", "--scenarios-dir", str(gone))
+    assert result.exit_code == 2, result.output
+    assert f"Setup error: Scenarios directory not found: {gone}" in result.output
+    assert "Usage:" not in result.output
+
+
+@pytest.mark.parametrize("command", ["run", "list"])
+def test_scenarios_dir_without_version_subdirectory_is_a_setup_error(cli, tmp_path, command):
+    wrong = tmp_path / "wrong"
+    put(wrong, "core/heartbeat.yaml", scenario_yaml("v16.core.heartbeat"))  # missing v16/
+    if command == "run":
+        result, _ = cli(*run_args(wrong))
+    else:
+        result, _ = cli("list", "--ocpp", "1.6", "--scenarios-dir", str(wrong))
+    assert result.exit_code == 2, result.output
+    assert f"Scenarios directory {wrong} has no v16/ or v201/ subdirectory" in result.output
+
+
+def test_scenarios_dir_with_only_the_other_version_is_fine(cli, tmp_path):
+    other = tmp_path / "other"
+    put(other, "v201/core/h.yaml", scenario_yaml("v201.core.h", ocpp="2.0.1"))
+    result = CliRunner().invoke(main, ["list", "--ocpp", "1.6", "--scenarios-dir", str(other)])
+    assert result.exit_code == 0 and "0 scenarios" in result.output

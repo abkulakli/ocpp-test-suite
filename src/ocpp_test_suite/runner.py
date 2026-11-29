@@ -16,7 +16,7 @@ from pathlib import Path
 
 from ocpp_test_suite.adapters import Adapter, QuotaExceeded, SetupError, StationSpec
 from ocpp_test_suite.executor import ScenarioResult, Timing, run_scenario
-from ocpp_test_suite.loader import ScenarioFileError, load_scenarios
+from ocpp_test_suite.loader import VERSION_DIRS, ScenarioFileError, load_scenarios
 from ocpp_test_suite.model import Scenario
 from ocpp_test_suite.profile import Profile
 
@@ -36,6 +36,15 @@ def packaged_root() -> Path:
     return Path(str(resources.files("ocpp_test_suite").joinpath("scenarios")))
 
 
+def _checked_dir(root: Path) -> Path:
+    """A ``--scenarios-dir`` that exists and holds ``v16/`` or ``v201/``, or a SetupError."""
+    if not root.is_dir():
+        raise SetupError(f"Scenarios directory not found: {root}")
+    if not any((root / vdir).is_dir() for vdir in VERSION_DIRS):
+        raise SetupError(f"Scenarios directory {root} has no v16/ or v201/ subdirectory")
+    return root
+
+
 def collect_scenarios(
     version: str,
     select: Iterable[str] = (),
@@ -49,7 +58,7 @@ def collect_scenarios(
     """
     roots = [packaged_root()]
     if scenarios_dir is not None:
-        roots.append(Path(scenarios_dir))
+        roots.append(_checked_dir(Path(scenarios_dir)))
     merged: dict[str, Scenario] = {}
     for root in roots:
         for scenario in load_scenarios(root, version):
