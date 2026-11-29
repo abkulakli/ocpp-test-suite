@@ -1,9 +1,173 @@
+"""The ``ocpp-test`` command line: ``run`` executes scenarios, ``list`` shows them."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
 import click
 
-from ocpp_test_suite import __version__
+from ocpp_test_suite import __version__, adapters, runner
+from ocpp_test_suite.adapters import SetupError, StationSpec
+from ocpp_test_suite.profile import load_profile
+from ocpp_test_suite.report import html as html_report
+from ocpp_test_suite.report import junit as junit_report
+from ocpp_test_suite.report._view import RunMeta
+from ocpp_test_suite.report.terminal import render_terminal
+
+OCPP_VERSIONS = click.Choice(["1.6", "2.0.1"])
+EXIT_FAIL = 1
+EXIT_SETUP = 2
 
 
-@click.group()
+class _SetupErrors(click.Group):
+    """Report every :class:`SetupError` as one line and exit 2, never as a traceback."""
+
+    def invoke(self, ctx: click.Context):
+        try:
+            return super().invoke(ctx)
+        except SetupError as exc:
+            click.echo(f"Setup error: {exc.message}", err=True)
+            ctx.exit(EXIT_SETUP)
+
+
+@click.group(cls=_SetupErrors)
 @click.version_option(__version__, prog_name="ocpp-test", message="%(prog)s %(version)s")
 def main() -> None:
     """Run YAML OCPP test scenarios against a charging-station simulator."""
+
+
+def _scenario_options(command):
+    for option in reversed(
+        [
+            click.option("--ocpp", "version", type=OCPP_VERSIONS, required=True),
+            click.option(
+                "--select",
+                multiple=True,
+                help="Keep scenarios whose id contains this text (repeatable).",
+            ),
+            click.option(
+                "--tag", "tags", multiple=True, help="Keep scenarios with this tag (repeatable)."
+            ),
+            click.option(
+                "--scenarios-dir",
+                type=click.Path(file_okay=False, path_type=Path),
+                help="Extra scenarios, laid out as <dir>/v16/<group>/<file>.yaml.",
+            ),
+        ]
+    ):
+        command = option(command)
+    return command
+
+
+@main.command("run")
+@click.option("--csms-url", required=True, help="WebSocket URL of the central system under test.")
+@click.option("--cp-id", required=True, help="Charge point id the station connects as.")
+@_scenario_options
+@click.option("--simulator", default="simitnow", show_default=True, help="Simulator adapter.")
+@click.option(
+    "--profile",
+    "profile_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Profile file (station identity, tokens, hooks).",
+)
+@click.option("--lenient", is_flag=True, help="Report schema violations as warnings.")
+@click.option(
+    "--password",
+    envvar="OCPP_TEST_PASSWORD",
+    help="Basic auth password (or set OCPP_TEST_PASSWORD).",
+)
+@click.option(
+    "--security-profile",
+    type=click.Choice(["0", "1", "2"]),
+    help="OCPP security profile; overrides the profile file.",
+)
+@click.option("--junit", "junit_path", type=click.Path(dir_okay=False, path_type=Path))
+@click.option("--html", "html_path", type=click.Path(dir_okay=False, path_type=Path))
+@click.option("--no-color", is_flag=True, help="Plain terminal output.")
+def run_command(
+    csms_url: str,
+    cp_id: str,
+    version: str,
+    select: tuple[str, ...],
+    tags: tuple[str, ...],
+    scenarios_dir: Path | None,
+    simulator: str,
+    profile_path: Path | None,
+    lenient: bool,
+    password: str | None,
+    security_profile: str | None,
+    junit_path: Path | None,
+    html_path: Path | None,
+    no_color: bool,
+) -> None:
+    """Run the matching scenarios against a central system."""
+    profile = load_profile(profile_path)
+    adapter = adapters.load_adapter(simulator)
+    scenarios = runner.collect_scenarios(version, select, tags, scenarios_dir)
+    if not scenarios:
+        raise SetupError(
+            f"0 scenarios matched: no scenarios for OCPP {version} match the given "
+            "--select and --tag filters (see 'ocpp-test list')."
+        )
+    spec = StationSpec(
+        csms_url=csms_url,
+        cp_id=cp_id,
+        ocpp=version,
+        password=password or None,
+        security_profile=profile.security_profile
+        if security_profile is None
+        else int(security_profile),
+        station=dict(profile.station),
+    )
+    started_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    started = time.monotonic()
+    outcome = asyncio.run(runner.run_suite(adapter, spec, profile, scenarios, lenient))
+    meta = RunMeta(
+        tool_version=__version__,
+        ocpp=version,
+        adapter=adapter.name,
+        csms_url=csms_url,
+        cp_id=cp_id,
+        started_at=started_at,
+        duration_s=time.monotonic() - started,
+        setup_error=outcome.setup_error,
+        plans_url=outcome.plans_url,
+        secrets=tuple(s for s in (password, os.environ.get("SIMITNOW_API_KEY")) if s),
+    )
+    color = not no_color and sys.stdout.isatty()
+    click.echo(render_terminal(outcome.results, meta, color), nl=False)
+    try:
+        if junit_path is not None:
+            junit_report.write_junit(outcome.results, meta, junit_path)
+        if html_path is not None:
+            html_report.write_html(outcome.results, meta, html_path)
+    except OSError as exc:
+        raise SetupError(f"cannot write the report: {exc}") from exc
+    if outcome.setup_error:
+        raise SystemExit(EXIT_SETUP)
+    if any(r.status == "fail" for r in outcome.results):
+        raise SystemExit(EXIT_FAIL)
+
+
+@main.command("list")
+@_scenario_options
+def list_command(
+    version: str, select: tuple[str, ...], tags: tuple[str, ...], scenarios_dir: Path | None
+) -> None:
+    """List the matching scenarios. Works offline; no simulator is contacted."""
+    scenarios = runner.collect_scenarios(version, select, tags, scenarios_dir)
+    for s in scenarios:
+        click.echo(f"{s.id}  {s.title}")
+        click.echo(
+            f"    tags: {', '.join(s.tags) or '-'}"
+            f" | requires: {', '.join(s.requires) or '-'}"
+            f" | needs: {', '.join(sorted(s.needs))}"
+            f" | spec: {', '.join(s.spec_refs) or '-'}"
+        )
+    noun = "scenario" if len(scenarios) == 1 else "scenarios"
+    click.echo(f"{len(scenarios)} {noun} for OCPP {version}")
