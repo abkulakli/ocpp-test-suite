@@ -8,14 +8,15 @@ dynamic = ["version"]
 description = "Run YAML OCPP test scenarios against a charging-station simulator through pluggable adapters."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "DDOSoft" }]
 dependencies = [
-    "httpx",
+    "httpx>=0.27",
     "jsonschema>=4",
-    "PyYAML",
-    "click",
-    "jinja2",
+    "PyYAML>=6",
+    "click>=8.1",
+    "jinja2>=3.1",
 ]
 
 [project.optional-dependencies]
@@ -58,6 +59,7 @@ include = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 100

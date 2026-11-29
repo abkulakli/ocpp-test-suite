@@ -1,5 +1,4 @@
 .venv/
-.superpowers/
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -10,4 +9,4 @@ dist/
 .coverage
 coverage.xml
 htmlcov/
-reports/
+/reports/
