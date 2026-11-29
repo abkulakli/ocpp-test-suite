@@ -1,0 +1,120 @@
+"""Constants and helpers shared by the acceptance specs (no fixtures here)."""
+
+from __future__ import annotations
+
+import shlex
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+from fake_adapter import FakeAdapter
+
+HOOKS_DIR = Path(__file__).parent / "hooks"
+CSMS_URL = "wss://csms.example.test/ocpp"
+CP_ID = "TEST01"
+FOOTER_URL = "https://www.simitnow.com/?utm_source=ocpp-test-suite&utm_medium=report"
+OCPP = {"v16": "1.6", "v201": "2.0.1"}
+
+#: hook name -> (fake CSMS action, parameter). The packaged scenarios use these names.
+HOOKS = {
+    "v16": {
+        "remote_start": ("RemoteStartTransaction", ""),
+        "remote_stop": ("RemoteStopTransaction", ""),
+        "reset_soft": ("Reset", "Soft"),
+        "reset_hard": ("Reset", "Hard"),
+        "get_configuration": ("GetConfiguration", ""),
+        "change_configuration": ("ChangeConfiguration", ""),
+        "trigger_status_notification": ("TriggerMessage", "StatusNotification"),
+    },
+    "v201": {
+        "request_start": ("RequestStartTransaction", ""),
+        "request_stop": ("RequestStopTransaction", ""),
+        "reset_on_idle": ("Reset", "OnIdle"),
+        "reset_with_transaction": ("Reset", "Immediate"),
+        "get_variables": ("GetVariables", ""),
+        "set_variables": ("SetVariables", ""),
+        "trigger_status_notification": ("TriggerMessage", "StatusNotification"),
+    },
+}
+
+
+@dataclass
+class RunResult:
+    exit_code: int
+    output: str
+    adapter: FakeAdapter | None
+    junit_path: Path | None
+    html_path: Path | None
+    exception: BaseException | None = None
+    _cases: list[dict] = field(default_factory=list)
+
+    @property
+    def junit_text(self) -> str:
+        return self.junit_path.read_text() if self.junit_path and self.junit_path.exists() else ""
+
+    @property
+    def html_text(self) -> str:
+        return self.html_path.read_text() if self.html_path and self.html_path.exists() else ""
+
+    def suite(self) -> ET.Element:
+        root = ET.fromstring(self.junit_text)
+        return root if root.tag == "testsuite" else root.find("testsuite")
+
+    def cases(self) -> dict[str, dict]:
+        """scenario id -> {"status": pass|fail|warn|skipped, "reason": str}."""
+        out = {}
+        for case in self.suite().iter("testcase"):
+            failure, skipped = case.find("failure"), case.find("skipped")
+            stdout = case.findtext("system-out") or ""
+            if failure is not None:
+                status, node = "fail", failure
+            elif skipped is not None:
+                status, node = "skipped", skipped
+            elif stdout.startswith("WARN"):
+                status, node = "warn", None
+            else:
+                status, node = "pass", None
+            reason = ""
+            if node is not None:
+                reason = (node.get("message") or "") + " " + (node.text or "")
+            elif status == "warn":
+                reason = stdout
+            out[case.get("name")] = {"status": status, "reason": reason.strip()}
+        return out
+
+    def by_name(self, name: str) -> dict:
+        """The one case whose scenario id ends with ``.<name>``."""
+        hits = {k: v for k, v in self.cases().items() if k.endswith("." + name)}
+        assert len(hits) == 1, f"expected one scenario ending in .{name}, got {sorted(hits)}"
+        return next(iter(hits.values()))
+
+    def assert_setup_error(self, *needles: str) -> None:
+        assert self.exit_code == 2, self.describe()
+        assert "Usage:" not in self.output, self.describe()
+        assert "Setup error" in self.output, self.describe()
+        for needle in needles:
+            assert needle in self.output, f"{needle!r} missing from output\n{self.describe()}"
+
+    def describe(self) -> str:
+        return f"exit={self.exit_code} exception={self.exception!r}\n{self.output}"
+
+
+def write_profile(path: Path, version: str, queue_dir: Path, hooks: dict | None = None) -> Path:
+    def command(action: str, param: str) -> str:
+        script = shlex.quote(str(HOOKS_DIR / "fake_csms_call.sh"))
+        return f"FAKE_CSMS_QUEUE={shlex.quote(str(queue_dir))} sh {script} {action} {param}".strip()
+
+    commands = {name: command(*spec) for name, spec in HOOKS[version].items()}
+    commands.update(hooks or {})
+    profile = {
+        "station": {"vendor": "OpenOCPPTest", "model": "VirtualCP", "serial": "OTS-0001"},
+        "id_tokens": {"valid": "VALID-TOKEN-1", "invalid": "INVALID-TOKEN-1"},
+        "connector_id": 1,
+        "evse_id": 1,
+        "default_timeout": 3,
+        "hooks": commands,
+        "hooks_timeout": 10,
+    }
+    path.write_text(yaml.safe_dump(profile))
+    return path

@@ -1,0 +1,364 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.5, pytest-9.2.0, pluggy-1.7.0 -- <repo>/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: <repo>
+configfile: pyproject.toml
+plugins: respx-0.23.1, cov-7.1.0, asyncio-1.5.0, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 27 items
+
+tests/acceptance/test_cli_v16.py::test_all_core_scenarios_pass_against_correct_csms FAILED [  3%]
+tests/acceptance/test_cli_v16.py::test_minimal_profile_runs_wire_only_scenarios FAILED [  7%]
+tests/acceptance/test_cli_v16.py::test_unknown_action_wrong_code_fails FAILED [ 11%]
+tests/acceptance/test_cli_v16.py::test_unknown_action_not_implemented_passes FAILED [ 14%]
+tests/acceptance/test_cli_v16.py::test_unknown_action_close_is_warn FAILED [ 18%]
+tests/acceptance/test_cli_v16.py::test_malformed_frame_outcomes[FormatViolation-pass] FAILED [ 22%]
+tests/acceptance/test_cli_v16.py::test_malformed_frame_outcomes[close-warn] FAILED [ 25%]
+tests/acceptance/test_cli_v16.py::test_malformed_frame_outcomes[none-warn] FAILED [ 29%]
+tests/acceptance/test_cli_v16.py::test_invalid_payload_fails_strict_warns_lenient FAILED [ 33%]
+tests/acceptance/test_cli_v16.py::test_boot_rejected_is_setup_error FAILED [ 37%]
+tests/acceptance/test_cli_v16.py::test_unreachable_csms_is_setup_error FAILED [ 40%]
+tests/acceptance/test_cli_v16.py::test_local_url_flagged_before_any_call FAILED [ 44%]
+tests/acceptance/test_cli_v16.py::test_missing_api_key_is_setup_error FAILED [ 48%]
+tests/acceptance/test_cli_v16.py::test_quota_exceeded_mid_run FAILED     [ 51%]
+tests/acceptance/test_cli_v16.py::test_log_lag_does_not_fail_step FAILED [ 55%]
+tests/acceptance/test_cli_v16.py::test_unsolicited_csms_call_does_not_break_matching FAILED [ 59%]
+tests/acceptance/test_cli_v16.py::test_missing_capability_skips_with_adapter_name FAILED [ 62%]
+tests/acceptance/test_cli_v16.py::test_failing_hook_fails_scenario FAILED [ 66%]
+tests/acceptance/test_cli_v16.py::test_zero_matched_is_setup_error FAILED [ 70%]
+tests/acceptance/test_cli_v16.py::test_secrets_never_printed FAILED      [ 74%]
+tests/acceptance/test_cli_v16.py::test_junit_has_no_simitnow_text FAILED [ 77%]
+tests/acceptance/test_cli_v201.py::test_all_core_scenarios_pass_against_correct_csms FAILED [ 81%]
+tests/acceptance/test_cli_v201.py::test_minimal_profile_runs_wire_only_scenarios FAILED [ 85%]
+tests/acceptance/test_cli_v201.py::test_unknown_action_wrong_code_fails FAILED [ 88%]
+tests/acceptance/test_cli_v201.py::test_invalid_payload_fails_strict_warns_lenient FAILED [ 92%]
+tests/acceptance/test_cli_v201.py::test_unsolicited_csms_call_does_not_break_matching FAILED [ 96%]
+tests/acceptance/test_cli_v201.py::test_failing_hook_fails_scenario FAILED [100%]
+
+=================================== FAILURES ===================================
+______________ test_all_core_scenarios_pass_against_correct_csms _______________
+<repo>/tests/acceptance/test_cli_v16.py:29: in test_all_core_scenarios_pass_against_correct_csms
+    check_all_core_pass(run, V)
+<repo>/tests/acceptance/checks.py:29: in check_all_core_pass
+    assert r.exit_code == 0, r.describe()
+           ^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+________________ test_minimal_profile_runs_wire_only_scenarios _________________
+<repo>/tests/acceptance/test_cli_v16.py:33: in test_minimal_profile_runs_wire_only_scenarios
+    check_minimal_profile(run, V)
+<repo>/tests/acceptance/checks.py:40: in check_minimal_profile
+    assert r.exit_code == 0, r.describe()
+           ^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+_____________________ test_unknown_action_wrong_code_fails _____________________
+<repo>/tests/acceptance/test_cli_v16.py:37: in test_unknown_action_wrong_code_fails
+    check_unknown_action_wrong_code(run, V)
+<repo>/tests/acceptance/checks.py:57: in check_unknown_action_wrong_code
+    assert r.exit_code == 1, r.describe()
+           ^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+__________________ test_unknown_action_not_implemented_passes __________________
+<repo>/tests/acceptance/test_cli_v16.py:42: in test_unknown_action_not_implemented_passes
+    assert r.exit_code == 0, r.describe()
+E   AssertionError: exit=2 exception=None
+E     Usage: main [OPTIONS] COMMAND [ARGS]...
+E     Try 'main --help' for help.
+E     
+E     Error: No such command 'run'.
+E     
+E   assert 2 == 0
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x790705ac8180>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-3/test_unknown_action_not_implem0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+______________________ test_unknown_action_close_is_warn _______________________
+<repo>/tests/acceptance/test_cli_v16.py:48: in test_unknown_action_close_is_warn
+    assert r.exit_code == 0, r.describe()
+E   AssertionError: exit=2 exception=None
+E     Usage: main [OPTIONS] COMMAND [ARGS]...
+E     Try 'main --help' for help.
+E     
+E     Error: No such command 'run'.
+E     
+E   assert 2 == 0
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x790705ac90f0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-3/test_unknown_action_close_is_w0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+_____________ test_malformed_frame_outcomes[FormatViolation-pass] ______________
+<repo>/tests/acceptance/test_cli_v16.py:58: in test_malformed_frame_outcomes
+    assert r.exit_code == 0, r.describe()
+E   AssertionError: exit=2 exception=None
+E     Usage: main [OPTIONS] COMMAND [ARGS]...
+E     Try 'main --help' for help.
+E     
+E     Error: No such command 'run'.
+E     
+E   assert 2 == 0
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x7907059f8ef0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-3/test_malformed_frame_outcomes_0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+__________________ test_malformed_frame_outcomes[close-warn] ___________________
+<repo>/tests/acceptance/test_cli_v16.py:58: in test_malformed_frame_outcomes
+    assert r.exit_code == 0, r.describe()
+E   AssertionError: exit=2 exception=None
+E     Usage: main [OPTIONS] COMMAND [ARGS]...
+E     Try 'main --help' for help.
+E     
+E     Error: No such command 'run'.
+E     
+E   assert 2 == 0
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x790705a616a0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-3/test_malformed_frame_outcomes_1/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+___________________ test_malformed_frame_outcomes[none-warn] ___________________
+<repo>/tests/acceptance/test_cli_v16.py:58: in test_malformed_frame_outcomes
+    assert r.exit_code == 0, r.describe()
+E   AssertionError: exit=2 exception=None
+E     Usage: main [OPTIONS] COMMAND [ARGS]...
+E     Try 'main --help' for help.
+E     
+E     Error: No such command 'run'.
+E     
+E   assert 2 == 0
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x790705a61480>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-3/test_malformed_frame_outcomes_2/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+_______________ test_invalid_payload_fails_strict_warns_lenient ________________
+<repo>/tests/acceptance/test_cli_v16.py:63: in test_invalid_payload_fails_strict_warns_lenient
+    check_invalid_payload(run, V)
+<repo>/tests/acceptance/checks.py:83: in check_invalid_payload
+    assert strict.exit_code == 1, strict.describe()
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+______________________ test_boot_rejected_is_setup_error _______________________
+<repo>/tests/acceptance/test_cli_v16.py:68: in test_boot_rejected_is_setup_error
+    r.assert_setup_error(CP_ID, "Rejected", "expected_boot_status")
+<repo>/tests/acceptance/common.py:94: in assert_setup_error
+    assert "Usage:" not in self.output, self.describe()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+_____________________ test_unreachable_csms_is_setup_error _____________________
+<repo>/tests/acceptance/test_cli_v16.py:73: in test_unreachable_csms_is_setup_error
+    r.assert_setup_error(CSMS_URL)
+<repo>/tests/acceptance/common.py:94: in assert_setup_error
+    assert "Usage:" not in self.output, self.describe()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+____________________ test_local_url_flagged_before_any_call ____________________
+<repo>/tests/acceptance/test_cli_v16.py:84: in test_local_url_flagged_before_any_call
+    r.assert_setup_error("ws://localhost:9000/ocpp", "tunnel")
+<repo>/tests/acceptance/common.py:94: in assert_setup_error
+    assert "Usage:" not in self.output, self.describe()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+_____________________ test_missing_api_key_is_setup_error ______________________
+<repo>/tests/acceptance/test_cli_v16.py:93: in test_missing_api_key_is_setup_error
+    r.assert_setup_error("SIMITNOW_API_KEY")
+<repo>/tests/acceptance/common.py:94: in assert_setup_error
+    assert "Usage:" not in self.output, self.describe()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+_________________________ test_quota_exceeded_mid_run __________________________
+<repo>/tests/acceptance/test_cli_v16.py:99: in test_quota_exceeded_mid_run
+    r.assert_setup_error(PLANS_URL)
+<repo>/tests/acceptance/common.py:94: in assert_setup_error
+    assert "Usage:" not in self.output, self.describe()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+_______________________ test_log_lag_does_not_fail_step ________________________
+<repo>/tests/acceptance/test_cli_v16.py:111: in test_log_lag_does_not_fail_step
+    assert r.exit_code == 0, r.describe()
+E   AssertionError: exit=2 exception=None
+E     Usage: main [OPTIONS] COMMAND [ARGS]...
+E     Try 'main --help' for help.
+E     
+E     Error: No such command 'run'.
+E     
+E   assert 2 == 0
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x790705ae1a50>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-3/test_log_lag_does_not_fail_ste0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+______________ test_unsolicited_csms_call_does_not_break_matching ______________
+<repo>/tests/acceptance/test_cli_v16.py:116: in test_unsolicited_csms_call_does_not_break_matching
+    check_unsolicited_call(run, V)
+<repo>/tests/acceptance/checks.py:65: in check_unsolicited_call
+    assert r.exit_code == 0, r.describe()
+           ^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+_______________ test_missing_capability_skips_with_adapter_name ________________
+<repo>/tests/acceptance/test_cli_v16.py:122: in test_missing_capability_skips_with_adapter_name
+    assert r.exit_code == 0, r.describe()
+E   AssertionError: exit=2 exception=None
+E     Usage: main [OPTIONS] COMMAND [ARGS]...
+E     Try 'main --help' for help.
+E     
+E     Error: No such command 'run'.
+E     
+E   assert 2 == 0
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x790705a0ee10>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-3/test_missing_capability_skips_0/junit.xml'), html_path=None, exception=None, _cases=[]).exit_code
+_______________________ test_failing_hook_fails_scenario _______________________
+<repo>/tests/acceptance/test_cli_v16.py:131: in test_failing_hook_fails_scenario
+    check_failing_hook(run, V)
+<repo>/tests/acceptance/checks.py:73: in check_failing_hook
+    assert r.exit_code == 1, r.describe()
+           ^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+_______________________ test_zero_matched_is_setup_error _______________________
+<repo>/tests/acceptance/test_cli_v16.py:136: in test_zero_matched_is_setup_error
+    r.assert_setup_error("no scenarios")
+<repo>/tests/acceptance/common.py:94: in assert_setup_error
+    assert "Usage:" not in self.output, self.describe()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+__________________________ test_secrets_never_printed __________________________
+<repo>/tests/acceptance/test_cli_v16.py:145: in test_secrets_never_printed
+    assert r.exit_code == 1, r.describe()
+E   AssertionError: exit=2 exception=None
+E     Usage: main [OPTIONS] COMMAND [ARGS]...
+E     Try 'main --help' for help.
+E     
+E     Error: No such command 'run'.
+E     
+E   assert 2 == 1
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x790705ac62b0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-3/test_secrets_never_printed0/junit.xml'), html_path=PosixPath('/tmp/pytest-of-user/pytest-3/test_secrets_never_printed0/report.html'), exception=None, _cases=[]).exit_code
+_______________________ test_junit_has_no_simitnow_text ________________________
+<repo>/tests/acceptance/test_cli_v16.py:155: in test_junit_has_no_simitnow_text
+    assert r.exit_code == 0, r.describe()
+E   AssertionError: exit=2 exception=None
+E     Usage: main [OPTIONS] COMMAND [ARGS]...
+E     Try 'main --help' for help.
+E     
+E     Error: No such command 'run'.
+E     
+E   assert 2 == 0
+E    +  where 2 = RunResult(exit_code=2, output="Usage: main [OPTIONS] COMMAND [ARGS]...\nTry 'main --help' for help.\n\nError: No such command 'run'.\n", adapter=<fake_adapter.FakeAdapter object at 0x790705ac6ad0>, junit_path=PosixPath('/tmp/pytest-of-user/pytest-3/test_junit_has_no_simitnow_tex0/junit.xml'), html_path=PosixPath('/tmp/pytest-of-user/pytest-3/test_junit_has_no_simitnow_tex0/report.html'), exception=None, _cases=[]).exit_code
+______________ test_all_core_scenarios_pass_against_correct_csms _______________
+<repo>/tests/acceptance/test_cli_v201.py:18: in test_all_core_scenarios_pass_against_correct_csms
+    check_all_core_pass(run, V)
+<repo>/tests/acceptance/checks.py:29: in check_all_core_pass
+    assert r.exit_code == 0, r.describe()
+           ^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+________________ test_minimal_profile_runs_wire_only_scenarios _________________
+<repo>/tests/acceptance/test_cli_v201.py:22: in test_minimal_profile_runs_wire_only_scenarios
+    check_minimal_profile(run, V)
+<repo>/tests/acceptance/checks.py:40: in check_minimal_profile
+    assert r.exit_code == 0, r.describe()
+           ^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+_____________________ test_unknown_action_wrong_code_fails _____________________
+<repo>/tests/acceptance/test_cli_v201.py:26: in test_unknown_action_wrong_code_fails
+    check_unknown_action_wrong_code(run, V)
+<repo>/tests/acceptance/checks.py:57: in check_unknown_action_wrong_code
+    assert r.exit_code == 1, r.describe()
+           ^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+_______________ test_invalid_payload_fails_strict_warns_lenient ________________
+<repo>/tests/acceptance/test_cli_v201.py:30: in test_invalid_payload_fails_strict_warns_lenient
+    check_invalid_payload(run, V)
+<repo>/tests/acceptance/checks.py:83: in check_invalid_payload
+    assert strict.exit_code == 1, strict.describe()
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+______________ test_unsolicited_csms_call_does_not_break_matching ______________
+<repo>/tests/acceptance/test_cli_v201.py:34: in test_unsolicited_csms_call_does_not_break_matching
+    check_unsolicited_call(run, V)
+<repo>/tests/acceptance/checks.py:65: in check_unsolicited_call
+    assert r.exit_code == 0, r.describe()
+           ^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+_______________________ test_failing_hook_fails_scenario _______________________
+<repo>/tests/acceptance/test_cli_v201.py:38: in test_failing_hook_fails_scenario
+    check_failing_hook(run, V)
+<repo>/tests/acceptance/checks.py:73: in check_failing_hook
+    assert r.exit_code == 1, r.describe()
+           ^^^^^^^^^^^^^^^^
+E   AssertionError: exit=2 exception=None
+E   Usage: main [OPTIONS] COMMAND [ARGS]...
+E   Try 'main --help' for help.
+E   
+E   Error: No such command 'run'.
+=========================== short test summary info ============================
+FAILED tests/acceptance/test_cli_v16.py::test_all_core_scenarios_pass_against_correct_csms
+FAILED tests/acceptance/test_cli_v16.py::test_minimal_profile_runs_wire_only_scenarios
+FAILED tests/acceptance/test_cli_v16.py::test_unknown_action_wrong_code_fails
+FAILED tests/acceptance/test_cli_v16.py::test_unknown_action_not_implemented_passes
+FAILED tests/acceptance/test_cli_v16.py::test_unknown_action_close_is_warn - ...
+FAILED tests/acceptance/test_cli_v16.py::test_malformed_frame_outcomes[FormatViolation-pass]
+FAILED tests/acceptance/test_cli_v16.py::test_malformed_frame_outcomes[close-warn]
+FAILED tests/acceptance/test_cli_v16.py::test_malformed_frame_outcomes[none-warn]
+FAILED tests/acceptance/test_cli_v16.py::test_invalid_payload_fails_strict_warns_lenient
+FAILED tests/acceptance/test_cli_v16.py::test_boot_rejected_is_setup_error - ...
+FAILED tests/acceptance/test_cli_v16.py::test_unreachable_csms_is_setup_error
+FAILED tests/acceptance/test_cli_v16.py::test_local_url_flagged_before_any_call
+FAILED tests/acceptance/test_cli_v16.py::test_missing_api_key_is_setup_error
+FAILED tests/acceptance/test_cli_v16.py::test_quota_exceeded_mid_run - Assert...
+FAILED tests/acceptance/test_cli_v16.py::test_log_lag_does_not_fail_step - As...
+FAILED tests/acceptance/test_cli_v16.py::test_unsolicited_csms_call_does_not_break_matching
+FAILED tests/acceptance/test_cli_v16.py::test_missing_capability_skips_with_adapter_name
+FAILED tests/acceptance/test_cli_v16.py::test_failing_hook_fails_scenario - A...
+FAILED tests/acceptance/test_cli_v16.py::test_zero_matched_is_setup_error - A...
+FAILED tests/acceptance/test_cli_v16.py::test_secrets_never_printed - Asserti...
+FAILED tests/acceptance/test_cli_v16.py::test_junit_has_no_simitnow_text - As...
+FAILED tests/acceptance/test_cli_v201.py::test_all_core_scenarios_pass_against_correct_csms
+FAILED tests/acceptance/test_cli_v201.py::test_minimal_profile_runs_wire_only_scenarios
+FAILED tests/acceptance/test_cli_v201.py::test_unknown_action_wrong_code_fails
+FAILED tests/acceptance/test_cli_v201.py::test_invalid_payload_fails_strict_warns_lenient
+FAILED tests/acceptance/test_cli_v201.py::test_unsolicited_csms_call_does_not_break_matching
+FAILED tests/acceptance/test_cli_v201.py::test_failing_hook_fails_scenario - ...
+============================== 27 failed in 0.27s ==============================
