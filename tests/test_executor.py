@@ -232,6 +232,37 @@ async def test_set_reply_then_await_and_capture(tmp_path):
     }
 
 
+async def test_await_after_a_trigger_ignores_calls_that_arrived_before_it(tmp_path):
+    # The CSMS calls GetConfiguration on its own while it answers the boot. That call must not
+    # satisfy the await of a scenario whose hook never makes the CSMS call again.
+    behavior = CsmsBehavior(send_unsolicited_get_configuration=True)
+    idle = Profile(hooks={"h": "true"}, default_timeout=1)
+    ignored, _ = await run(
+        boot(),
+        Trigger("h"),
+        Await("GetConfiguration", 0.3),
+        behavior=behavior,
+        profile=idle,
+    )
+    assert ignored.status == "fail", ignored
+    assert "did not call GetConfiguration" in ignored.reason, ignored.reason
+
+    # Without a trigger the earlier call still counts, as before.
+    plain, _ = await run(boot(), Await("GetConfiguration", 0.3), behavior=behavior)
+    assert plain.status == "pass", plain.reason
+
+    # With a hook that makes the CSMS call, the new call is the one that is taken.
+    hook = f"FAKE_CSMS_QUEUE={shlex.quote(str(tmp_path))} sh {HOOK} GetConfiguration"
+    real, _ = await run(
+        boot(),
+        Trigger("h"),
+        Await("GetConfiguration", 1),
+        adapter=FakeAdapter(behavior, queue_dir=tmp_path),
+        profile=Profile(hooks={"h": hook}, default_timeout=1),
+    )
+    assert real.status == "pass", real.reason
+
+
 async def test_set_reply_call_error_and_default_restore():
     adapter = FakeAdapter()
     result, _ = await run(
@@ -488,7 +519,7 @@ async def test_send_raw_outcomes():
         behavior=CsmsBehavior(malformed_reply="none"),
     )
     assert quiet_ok.status == "warn", quiet_ok
-    assert "did not answer the malformed frame" in quiet_ok.reason, quiet_ok.reason
+    assert "did not answer the raw frame" in quiet_ok.reason, quiet_ok.reason
 
     any_error, _ = await run(SendRaw("{", Expect(within=1)))
     assert any_error.status == "pass"

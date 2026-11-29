@@ -106,6 +106,10 @@ class _Run:
     #: The payload of the last reply (or awaited call), which ``capture`` reads.
     last: dict | None = None
     hooks: list[asyncio.Task[HookOutcome]] = field(default_factory=list)
+    #: Frame-log position when the latest trigger step started. An ``await`` after a trigger
+    #: only takes CSMS calls that arrived later, so the CSMS's own earlier calls (after boot,
+    #: say) cannot stand in for the one the hook is meant to cause.
+    trigger_mark: int | None = None
 
     def render(self, value: Any) -> Any:
         try:
@@ -193,6 +197,7 @@ class _Run:
         await self.log.pull()
 
     def trigger(self, step: Trigger) -> None:
+        self.trigger_mark = self.log.cursor
         env = {
             "OCPP_CP_ID": self.spec.cp_id,
             "OCPP_EVSE_ID": str(self.profile.evse_id),
@@ -220,17 +225,24 @@ class _Run:
     async def await_call(self, step: Await) -> None:
         match = self.render(step.match) if step.match is not None else None
 
+        mark = self.trigger_mark
+
+        def candidates():
+            return [
+                (index, call)
+                for index, (frame, call) in enumerate(self.log.inbound)
+                if call.action == step.action and (mark is None or frame.seq > mark)
+            ]
+
         def found():
             # The first call of this action that fits; other calls stay for later steps.
-            for index, (_, call) in enumerate(self.log.inbound):
-                if call.action == step.action and (
-                    match is None or mismatch(match, call.payload) is None
-                ):
+            for index, call in candidates():
+                if match is None or mismatch(match, call.payload) is None:
                     return index + 1  # truthy even for index 0
 
         taken = await self.wait_for(found, step.within + self.timing.grace)
         if taken is None:
-            calls = [c for _, c in self.log.inbound if c.action == step.action]
+            calls = [call for _, call in candidates()]
             if not calls:
                 raise _StepFailed(
                     f"the CSMS did not call {step.action} within {_seconds(step.within)}"
@@ -346,7 +358,7 @@ class _Run:
 
         hit = await self.wait_for(answered, limit + self.timing.grace)
         if hit is None:
-            text = f"the CSMS did not answer the malformed frame within {_seconds(limit)}"
+            text = f"the CSMS did not answer the raw frame within {_seconds(limit)}"
             if not expect.no_answer_is_warn:
                 raise _StepFailed(text)
             self.log.problem("warn", text)

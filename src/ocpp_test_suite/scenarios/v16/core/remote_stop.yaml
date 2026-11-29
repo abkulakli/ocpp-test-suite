@@ -27,6 +27,7 @@ steps:
     within: 30s
     match:
       transactionId: "{{transaction_id}}"
+  - sleep: 1s
   - send: StopTransaction
     payload:
       transactionId: "{{transaction_id}}"

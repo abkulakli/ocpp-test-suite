@@ -136,3 +136,24 @@ def test_the_boot_fragment_exists_and_is_not_a_scenario(v16):
     fragment = packaged_root() / "v16" / FRAGMENTS_DIR / "boot.yaml"
     assert fragment.is_file()
     assert all(FRAGMENTS_DIR not in s.source.parts for s in v16)
+
+
+def test_malformed_frame_accepts_only_payload_error_codes(v16):
+    scenario = next(s for s in v16 if s.id == "v16.rpc.malformed_frame")
+    raw = next(step for step in scenario.steps if isinstance(step, SendRaw))
+    accepted = set(raw.expect.call_error)
+    assert {"FormationViolation", "FormatViolation", "ProtocolError", "GenericError"} <= accepted
+    assert not accepted & {"NotImplemented", "NotSupported", "InternalError", "SecurityError"}
+
+
+def test_unknown_action_accepts_only_not_implemented(v16):
+    scenario = next(s for s in v16 if s.id == "v16.rpc.unknown_action")
+    raw = next(step for step in scenario.steps if isinstance(step, SendRaw))
+    assert raw.expect.call_error == ("NotImplemented",)
+    assert raw.expect.close_is_warn and not raw.expect.no_answer_is_warn
+
+
+def test_remote_start_does_not_pin_the_identifier(v16):
+    scenario = next(s for s in v16 if s.id == "v16.core.remote_start")
+    await_step = next(step for step in scenario.steps if isinstance(step, Await))
+    assert await_step.match is None

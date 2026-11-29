@@ -19,6 +19,7 @@ steps:
           status: Accepted
   - capture:
       transaction_id: $.transactionId
+  - sleep: 1s
   - send: MeterValues
     payload:
       connectorId: "{{profile.connector_id}}"
@@ -30,6 +31,7 @@ steps:
               context: Sample.Periodic
               measurand: Energy.Active.Import.Register
               unit: Wh
+  - sleep: 1s
   - send: MeterValues
     payload:
       connectorId: "{{profile.connector_id}}"
@@ -41,6 +43,7 @@ steps:
               context: Sample.Periodic
               measurand: Energy.Active.Import.Register
               unit: Wh
+  - sleep: 1s
   - send: StopTransaction
     payload:
       transactionId: "{{transaction_id}}"
