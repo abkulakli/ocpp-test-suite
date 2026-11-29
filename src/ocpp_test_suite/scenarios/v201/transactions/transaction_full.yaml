@@ -33,7 +33,7 @@ steps:
         transactionId: "{{transaction_id}}"
       idToken:
         idToken: "{{id_token.valid}}"
-        type: ISO14443
+        type: "{{profile.id_token_type}}"
     expect:
       match:
         idTokenInfo:
@@ -61,7 +61,7 @@ steps:
         stoppedReason: Local
       idToken:
         idToken: "{{id_token.valid}}"
-        type: ISO14443
+        type: "{{profile.id_token_type}}"
       meterValue:
         - timestamp: "{{now}}"
           sampledValue:

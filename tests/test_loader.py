@@ -393,3 +393,58 @@ def test_top_level_problems_are_reported_with_the_file(tmp_path):
 def test_unknown_version_is_rejected(tmp_path):
     with pytest.raises(ValueError, match="v17"):
         load_scenarios(tmp_path, "v17")
+
+
+def load_one(tmp_path, steps: str):
+    write(tmp_path, "v16/core/x.yaml", scenario_yaml("v16.core.x", steps=steps))
+    return load_scenarios(tmp_path, "v16")
+
+
+def test_any_of_in_a_send_match_and_an_await_match_loads(tmp_path):
+    steps = dedent(
+        """\
+          - send: Authorize
+            expect:
+              match:
+                idTagInfo:
+                  status: {$any_of: [Invalid, Blocked]}
+          - await: Reset
+            within: 5s
+            match:
+              items:
+                - {$any_of: [{a: 1}, {b: 2}]}
+        """
+    ).rstrip("\n")
+    send, wait = load_one(tmp_path, steps)[0].steps
+    assert send.expect.match == {"idTagInfo": {"status": {"$any_of": ["Invalid", "Blocked"]}}}
+    assert wait.match == {"items": [{"$any_of": [{"a": 1}, {"b": 2}]}]}
+
+
+@pytest.mark.parametrize(
+    ("alternatives", "needle"),
+    [
+        ("{$any_of: Invalid}", "non-empty list"),
+        ("{$any_of: []}", "non-empty list"),
+        ("{$any_of: [Invalid], other: 1}", "no other keys"),
+    ],
+)
+@pytest.mark.parametrize("place", ["send", "await", "nested_object", "nested_list"])
+def test_bad_any_of_is_a_scenario_error_naming_the_step(tmp_path, alternatives, needle, place):
+    head = "  - send: Authorize\n    expect:\n      match:\n"
+    wait = "  - await: Reset\n    within: 5s\n    match:\n"
+    bad = {
+        "send": f"{head}        s: {alternatives}",
+        "await": f"{wait}      s: {alternatives}",
+        "nested_object": f"{head}        a: {{b: {{c: {alternatives}}}}}",
+        "nested_list": f"{wait}      l:\n        - {alternatives}",
+    }[place]
+    steps = f"  - send: Heartbeat\n{bad}"
+    with pytest.raises(ScenarioFileError) as info:
+        load_one(tmp_path, steps)
+    assert "steps[1]" in info.value.message and "$any_of" in info.value.message
+    assert needle in info.value.message
+
+
+def test_a_key_that_merely_starts_with_a_dollar_is_not_checked(tmp_path):
+    steps = "  - send: Heartbeat\n    expect:\n      match:\n        $other: 1"
+    assert load_one(tmp_path, steps)

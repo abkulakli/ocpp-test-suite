@@ -1,7 +1,7 @@
 id: v201.rpc.malformed_frame
 title: A truncated frame does not break the connection handling
 ocpp: "2.0.1"
-spec_refs: [FR.03]
+spec_refs: [FR.03, OCPP-J:4.1.2, OCPP-J:4.2.3, OCPP-J:4.3]
 summary: A frame cut off in the middle of its JSON should get a CallError of a payload-error kind (the specification leaves the exact code open), and only a warning when the central system stays silent or closes the connection.
 tags: [rpc, negative]
 steps:

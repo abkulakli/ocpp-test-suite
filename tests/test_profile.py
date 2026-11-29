@@ -21,6 +21,7 @@ def test_defaults_when_no_path():
     assert (p.connector_id, p.evse_id) == (1, 1)
     assert p.expected_boot_status == "Accepted"
     assert p.default_timeout == 5.0 and p.hooks_timeout == 30.0 and p.security_profile == 0
+    assert p.id_token_type == "ISO14443"
 
 
 def test_loads_every_key(tmp_path):
@@ -36,9 +37,11 @@ default_timeout: 7
 hooks: {remote_start: "echo hi"}
 hooks_timeout: 4.5
 security_profile: 1
+id_token_type: KeyCode
 """,
     )
     p = load_profile(path)
+    assert p.id_token_type == "KeyCode"
     assert p.station == {"vendor": "V", "model": "M", "serial": "S"}
     assert p.id_tokens == {"valid": "A", "invalid": "B"}
     assert (p.connector_id, p.evse_id, p.security_profile) == (2, 3, 1)
@@ -124,3 +127,34 @@ def test_context_exposes_station_tokens_and_ids():
     assert ctx["id_token"] == {"valid": "A"} == ctx["profile"]["id_tokens"]
     assert ctx["profile"]["connector_id"] == 1 and ctx["evse_id"] == 1
     assert "hooks" not in ctx["profile"]
+
+
+@pytest.mark.parametrize(
+    "token_type",
+    [
+        "Central",
+        "eMAID",
+        "ISO14443",
+        "ISO15693",
+        "KeyCode",
+        "Local",
+        "MacAddress",
+        "NoAuthorization",
+    ],
+)
+def test_id_token_type_accepts_every_2_0_1_token_type(tmp_path, token_type):
+    assert (
+        load_profile(write(tmp_path, f"id_token_type: {token_type}\n")).id_token_type == token_type
+    )
+
+
+@pytest.mark.parametrize("value", ["iso14443", "RFID", "''", "5", "[ISO14443]"])
+def test_id_token_type_outside_the_enum_is_a_setup_error_naming_the_key(tmp_path, value):
+    with pytest.raises(SetupError) as info:
+        load_profile(write(tmp_path, f"id_token_type: {value}\n"))
+    assert "id_token_type" in info.value.message and "ISO14443" in info.value.message
+
+
+def test_id_token_type_is_available_to_scenarios():
+    assert Profile().context()["profile"]["id_token_type"] == "ISO14443"
+    assert Profile(id_token_type="Local").context()["profile"]["id_token_type"] == "Local"

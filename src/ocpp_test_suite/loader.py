@@ -24,6 +24,7 @@ import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
+from ocpp_test_suite._matching import ANY_OF
 from ocpp_test_suite.adapters import SetupError
 from ocpp_test_suite.model import (
     Await,
@@ -145,6 +146,27 @@ def _build_step(kind: str, raw: dict) -> Step | Include:
     return Include(raw["include"])
 
 
+def _any_of_problem(value: Any, path: str = "match") -> str | None:
+    """Why a ``$any_of`` inside ``value`` is malformed, or ``None`` when all are fine."""
+    if isinstance(value, dict):
+        if ANY_OF in value:
+            alternatives = value[ANY_OF]
+            if not isinstance(alternatives, list) or not alternatives:
+                return f"{path}: {ANY_OF} must be a non-empty list of alternatives"
+            if len(value) > 1:
+                return f"{path}: an object with {ANY_OF} must have no other keys"
+        for key, item in value.items():
+            problem = _any_of_problem(item, f"{path}.{key}")
+            if problem:
+                return problem
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            problem = _any_of_problem(item, f"{path}[{index}]")
+            if problem:
+                return problem
+    return None
+
+
 def _parse_step(raw: Any, path: Path, index: int) -> Step | Include:
     where = f"steps[{index}]"
     if not isinstance(raw, dict):
@@ -160,6 +182,10 @@ def _parse_step(raw: Any, path: Path, index: int) -> Step | Include:
             + ", ".join(STEP_KINDS),
         )
     problem = _first_error(_step_validator(kind), raw)
+    if problem:
+        raise ScenarioFileError(path, f"{where} ({kind}): {problem}")
+    match = raw.get("match") if kind == "await" else (raw.get("expect") or {}).get("match")
+    problem = _any_of_problem(match)
     if problem:
         raise ScenarioFileError(path, f"{where} ({kind}): {problem}")
     return _build_step(kind, raw)

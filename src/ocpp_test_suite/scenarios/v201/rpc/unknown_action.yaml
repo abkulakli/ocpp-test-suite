@@ -1,7 +1,7 @@
 id: v201.rpc.unknown_action
 title: An unknown action is answered with a CallError
 ocpp: "2.0.1"
-spec_refs: [FR.03]
+spec_refs: [FR.03, OCPP-J:4.1.7, OCPP-J:4.2.3, OCPP-J:4.3]
 summary: A call with an action name nobody defines gets a CallError with code NotImplemented.
 tags: [rpc, negative]
 steps:

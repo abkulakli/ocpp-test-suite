@@ -1,8 +1,8 @@
 id: v201.provisioning.reset_with_transaction
 title: The central system can reset a station that has a transaction running
 ocpp: "2.0.1"
-spec_refs: [B12, B12.FR.04]
-summary: With a transaction running, the central system sends a Reset request of type Immediate after the trigger hook runs, and the station then ends the transaction and reports it.
+spec_refs: [B12, B12.FR.02]
+summary: With a transaction running, the central system sends a Reset request of type OnIdle or Immediate after the trigger hook runs, and the station then reports the transaction as ended.
 tags: [provisioning, remote, transaction]
 requires: [id_token.valid, hooks.reset_with_transaction]
 steps:
@@ -32,15 +32,19 @@ steps:
         transactionId: "{{transaction_id}}"
       idToken:
         idToken: "{{id_token.valid}}"
-        type: ISO14443
+        type: "{{profile.id_token_type}}"
   - set_reply: Reset
     reply:
       status: Accepted
+  # B11/B12 let the operator choose either type, so either passes. The station script below
+  # (answer Accepted, then end the transaction) is a simplification: an OnIdle reset would
+  # answer Scheduled and wait for the transaction to end on its own.
   - trigger: reset_with_transaction
   - await: Reset
     within: 30s
     match:
-      type: Immediate
+      type:
+        $any_of: [OnIdle, Immediate]
   - sleep: 1s
   - send: TransactionEvent
     payload:

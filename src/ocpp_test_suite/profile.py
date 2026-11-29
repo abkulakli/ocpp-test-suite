@@ -11,6 +11,18 @@ import yaml
 
 from ocpp_test_suite.adapters import SetupError
 
+#: The token types OCPP 2.0.1 allows in an ``idToken`` (``IdTokenEnumType``).
+ID_TOKEN_TYPES = (
+    "Central",
+    "eMAID",
+    "ISO14443",
+    "ISO15693",
+    "KeyCode",
+    "Local",
+    "MacAddress",
+    "NoAuthorization",
+)
+
 _DEFAULT_STATION = {"vendor": "OpenOCPPTest", "model": "VirtualCP", "serial": "OTS-0001"}
 
 
@@ -25,6 +37,8 @@ class Profile:
     hooks: dict[str, str] = field(default_factory=dict)
     hooks_timeout: float = 30.0
     security_profile: int = 0
+    #: The ``type`` of every ``idToken`` the OCPP 2.0.1 scenarios send.
+    id_token_type: str = "ISO14443"
 
     def context(self) -> dict[str, Any]:
         """Names a scenario can use in ``{{...}}`` placeholders.
@@ -55,6 +69,7 @@ class Profile:
             "default_timeout": self.default_timeout,
             "hooks_timeout": self.hooks_timeout,
             "security_profile": self.security_profile,
+            "id_token_type": self.id_token_type,
         }
         for part in requirement.split("."):
             if not isinstance(current, dict) or part not in current:
@@ -116,6 +131,12 @@ def load_profile(path: Path | str | None) -> Profile:
                 raise _error(path, "'security_profile' must be 0, 1, 2 or 3")
         elif key in ("default_timeout", "hooks_timeout"):
             values[key] = _number(path, key, value, integer=False, minimum=0.001)
+        elif key == "id_token_type":
+            if value not in ID_TOKEN_TYPES:
+                raise _error(
+                    path, f"'{key}' must be one of {', '.join(ID_TOKEN_TYPES)}, got {value!r}"
+                )
+            values[key] = value
         elif not isinstance(value, str) or not value:
             raise _error(path, f"'{key}' must be a non-empty string")
         else:

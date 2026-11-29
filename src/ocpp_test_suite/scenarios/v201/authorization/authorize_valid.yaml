@@ -7,12 +7,12 @@ tags: [authorization]
 requires: [id_token.valid]
 steps:
   - include: _fragments/boot.yaml
-  # The profile holds no token type, so the token is presented as an RFID card (ISO14443).
+  # The token type comes from the profile key id_token_type (ISO14443 unless set).
   - send: Authorize
     payload:
       idToken:
         idToken: "{{id_token.valid}}"
-        type: ISO14443
+        type: "{{profile.id_token_type}}"
     expect:
       match:
         idTokenInfo:

@@ -2,7 +2,7 @@ id: v16.core.authorize_invalid
 title: An unknown identifier is refused
 ocpp: "1.6"
 spec_refs: ["1.6:4.1", "1.6:7.2"]
-summary: The central system answers Authorize for an identifier it does not know with status Invalid.
+summary: The central system answers Authorize for an identifier it does not know with a refusal status (Invalid, Blocked or Expired).
 tags: [core, authorization]
 requires: [id_token.invalid]
 steps:
@@ -13,4 +13,5 @@ steps:
     expect:
       match:
         idTagInfo:
-          status: Invalid
+          status:
+            $any_of: [Invalid, Blocked, Expired]

@@ -7,14 +7,8 @@ tags: [provisioning, remote]
 requires: [hooks.set_variables]
 steps:
   - include: _fragments/boot.yaml
-  - set_reply: SetVariables
-    reply:
-      setVariableResult:
-        - attributeStatus: Accepted
-          component:
-            name: OCPPCommCtrlr
-          variable:
-            name: HeartbeatInterval
+  # No set_reply: the simulator answers from the request it receives, which a fixed reply
+  # would ignore.
   - trigger: set_variables
   - await: SetVariables
     within: 30s

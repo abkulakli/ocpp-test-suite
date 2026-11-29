@@ -195,7 +195,8 @@ PROFILE_KEYS_V201 = {"id_token.valid", "id_token.invalid"} | {f"hooks.{n}" for n
 
 #: A use case id (``B01``), one of its requirements (``B01.FR.01``) or a requirement of the
 #: generic section (``FR.03``).
-REF_V201 = re.compile(r"^([A-Z]\d{2}(\.FR\.\d{2})?|FR\.\d{2})$")
+#: or a section of the OCPP-J 2.0.1 guide (``OCPP-J:4.2.3``).
+REF_V201 = re.compile(r"^([A-Z]\d{2}(\.FR\.\d{2})?|FR\.\d{2}|OCPP-J:\d+(\.\d+)*)$")
 
 WIRE_ONLY_V201 = {
     "boot_accepted",
@@ -271,8 +272,23 @@ def test_every_documented_v201_hook_is_used(v201):
     assert used == V201_HOOKS
 
 
+#: These two answer with the simulator's own default (it reads the request); a fixed reply
+#: would ignore which variables the CSMS asked for.
+DEFAULT_REPLY_SCENARIOS = {"v201.provisioning.get_variables", "v201.provisioning.set_variables"}
+
+
+def test_v201_variable_scenarios_leave_the_reply_to_the_simulator(v201):
+    for scenario_id in DEFAULT_REPLY_SCENARIOS:
+        steps = by_id(v201, scenario_id).steps
+        assert not any(isinstance(step, SetReply) for step in steps), scenario_id
+        kinds = [type(step) for step in steps]
+        assert kinds.index(Trigger) < kinds.index(Await), scenario_id
+
+
 def test_v201_hook_scenarios_set_a_reply_trigger_then_await(v201):
     for s in v201:
+        if s.id in DEFAULT_REPLY_SCENARIOS:
+            continue
         kinds = [type(step) for step in s.steps]
         if Trigger not in kinds:
             continue
@@ -344,25 +360,30 @@ def test_v201_request_start_does_not_pin_the_token(v201):
 
 
 @pytest.mark.parametrize(
-    ("name", "reset_type"),
-    [("reset_on_idle", "OnIdle"), ("reset_with_transaction", "Immediate")],
+    ("name", "ref"),
+    [("reset_on_idle", "B11"), ("reset_with_transaction", "B12.FR.02")],
 )
-def test_v201_reset_scenarios_pin_only_the_reset_type(v201, name, reset_type):
+def test_v201_reset_scenarios_accept_either_reset_type(v201, name, ref):
     scenario = by_id(v201, f"v201.provisioning.{name}")
-    await_step = next(s for s in scenario.steps if isinstance(s, Await))
-    assert await_step.action == "Reset" and await_step.match == {"type": reset_type}
+    await_step = first_step(scenario, Await)
+    assert await_step.action == "Reset"
+    assert await_step.match == {"type": {"$any_of": ["OnIdle", "Immediate"]}}
+    assert ref in scenario.spec_refs
+    assert "B12.FR.04" not in scenario.spec_refs
 
 
 def test_v201_authorize_invalid_accepts_each_status_the_spec_allows(v201):
     send = first_step(by_id(v201, "v201.authorization.authorize_invalid"), Send, "Authorize")
-    assert send.expect.match == {"idTokenInfo": {"status": {"$any_of": ["Invalid", "Unknown"]}}}
+    refusals = ["Invalid", "Unknown", "Blocked", "Expired"]
+    assert send.expect.match == {"idTokenInfo": {"status": {"$any_of": refusals}}}
     assert send.payload["idToken"]["idToken"] == "{{id_token.invalid}}"
 
 
 def test_v201_authorize_valid_expects_accepted(v201):
     send = first_step(by_id(v201, "v201.authorization.authorize_valid"), Send, "Authorize")
     assert send.expect.match == {"idTokenInfo": {"status": "Accepted"}}
-    assert send.payload["idToken"] == {"idToken": "{{id_token.valid}}", "type": "ISO14443"}
+    token = {"idToken": "{{id_token.valid}}", "type": "{{profile.id_token_type}}"}
+    assert send.payload["idToken"] == token
 
 
 def transaction_events(scenario):
@@ -403,3 +424,42 @@ def test_v201_transaction_full_is_started_updated_twice_ended(v201):
 def test_v201_request_stop_pins_the_open_transaction(v201):
     await_step = first_step(by_id(v201, "v201.remote_control.request_stop"), Await)
     assert await_step.match == {"transactionId": "{{transaction_id}}"}
+
+
+def test_v16_authorize_invalid_accepts_each_refusal_for_an_unknown_identifier(v16):
+    send = first_step(by_id(v16, "v16.core.authorize_invalid"), Send, "Authorize")
+    refusals = ["Invalid", "Blocked", "Expired"]
+    assert send.expect.match == {"idTagInfo": {"status": {"$any_of": refusals}}}
+
+
+def test_v201_every_id_token_type_comes_from_the_profile(v201):
+    def walk(value):
+        if isinstance(value, dict):
+            if "idToken" in value and "type" in value:
+                yield value["type"]
+            for item in value.values():
+                yield from walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from walk(item)
+
+    types = [
+        t for s in v201 for step in s.steps if isinstance(step, Send) for t in walk(step.payload)
+    ]
+    assert types and set(types) == {"{{profile.id_token_type}}"}
+
+
+def test_v201_request_start_cites_the_remote_start_first_use_case(v201):
+    refs = by_id(v201, "v201.remote_control.request_start").spec_refs
+    assert {"F01", "F01.FR.04", "F02", "F02.FR.05"} <= set(refs)
+
+
+@pytest.mark.parametrize(
+    ("name", "refs"),
+    [
+        ("unknown_action", {"OCPP-J:4.1.7", "OCPP-J:4.2.3", "OCPP-J:4.3"}),
+        ("malformed_frame", {"OCPP-J:4.1.2", "OCPP-J:4.2.3", "OCPP-J:4.3"}),
+    ],
+)
+def test_v201_rpc_scenarios_cite_the_ocpp_j_sections(v201, name, refs):
+    assert refs <= set(by_id(v201, f"v201.rpc.{name}").spec_refs)

@@ -2,7 +2,7 @@ id: v201.provisioning.reset_on_idle
 title: The central system can request a reset when the station is idle
 ocpp: "2.0.1"
 spec_refs: [B11]
-summary: With no transaction running, the central system sends a Reset request of type OnIdle after the trigger hook runs.
+summary: With no transaction running, the central system sends a Reset request of type OnIdle or Immediate after the trigger hook runs.
 tags: [provisioning, remote]
 requires: [hooks.reset_on_idle]
 steps:
@@ -14,4 +14,5 @@ steps:
   - await: Reset
     within: 30s
     match:
-      type: OnIdle
+      type:
+        $any_of: [OnIdle, Immediate]
