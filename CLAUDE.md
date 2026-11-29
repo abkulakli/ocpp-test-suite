@@ -50,6 +50,8 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # set up
 src/ocpp_test_suite/
   __init__.py     version
   cli.py          click entry point (ocpp-test)
+  coverage.py     requirements matrix and the coverage command
 tests/            pytest suite
+coverage/         requirements matrices (v16.yaml, v201.yaml); tools/extract_req_ids.py lists ids
 .github/workflows/ci.yml
 ```

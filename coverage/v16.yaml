@@ -1,21 +1,68 @@
-# OCPP 1.6 requirements and whether a scenario covers them. A requirement with no status is
-# covered by at least one scenario that cites it in spec_refs. Refs are "1.6:<section>" for
-# the OCPP 1.6 specification (edition 2) and "1.6J:<section>" for the OCPP-J 1.6 RPC rules.
+# OCPP 1.6 requirements and whether a scenario covers them. Whether a requirement is covered is
+# derived from the spec_refs of the scenarios and never stored here. The only stored states are
+# "planned" (the default, also for an entry with no status) and "not_wire_testable", which needs
+# a one-line reason. Refs are "1.6:<section>" for the OCPP 1.6 specification (edition 2, operations
+# chapters 4 and 5 and the data type sections a scenario cites) and "1.6J:<section>" for the OCPP-J
+# 1.6 guide (the RPC rules).
 requirements:
   "1.6:4.1": {}
   "1.6:4.2": {}
   "1.6:4.2.1": {}
+  "1.6:4.3": {status: planned}
+  "1.6:4.4": {status: planned}
+  "1.6:4.5": {status: planned}
   "1.6:4.6": {}
   "1.6:4.7": {}
   "1.6:4.8": {}
   "1.6:4.9": {}
   "1.6:4.10": {}
+  "1.6:5.1": {status: planned}
+  "1.6:5.2": {status: planned}
   "1.6:5.3": {}
+  "1.6:5.4": {status: planned}
+  "1.6:5.5": {status: planned}
+  "1.6:5.6": {status: planned}
+  "1.6:5.7": {status: planned}
   "1.6:5.8": {}
+  "1.6:5.9": {status: planned}
+  "1.6:5.10": {status: planned}
   "1.6:5.11": {}
   "1.6:5.12": {}
+  "1.6:5.13": {status: planned}
   "1.6:5.14": {}
+  "1.6:5.15": {status: planned}
+  "1.6:5.16": {status: planned}
+  "1.6:5.16.1": {status: planned}
+  "1.6:5.16.2": {status: planned}
+  "1.6:5.16.3": {status: planned}
+  "1.6:5.16.4": {status: planned}
   "1.6:5.17": {}
+  "1.6:5.18": {status: planned}
+  "1.6:5.19": {status: planned}
   "1.6:7.2": {}
+  "1.6J:3.1": {status: planned}
+  "1.6J:3.1.1": {status: planned}
+  "1.6J:3.1.2": {status: planned}
+  "1.6J:3.1.3": {status: planned}
+  "1.6J:3.2": {status: planned}
+  "1.6J:3.3": {status: planned}
+  "1.6J:4.1": {status: planned}
+  "1.6J:4.1.1": {status: planned}
   "1.6J:4.1.2": {}
+  "1.6J:4.1.3": {status: planned}
+  "1.6J:4.1.4": {status: planned}
+  "1.6J:4.2": {status: planned}
+  "1.6J:4.2.1": {status: planned}
+  "1.6J:4.2.2": {status: planned}
   "1.6J:4.2.3": {}
+  "1.6J:5.1": {status: planned}
+  "1.6J:5.2": {status: planned}
+  "1.6J:5.3": {status: planned}
+  "1.6J:5.4": {status: planned}
+  "1.6J:5.5": {status: planned}
+  "1.6J:6.1": {status: planned}
+  "1.6J:6.2": {status: planned}
+  "1.6J:6.2.1": {status: planned}
+  "1.6J:6.2.2": {status: planned}
+  "1.6J:6.2.3": {status: planned}
+  "1.6J:6.2.4": {status: planned}

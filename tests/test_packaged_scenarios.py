@@ -81,11 +81,6 @@ def test_every_cited_ref_is_in_the_coverage_file(v16):
     assert cited <= covered, sorted(cited - covered)
 
 
-def test_every_covered_ref_is_cited_by_a_scenario(v16):
-    cited = {ref for s in v16 for ref in s.spec_refs}
-    assert covered_refs() <= cited, sorted(covered_refs() - cited)
-
-
 def test_refs_have_the_edition_and_section_form(v16):
     for s in v16:
         for ref in s.spec_refs:
@@ -245,10 +240,10 @@ def test_v201_each_id_matches_the_file_path(v201):
         assert s.id == "v201." + ".".join(relative.parts), s.source
 
 
-def test_v201_cited_refs_and_coverage_file_agree(v201):
+def test_v201_every_cited_ref_is_in_the_coverage_file(v201):
     cited = {ref for s in v201 for ref in s.spec_refs}
     assert cited, "no scenario cites a requirement"
-    assert cited == covered_refs_v201(), sorted(cited ^ covered_refs_v201())
+    assert cited <= covered_refs_v201(), sorted(cited - covered_refs_v201())
 
 
 def test_v201_refs_have_the_use_case_form(v201):

@@ -26,5 +26,7 @@ jobs:
         run: python -m pip install -e ".[dev]"
       - name: Lint
         run: ruff check .
+      - name: Coverage matrix
+        run: ocpp-test coverage --check
       - name: Test
         run: pytest --cov=ocpp_test_suite --cov-branch --cov-fail-under=80

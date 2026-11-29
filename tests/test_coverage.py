@@ -1,0 +1,235 @@
+"""The coverage matrix: derived counts, the ``coverage`` command and the README block."""
+
+from __future__ import annotations
+
+import importlib.util
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+from click.testing import CliRunner
+
+from ocpp_test_suite import coverage
+from ocpp_test_suite.cli import main
+
+REPO = Path(__file__).resolve().parents[1]
+README_STUB = "# title\n\n<!-- coverage:start -->\n<!-- coverage:end -->\n\ntail\n"
+
+
+def write_matrix(directory: Path, version_file: str, requirements: dict) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / version_file).write_text(
+        yaml.safe_dump({"requirements": requirements}), encoding="utf-8"
+    )
+
+
+@pytest.fixture
+def workdir(tmp_path: Path) -> Path:
+    """A copy of the real matrices and a stub README, so a test can break one thing."""
+    shutil.copytree(REPO / "coverage", tmp_path / "coverage")
+    (tmp_path / "README.md").write_text(README_STUB, encoding="utf-8")
+    return tmp_path
+
+
+def run_coverage(workdir: Path, *args: str):
+    return CliRunner().invoke(
+        main,
+        [
+            "coverage",
+            "--coverage-dir",
+            str(workdir / "coverage"),
+            "--readme",
+            str(workdir / "README.md"),
+            *args,
+        ],
+    )
+
+
+def refresh_readme(workdir: Path) -> None:
+    result = run_coverage(workdir, "--write")
+    assert result.exit_code == 0, result.output
+
+
+def test_unknown_ref_fails_check(workdir):
+    path = workdir / "coverage" / "v16.yaml"
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    del doc["requirements"]["1.6:4.1"]
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    refresh_readme(workdir)
+    result = run_coverage(workdir, "--check")
+    assert result.exit_code == 1
+    assert "1.6:4.1" in result.output
+    assert "not in the coverage matrix" in result.output
+
+
+def test_not_wire_testable_requires_reason(workdir):
+    path = workdir / "coverage" / "v201.yaml"
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    doc["requirements"]["A01"] = {"status": "not_wire_testable"}
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    refresh_readme(workdir)
+    result = run_coverage(workdir, "--check")
+    assert result.exit_code == 1
+    assert "A01" in result.output and "reason" in result.output
+
+    doc["requirements"]["A01"]["reason"] = "Concerns an operator password the wire never shows."
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    refresh_readme(workdir)
+    assert run_coverage(workdir, "--check").exit_code == 0
+
+
+def test_an_unknown_status_fails_check(workdir):
+    path = workdir / "coverage" / "v16.yaml"
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    doc["requirements"]["1.6:4.3"] = {"status": "done"}
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    result = run_coverage(workdir, "--check")
+    assert result.exit_code == 1
+    assert "1.6:4.3" in result.output and "status" in result.output
+
+
+def test_citing_a_not_wire_testable_requirement_fails_check(workdir):
+    path = workdir / "coverage" / "v16.yaml"
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    doc["requirements"]["1.6:4.1"] = {"status": "not_wire_testable", "reason": "Placeholder."}
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    refresh_readme(workdir)
+    result = run_coverage(workdir, "--check")
+    assert result.exit_code == 1
+    assert "1.6:4.1" in result.output and "cited" in result.output
+
+
+def matrix(**entries):
+    return {
+        key: coverage.Requirement(key, value.get("status", "planned"), value.get("reason"))
+        for key, value in entries.items()
+    }
+
+
+def test_markdown_counts():
+    requirements = matrix(
+        **{
+            "1.6:4.1": {},
+            "1.6:4.2": {"status": "planned"},
+            "1.6:4.3": {},
+            "1.6:5.1": {"status": "planned"},
+            "1.6:5.2": {"status": "not_wire_testable", "reason": "Station hardware."},
+            "1.6:7.2": {},
+            "1.6J:4.2.3": {},
+            "1.6J:4.1.2": {"status": "planned"},
+        }
+    )
+    cited = {"1.6:4.1", "1.6:4.3", "1.6:7.2", "1.6J:4.2.3"}
+    rows = coverage.summarize("1.6", requirements, cited)
+    table = {row.block: (row.covered, row.total, row.not_wire_testable) for row in rows}
+    assert table == {
+        "Core operations (CP→CS)": (2, 3, 0),
+        "Core operations (CS→CP)": (0, 1, 1),
+        "Data types (cited sections only)": (1, 1, 0),
+        "OCPP-J": (1, 2, 0),
+    }
+    text = coverage.render_markdown({"1.6": rows})
+    assert "| Core operations (CP→CS) | 2 | 3 | 67% | 0 |" in text
+    assert "| Core operations (CS→CP) | 0 | 1 | 0% | 1 |" in text
+    assert "| OCPP-J | 1 | 2 | 50% | 0 |" in text
+    assert "| **Total** | 4 | 7 | 57% | 1 |" in text
+    assert "covered by a scenario" in text
+
+
+def test_blocks_of_ocpp_201_are_the_functional_block_letters():
+    assert coverage.block_of("2.0.1", "B01") == "B Provisioning"
+    assert coverage.block_of("2.0.1", "G02.FR.03") == "G Availability"
+    assert coverage.block_of("2.0.1", "FR.03") == "Generic requirements"
+    assert coverage.block_of("2.0.1", "OCPP-J:4.2.3") == "OCPP-J"
+    rows = coverage.summarize("2.0.1", matrix(B01={}, P02={}), {"B01"})
+    assert [(r.block, r.covered, r.total) for r in rows] == [
+        ("B Provisioning", 1, 1),
+        ("P Data Transfer", 0, 1),
+    ]
+
+
+def test_markdown_flag_prints_the_table(workdir):
+    result = run_coverage(workdir, "--markdown")
+    assert result.exit_code == 0
+    assert "| Core operations (CP→CS) |" in result.output
+    assert "| B Provisioning |" in result.output
+
+
+def test_readme_block_stale(workdir):
+    refresh_readme(workdir)
+    assert run_coverage(workdir, "--check").exit_code == 0
+    readme = workdir / "README.md"
+    readme.write_text(readme.read_text(encoding="utf-8").replace("| 0 |", "| 9 |", 1))
+    result = run_coverage(workdir, "--check")
+    assert result.exit_code == 1
+    assert "README" in result.output and "stale" in result.output
+
+
+def test_the_readme_needs_the_markers(workdir):
+    (workdir / "README.md").write_text("# no markers\n", encoding="utf-8")
+    result = run_coverage(workdir, "--check")
+    assert result.exit_code == 1
+    assert "coverage:start" in result.output
+
+
+def test_write_keeps_the_text_around_the_block(workdir):
+    refresh_readme(workdir)
+    text = (workdir / "README.md").read_text(encoding="utf-8")
+    assert text.startswith("# title\n\n<!-- coverage:start -->\n")
+    assert text.endswith("<!-- coverage:end -->\n\ntail\n")
+    refresh_readme(workdir)
+    assert (workdir / "README.md").read_text(encoding="utf-8") == text
+
+
+def test_the_committed_matrices_and_readme_pass_check():
+    result = CliRunner().invoke(
+        main,
+        [
+            "coverage",
+            "--check",
+            "--coverage-dir",
+            str(REPO / "coverage"),
+            "--readme",
+            str(REPO / "README.md"),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+
+
+def test_the_readme_block_uses_neutral_wording():
+    block = (REPO / "README.md").read_text(encoding="utf-8")
+    block = block.split("<!-- coverage:start -->")[1].split("<!-- coverage:end -->")[0]
+    assert "covered by a scenario" in block
+    for word in ("certified", "complian", "official"):
+        assert word not in block.lower()
+
+
+def load_tool():
+    spec = importlib.util.spec_from_file_location(
+        "extract_req_ids", REPO / "tools" / "extract_req_ids.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_extractor_prints_ids_from_a_synthetic_part2_text():
+    tool = load_tool()
+    text = (
+        "    B01 - Cold Boot . . . . . 44\n"
+        "B01.FR.02  something\nB01.FR.02 again\nZ99.FR.01 not a block\n"
+        "FR.03  generic\n"
+    )
+    assert tool.ids(text, "2.0.1") == ["B01", "B01.FR.02", "FR.03"]
+
+
+def test_extractor_reads_section_numbers_from_synthetic_texts():
+    tool = load_tool()
+    text = (
+        "3.1. Client request\n4.2. Boot\n4.2.1. Sub\n6.1. Authorize.req\n"
+        "1.1. Intro\n  1.6 ocpp1.6\n"
+    )
+    assert tool.ids(text, "1.6") == ["1.6:4.2", "1.6:4.2.1", "1.6:7.2"]
+    assert tool.ids(text, "1.6-j") == ["1.6J:3.1", "1.6J:4.2", "1.6J:4.2.1", "1.6J:6.1"]
+    assert tool.ids(text, "2.0.1-j") == ["OCPP-J:3.1", "OCPP-J:4.2", "OCPP-J:4.2.1", "OCPP-J:6.1"]

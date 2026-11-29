@@ -12,6 +12,7 @@ from pathlib import Path
 import click
 
 from ocpp_test_suite import __version__, adapters, runner
+from ocpp_test_suite import coverage as coverage_matrix
 from ocpp_test_suite.adapters import SetupError, StationSpec
 from ocpp_test_suite.profile import load_profile
 from ocpp_test_suite.report import html as html_report
@@ -171,3 +172,71 @@ def list_command(
         )
     noun = "scenario" if len(scenarios) == 1 else "scenarios"
     click.echo(f"{len(scenarios)} {noun} for OCPP {version}")
+
+
+@main.command("coverage")
+@click.option(
+    "--check",
+    is_flag=True,
+    help="Fail on an unknown ref, a bad entry or a stale README block.",
+)
+@click.option("--markdown", is_flag=True, help="Print the coverage table (the default).")
+@click.option("--write", is_flag=True, help="Rewrite the README block from the matrices.")
+@click.option(
+    "--coverage-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=Path("coverage"),
+    show_default=True,
+    help="Directory with the v16.yaml and v201.yaml matrices.",
+)
+@click.option(
+    "--readme",
+    "readme_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    default=Path("README.md"),
+    show_default=True,
+    help="README with the coverage:start and coverage:end markers.",
+)
+def coverage_command(
+    check: bool, markdown: bool, write: bool, coverage_dir: Path, readme_path: Path
+) -> None:
+    """Show which requirements the packaged scenarios cover, per functional block."""
+    tables: dict[str, list[coverage_matrix.BlockRow]] = {}
+    found: list[str] = []
+    marker_problems: list[str] = []
+    for version, file_name in coverage_matrix.MATRIX_FILES.items():
+        try:
+            matrix = coverage_matrix.load_matrix(coverage_dir / file_name)
+        except coverage_matrix.MatrixError as exc:
+            raise SetupError(str(exc)) from exc
+        cited = coverage_matrix.cited_refs(runner.collect_scenarios(version))
+        found += coverage_matrix.problems(matrix, cited, f"{coverage_dir.name}/{file_name}")
+        tables[version] = coverage_matrix.summarize(version, matrix, cited)
+    table = coverage_matrix.render_markdown(tables)
+    if write or check:
+        try:
+            text = readme_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise SetupError(f"cannot read the README: {exc}") from exc
+        if coverage_matrix.readme_block(text) is None:
+            marker_problems.append(
+                f"{readme_path}: needs the {coverage_matrix.README_START} and "
+                f"{coverage_matrix.README_END} markers"
+            )
+            found += marker_problems
+        elif write:
+            readme_path.write_text(coverage_matrix.with_readme_block(text, table), encoding="utf-8")
+        elif coverage_matrix.readme_block(text) != table:
+            found.append(
+                f"{readme_path}: the coverage block is stale, run 'ocpp-test coverage --write'"
+            )
+    if check or write:
+        # --write refreshes the table whatever the matrices say; only a missing marker stops it.
+        for line in found if check else marker_problems:
+            click.echo(line, err=True)
+        if found if check else marker_problems:
+            raise SystemExit(EXIT_FAIL)
+        if check:
+            click.echo("coverage matrix ok")
+        return
+    click.echo(table, nl=False)
