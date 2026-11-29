@@ -1,0 +1,67 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ocpp-test-suite"
+dynamic = ["version"]
+description = "Run YAML OCPP test scenarios against a charging-station simulator through pluggable adapters."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [{ name = "DDOSoft" }]
+dependencies = [
+    "httpx",
+    "jsonschema>=4",
+    "PyYAML",
+    "click",
+    "jinja2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "pytest-cov",
+    "respx",
+    "ruff",
+]
+
+[project.scripts]
+ocpp-test = "ocpp_test_suite.cli:main"
+
+[project.entry-points."ocpp_test_suite.adapters"]
+simitnow = "ocpp_test_suite.adapters.simitnow:SimItNowAdapter"
+
+[tool.hatch.version]
+path = "src/ocpp_test_suite/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ocpp_test_suite"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src/ocpp_test_suite",
+    "tests",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+]
+
+# Package data: JSON schemas, YAML scenarios and report templates live inside the
+# package directory, so hatch includes them in the wheel automatically. The globs
+# are listed here to document the expected layout.
+#   src/ocpp_test_suite/schemas/**/*.json
+#   src/ocpp_test_suite/scenarios/**/*.yaml
+#   src/ocpp_test_suite/report/templates/*
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

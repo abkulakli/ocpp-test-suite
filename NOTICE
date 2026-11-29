@@ -1,0 +1,6 @@
+ocpp-test-suite
+Copyright 2026 DDOSoft
+
+This product includes OCPP JSON schemas that originate from the Open Charge
+Alliance (OCA). The schemas are taken from the MIT-licensed "ocpp" Python package
+by The Mobility House (https://github.com/mobilityhouse/ocpp).
