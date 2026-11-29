@@ -124,16 +124,20 @@ def test_markdown_counts():
     rows = coverage.summarize("1.6", requirements, cited)
     table = {row.block: (row.covered, row.total, row.not_wire_testable) for row in rows}
     assert table == {
-        "Core operations (CP→CS)": (2, 3, 0),
-        "Core operations (CS→CP)": (0, 1, 1),
+        "Operations (CP→CS)": (2, 3, 0),
+        "Operations (CS→CP)": (0, 1, 1),
         "Data types (cited sections only)": (1, 1, 0),
         "OCPP-J": (1, 2, 0),
     }
     text = coverage.render_markdown({"1.6": rows})
-    assert "| Core operations (CP→CS) | 2 | 3 | 67% | 0 |" in text
-    assert "| Core operations (CS→CP) | 0 | 1 | 0% | 1 |" in text
+    assert "| Operations (CP→CS) | 2 | 3 | 67% | 0 |" in text
+    assert "| Operations (CS→CP) | 0 | 1 | 0% | 1 |" in text
     assert "| OCPP-J | 1 | 2 | 50% | 0 |" in text
-    assert "| **Total** | 4 | 7 | 57% | 1 |" in text
+    assert "| **Total** | 3 | 6 | 50% | 1 |" in text
+    total_at = text.index("| **Total** |")
+    assert "| Data types (cited sections only) (not in the total) | 1 | 1 | 100% | 0 |" in text
+    assert text.index("| Data types") > total_at
+    assert "separate rows" in text
     assert "covered by a scenario" in text
 
 
@@ -152,7 +156,7 @@ def test_blocks_of_ocpp_201_are_the_functional_block_letters():
 def test_markdown_flag_prints_the_table(workdir):
     result = run_coverage(workdir, "--markdown")
     assert result.exit_code == 0
-    assert "| Core operations (CP→CS) |" in result.output
+    assert "| Operations (CP→CS) |" in result.output
     assert "| B Provisioning |" in result.output
 
 
@@ -164,6 +168,27 @@ def test_readme_block_stale(workdir):
     result = run_coverage(workdir, "--check")
     assert result.exit_code == 1
     assert "README" in result.output and "stale" in result.output
+
+
+def test_an_end_marker_before_the_start_marker_is_missing_markers(workdir):
+    (workdir / "README.md").write_text(
+        "# t\n<!-- coverage:end -->\nbody\n<!-- coverage:start -->\n", encoding="utf-8"
+    )
+    for flag in ("--check", "--write"):
+        result = run_coverage(workdir, flag)
+        assert result.exit_code == 1 and "coverage:start" in result.output
+    assert (workdir / "README.md").read_text(encoding="utf-8").count("body") == 1
+
+
+@pytest.mark.parametrize("reason", [5, True, ["x"], "   ", ""])
+def test_a_reason_that_is_not_a_non_blank_string_fails_check(workdir, reason):
+    path = workdir / "coverage" / "v201.yaml"
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    doc["requirements"]["A01"] = {"status": "not_wire_testable", "reason": reason}
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    refresh_readme(workdir)
+    result = run_coverage(workdir, "--check")
+    assert result.exit_code == 1 and "A01" in result.output and "reason" in result.output
 
 
 def test_the_readme_needs_the_markers(workdir):
@@ -220,6 +245,7 @@ def test_extractor_prints_ids_from_a_synthetic_part2_text():
         "    B01 - Cold Boot . . . . . 44\n"
         "B01.FR.02  something\nB01.FR.02 again\nZ99.FR.01 not a block\n"
         "FR.03  generic\n"
+        "  (B01.FR.02, B01.FR.77) a cross-reference list\nsee FR.04 elsewhere\n"
     )
     assert tool.ids(text, "2.0.1") == ["B01", "B01.FR.02", "FR.03"]
 

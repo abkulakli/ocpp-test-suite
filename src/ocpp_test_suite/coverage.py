@@ -27,8 +27,8 @@ MATRIX_FILES = {"1.6": "v16.yaml", "2.0.1": "v201.yaml"}
 VERSION_TITLES = {"1.6": "OCPP 1.6", "2.0.1": "OCPP 2.0.1"}
 
 BLOCKS_16 = (
-    "Core operations (CP→CS)",
-    "Core operations (CS→CP)",
+    "Operations (CP→CS)",
+    "Operations (CS→CP)",
     "Data types (cited sections only)",
     "OCPP-J",
 )
@@ -52,6 +52,9 @@ BLOCKS_201 = {
 }
 GENERIC_BLOCK = "Generic requirements"
 OCPP_J_BLOCK = "OCPP-J"
+#: Rows shown below the total instead of inside it (they list only the sections a scenario cites,
+#: so adding them would flatter the percentage).
+OUTSIDE_TOTAL = frozenset({BLOCKS_16[2]})
 BLOCK_ORDER = {
     "1.6": BLOCKS_16,
     "2.0.1": (*BLOCKS_201.values(), GENERIC_BLOCK, OCPP_J_BLOCK),
@@ -164,11 +167,15 @@ def render_markdown(tables: dict[str, list[BlockRow]]) -> str:
     """The README block body: one table per OCPP version."""
     parts = [
         "A requirement is covered by a scenario when at least one packaged scenario cites it. "
-        "Requirements marked not wire-testable are counted apart and left out of the totals.",
+        "Requirements marked not wire-testable are counted apart and left out of the totals. "
+        "In the OCPP 2.0.1 tables a use case and each of its functional requirements are "
+        "separate rows, so the totals count both. A row listed below a total is not part of it.",
     ]
     for version, rows in tables.items():
-        covered = sum(r.covered for r in rows)
-        total = sum(r.total for r in rows)
+        inside = [r for r in rows if r.block not in OUTSIDE_TOTAL]
+        outside = [r for r in rows if r.block in OUTSIDE_TOTAL]
+        covered = sum(r.covered for r in inside)
+        total = sum(r.total for r in inside)
         lines = [
             f"#### {VERSION_TITLES[version]}",
             "",
@@ -176,10 +183,15 @@ def render_markdown(tables: dict[str, list[BlockRow]]) -> str:
             "| --- | ---: | ---: | ---: | ---: |",
             *(
                 f"| {r.block} | {r.covered} | {r.total} | {r.percent} | {r.not_wire_testable} |"
-                for r in rows
+                for r in inside
             ),
             f"| **Total** | {covered} | {total} | {_percent(covered, total)} "
-            f"| {sum(r.not_wire_testable for r in rows)} |",
+            f"| {sum(r.not_wire_testable for r in inside)} |",
+            *(
+                f"| {r.block} (not in the total) | {r.covered} | {r.total} | {r.percent} "
+                f"| {r.not_wire_testable} |"
+                for r in outside
+            ),
         ]
         parts.append("\n".join(lines))
     return "\n\n".join(parts) + "\n"

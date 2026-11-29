@@ -11,7 +11,8 @@ Nothing read from it is stored except the ids this tool prints.
 Which sections count as requirements is a choice made here and nowhere else:
 
 * ``2.0.1``: use case ids (``B01``) from the table of contents, requirement ids
-  (``B01.FR.02``, ``FR.03``) from the whole text.
+  (``B01.FR.02``, ``FR.03``) from the rows that define them. An id that is only named in a
+  cross-reference list (one such id exists) is not listed.
 * ``2.0.1-j`` and ``1.6-j``: numbered sections of chapters 3 and up (1.6-j: 3 to 7).
 * ``1.6``: numbered sections of the operations chapters 4 and 5, plus the data type section
   numbers in ``EXTRA_1_6`` that a scenario cites.
@@ -24,8 +25,10 @@ import re
 import sys
 from pathlib import Path
 
-FR_ID = re.compile(r"\b[A-P]\d{2}\.FR\.\d{2}\b")
-GENERIC_FR_ID = re.compile(r"(?<![\w.])FR\.\d{2}\b")
+#: A requirement is defined where its id starts a table row. An id that only appears inside a
+#: sentence or a cross-reference list is not a requirement of its own and is not listed.
+FR_ID = re.compile(r"^\s*([A-P]\d{2}\.FR\.\d{2})(?:\s|$)", re.MULTILINE)
+GENERIC_FR_ID = re.compile(r"^\s*(FR\.\d{2})(?:\s|$)", re.MULTILINE)
 USE_CASE_TOC = re.compile(r"^\s*([A-P]\d{2}) - \S")
 #: A numbered section heading, in the table of contents or in the body.
 SECTION = re.compile(r"^\s*(\d+(?:\.\d+)+)\.?\s+[A-Z]")

@@ -596,7 +596,6 @@ requirements:
   "F03.FR.07": {status: planned}
   "F03.FR.08": {status: planned}
   "F03.FR.09": {status: planned}
-  "F03.FR.10": {status: planned}
   "F04": {status: planned}
   "F04.FR.01": {status: planned}
   "F04.FR.02": {status: planned}
@@ -845,7 +844,7 @@ requirements:
   "K03.FR.06": {status: planned}
   "K03.FR.07": {status: planned}
   "K03.FR.08": {status: planned}
-  "K04": {status: not_wire_testable, reason: "Load balancing runs inside the station or its local controller and sends no OCPP message."}
+  "K04": {status: planned}
   "K04.FR.01": {status: planned}
   "K04.FR.02": {status: planned}
   "K04.FR.03": {status: planned}
