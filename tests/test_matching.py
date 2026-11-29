@@ -17,6 +17,9 @@ from ocpp_test_suite._matching import mismatch
         ({"l": []}, {"l": [1]}),
         ({"b": True}, {"b": True}),
         ({}, {"anything": 1}),
+        ({"s": {"$any_of": ["Invalid", "Unknown"]}}, {"s": "Unknown"}),
+        ({"s": {"$any_of": ["Invalid", "Unknown"]}}, {"s": "Invalid"}),
+        ({"a": {"$any_of": [{"b": 1}, {"c": 2}]}}, {"a": {"c": 2, "d": 3}}),
     ],
 )
 def test_matches(expected, actual):
@@ -34,6 +37,8 @@ def test_matches(expected, actual):
         ({"l": [1]}, {"l": "x"}, "l"),
         ({"b": True}, {"b": 1}, "b"),
         ({"n": 1}, {"n": True}, "n"),
+        ({"s": {"$any_of": ["Invalid", "Unknown"]}}, {"s": "Accepted"}, "s"),
+        ({"s": {"$any_of": ["Invalid", "Unknown"]}}, {}, "missing"),
     ],
 )
 def test_mismatches(expected, actual, needle):

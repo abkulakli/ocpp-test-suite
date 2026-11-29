@@ -1,0 +1,12 @@
+id: v201.rpc.unknown_action
+title: An unknown action is answered with a CallError
+ocpp: "2.0.1"
+spec_refs: [FR.03]
+summary: A call with an action name nobody defines gets a CallError with code NotImplemented.
+tags: [rpc, negative]
+steps:
+  - include: _fragments/boot.yaml
+  - send_raw: '[2,"{{uuid}}","OcppTestSuiteUnknownAction",{}]'
+    expect:
+      call_error: [NotImplemented]
+      close_is_warn: true

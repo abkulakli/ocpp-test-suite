@@ -1,0 +1,20 @@
+id: v201.authorization.authorize_invalid
+title: An unknown identifier is refused
+ocpp: "2.0.1"
+spec_refs: [C01, C01.FR.07]
+summary: The central system answers Authorize for an identifier it does not know with status Invalid or Unknown, the two refusals that fit an unknown token.
+tags: [authorization]
+requires: [id_token.invalid]
+steps:
+  - include: _fragments/boot.yaml
+  # 2.0.1 does not say which refusal an unknown token gets, so both fitting ones pass.
+  - send: Authorize
+    payload:
+      idToken:
+        idToken: "{{id_token.invalid}}"
+        type: ISO14443
+    expect:
+      match:
+        idTokenInfo:
+          status:
+            $any_of: [Invalid, Unknown]

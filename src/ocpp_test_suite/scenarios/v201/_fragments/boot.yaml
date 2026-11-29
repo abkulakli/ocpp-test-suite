@@ -1,0 +1,17 @@
+# Registers the station: BootNotification (a setup step, so a CSMS that does not accept the
+# station stops the run) and the first StatusNotification of the EVSE and its connector.
+steps:
+  - send: BootNotification
+    setup: true
+    payload:
+      reason: PowerUp
+      chargingStation:
+        vendorName: "{{station.vendor}}"
+        model: "{{station.model}}"
+        serialNumber: "{{station.serial}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Available
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"

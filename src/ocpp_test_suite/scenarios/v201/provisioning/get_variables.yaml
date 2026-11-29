@@ -1,0 +1,21 @@
+id: v201.provisioning.get_variables
+title: The central system can read station variables
+ocpp: "2.0.1"
+spec_refs: [B06]
+summary: After the trigger hook runs, the central system sends GetVariables and the station's answer is checked against the schema.
+tags: [provisioning, remote]
+requires: [hooks.get_variables]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetVariables
+    reply:
+      getVariableResult:
+        - attributeStatus: Accepted
+          attributeValue: "300"
+          component:
+            name: OCPPCommCtrlr
+          variable:
+            name: HeartbeatInterval
+  - trigger: get_variables
+  - await: GetVariables
+    within: 30s

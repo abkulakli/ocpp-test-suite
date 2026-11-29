@@ -1,0 +1,20 @@
+id: v201.availability.status_notification
+title: Connector status changes are acknowledged
+ocpp: "2.0.1"
+spec_refs: [G01, G01.FR.03, G01.FR.04]
+summary: A station reports its connector moving from Available to Occupied and back, and every report gets an answer.
+tags: [availability]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Available
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"

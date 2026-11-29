@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+#: The single key of an alternatives object: ``{"$any_of": [a, b]}``.
+ANY_OF = "$any_of"
+
 
 def _same_scalar(expected: Any, actual: Any) -> bool:
     # bool is an int in Python; JSON keeps them apart, so do we.
@@ -17,8 +20,16 @@ def mismatch(expected: Any, actual: Any, path: str = "$") -> str | None:
 
     A dict matches when every expected key is present and matches. A list matches when every
     expected item matches at least one actual item (order and extra items do not matter).
-    Anything else must be equal.
+    Anything else must be equal. An object whose only key is ``$any_of`` holds a list of
+    alternatives; the actual value may match any one of them (for a field the specification
+    allows several values for).
     """
+    options = expected.get(ANY_OF) if isinstance(expected, dict) and len(expected) == 1 else None
+    if isinstance(options, list):
+        problems = [mismatch(option, actual, path) for option in options]
+        if any(problem is None for problem in problems):
+            return None
+        return f"{_name(path)}: expected one of {_short(options)}, got {_short(actual)}"
     if isinstance(expected, dict):
         if not isinstance(actual, dict):
             return f"{_name(path)}: expected an object, got {_short(actual)}"

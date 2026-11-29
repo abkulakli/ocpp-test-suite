@@ -1,0 +1,19 @@
+id: v201.authorization.authorize_valid
+title: A known identifier is authorized
+ocpp: "2.0.1"
+spec_refs: [C01, C01.FR.07]
+summary: The central system answers Authorize for the valid identifier from the profile with status Accepted.
+tags: [authorization]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  # The profile holds no token type, so the token is presented as an RFID card (ISO14443).
+  - send: Authorize
+    payload:
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: ISO14443
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted

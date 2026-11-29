@@ -1,0 +1,17 @@
+id: v201.remote_control.trigger_status_notification
+title: The central system can ask for a status report
+ocpp: "2.0.1"
+spec_refs: [F06, F06.FR.01]
+summary: After the trigger hook runs, the central system sends TriggerMessage asking for a StatusNotification.
+tags: [remote_control]
+requires: [hooks.trigger_status_notification]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: TriggerMessage
+    reply:
+      status: Accepted
+  - trigger: trigger_status_notification
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: StatusNotification

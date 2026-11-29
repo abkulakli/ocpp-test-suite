@@ -1,0 +1,9 @@
+id: v201.availability.heartbeat
+title: Heartbeat is answered with the current time
+ocpp: "2.0.1"
+spec_refs: [G02, G02.FR.03]
+summary: A registered station sends a Heartbeat and gets a response that carries the central system time.
+tags: [availability]
+steps:
+  - include: _fragments/boot.yaml
+  - send: Heartbeat

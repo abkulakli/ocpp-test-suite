@@ -212,9 +212,14 @@ class _Run:
         self.hooks[-1].set_name(step.hook)
 
     def capture(self, step: Capture) -> None:
-        if self.last is None:
-            raise _StepFailed("capture has nothing to read: no reply or call came before it")
         for name, path in step.values.items():
+            if path.lstrip().startswith("{{"):
+                # A placeholder is rendered once and kept, so a value that is fresh on every
+                # use (``{{uuid}}``) stays the same in every later step.
+                self.ctx[name] = self.render(path)
+                continue
+            if self.last is None:
+                raise _StepFailed("capture has nothing to read: no reply or call came before it")
             try:
                 self.ctx[name] = jsonpath_get(self.last, path)
             except ValueError as exc:

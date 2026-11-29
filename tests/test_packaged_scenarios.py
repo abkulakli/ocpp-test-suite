@@ -9,7 +9,7 @@ import pytest
 import yaml
 
 from ocpp_test_suite.loader import FRAGMENTS_DIR, load_scenarios
-from ocpp_test_suite.model import Await, Send, SendRaw, SetReply, Trigger
+from ocpp_test_suite.model import Await, Capture, Send, SendRaw, SetReply, Sleep, Trigger
 from ocpp_test_suite.runner import packaged_root
 from ocpp_test_suite.schemas import known_actions
 
@@ -157,3 +157,249 @@ def test_remote_start_does_not_pin_the_identifier(v16):
     scenario = next(s for s in v16 if s.id == "v16.core.remote_start")
     await_step = next(step for step in scenario.steps if isinstance(step, Await))
     assert await_step.match is None
+
+
+# --- OCPP 2.0.1 ------------------------------------------------------------------------
+
+V201_IDS = {
+    "v201.authorization.authorize_invalid",
+    "v201.authorization.authorize_valid",
+    "v201.availability.heartbeat",
+    "v201.availability.status_notification",
+    "v201.connection.reconnect_reboot",
+    "v201.provisioning.boot_accepted",
+    "v201.provisioning.get_variables",
+    "v201.provisioning.reset_on_idle",
+    "v201.provisioning.reset_with_transaction",
+    "v201.provisioning.set_variables",
+    "v201.remote_control.request_start",
+    "v201.remote_control.request_stop",
+    "v201.remote_control.trigger_status_notification",
+    "v201.rpc.malformed_frame",
+    "v201.rpc.unknown_action",
+    "v201.transactions.transaction_full",
+}
+
+#: The hook names the profile documents for OCPP 2.0.1.
+V201_HOOKS = {
+    "request_start",
+    "request_stop",
+    "reset_on_idle",
+    "reset_with_transaction",
+    "get_variables",
+    "set_variables",
+    "trigger_status_notification",
+}
+
+PROFILE_KEYS_V201 = {"id_token.valid", "id_token.invalid"} | {f"hooks.{n}" for n in V201_HOOKS}
+
+#: A use case id (``B01``), one of its requirements (``B01.FR.01``) or a requirement of the
+#: generic section (``FR.03``).
+REF_V201 = re.compile(r"^([A-Z]\d{2}(\.FR\.\d{2})?|FR\.\d{2})$")
+
+WIRE_ONLY_V201 = {
+    "boot_accepted",
+    "heartbeat",
+    "status_notification",
+    "unknown_action",
+    "malformed_frame",
+    "reconnect_reboot",
+}
+
+
+@pytest.fixture(scope="module")
+def v201():
+    return load_scenarios(packaged_root(), "v201")
+
+
+def by_id(scenarios, scenario_id):
+    return next(s for s in scenarios if s.id == scenario_id)
+
+
+def first_step(scenario, kind, action=None):
+    """The first step of a kind (and, when given, of an action) in a scenario."""
+    return next(
+        s
+        for s in scenario.steps
+        if isinstance(s, kind) and (action is None or getattr(s, "action", None) == action)
+    )
+
+
+def covered_refs_v201() -> set[str]:
+    doc = yaml.safe_load((REPO / "coverage" / "v201.yaml").read_text(encoding="utf-8"))
+    return set(doc["requirements"])
+
+
+def test_there_are_exactly_the_sixteen_v201_scenarios(v201):
+    ids = [s.id for s in v201]
+    assert len(ids) == len(set(ids)) == 16
+    assert set(ids) == V201_IDS
+    assert all(s.ocpp == "2.0.1" for s in v201)
+
+
+def test_v201_each_id_matches_the_file_path(v201):
+    root = packaged_root() / "v201"
+    for s in v201:
+        relative = s.source.relative_to(root).with_suffix("")
+        assert s.id == "v201." + ".".join(relative.parts), s.source
+
+
+def test_v201_cited_refs_and_coverage_file_agree(v201):
+    cited = {ref for s in v201 for ref in s.spec_refs}
+    assert cited, "no scenario cites a requirement"
+    assert cited == covered_refs_v201(), sorted(cited ^ covered_refs_v201())
+
+
+def test_v201_refs_have_the_use_case_form(v201):
+    for s in v201:
+        for ref in s.spec_refs:
+            assert REF_V201.match(ref), (s.id, ref)
+        assert any(re.fullmatch(r"[A-Z]\d{2}|FR\.\d{2}", ref) for ref in s.spec_refs), s.id
+
+
+def test_v201_requires_and_hooks_use_documented_names(v201):
+    for s in v201:
+        assert set(s.requires) <= PROFILE_KEYS_V201, (s.id, s.requires)
+        for step in s.steps:
+            if isinstance(step, Trigger):
+                assert step.hook in V201_HOOKS, (s.id, step.hook)
+                assert f"hooks.{step.hook}" in s.requires, (s.id, step.hook)
+
+
+def test_every_documented_v201_hook_is_used(v201):
+    used = {step.hook for s in v201 for step in s.steps if isinstance(step, Trigger)}
+    assert used == V201_HOOKS
+
+
+def test_v201_hook_scenarios_set_a_reply_trigger_then_await(v201):
+    for s in v201:
+        kinds = [type(step) for step in s.steps]
+        if Trigger not in kinds:
+            continue
+        index = kinds.index(Trigger)
+        assert SetReply in kinds[:index], f"{s.id}: set_reply must come before the trigger"
+        assert Await in kinds[index + 1 :], f"{s.id}: the trigger must be followed by an await"
+
+
+def test_v201_actions_are_known_ocpp_201_actions(v201):
+    known = known_actions("2.0.1")
+    for s in v201:
+        for step in s.steps:
+            if isinstance(step, Send | SetReply | Await):
+                assert step.action in known, (s.id, step.action)
+
+
+def test_v201_summaries_are_one_sentence_and_free_of_forbidden_words(v201):
+    for s in v201:
+        assert s.summary.strip().count(". ") == 0, (s.id, s.summary)
+        assert not FORBIDDEN_WORDS.search(f"{s.title} {s.summary}"), s.id
+
+
+def test_v201_wire_only_scenarios_need_nothing_from_the_profile(v201):
+    for s in v201:
+        name = s.id.rsplit(".", 1)[1]
+        has_trigger = any(isinstance(step, Trigger) for step in s.steps)
+        assert (name in WIRE_ONLY_V201) == (not s.requires and not has_trigger), s.id
+
+
+def test_v201_boot_fragment_registers_with_a_setup_boot_then_reports_the_connector(v201):
+    fragment = packaged_root() / "v201" / FRAGMENTS_DIR / "boot.yaml"
+    assert fragment.is_file()
+    assert all(FRAGMENTS_DIR not in s.source.parts for s in v201)
+    steps = by_id(v201, "v201.provisioning.boot_accepted").steps
+    boot, status = steps[0], steps[1]
+    assert boot.action == "BootNotification" and boot.setup
+    assert set(boot.payload) == {"reason", "chargingStation"}
+    assert set(boot.payload["chargingStation"]) >= {"model", "vendorName"}
+    assert status.action == "StatusNotification"
+    assert set(status.payload) == {"timestamp", "connectorStatus", "evseId", "connectorId"}
+    assert status.payload["connectorStatus"] == "Available"
+
+
+def test_v201_negative_rpc_scenarios_use_raw_frames(v201):
+    for name in ("unknown_action", "malformed_frame"):
+        steps = by_id(v201, f"v201.rpc.{name}").steps
+        assert any(isinstance(step, SendRaw) for step in steps), name
+
+
+def test_v201_malformed_frame_accepts_only_payload_error_codes(v201):
+    raw = next(s for s in by_id(v201, "v201.rpc.malformed_frame").steps if isinstance(s, SendRaw))
+    accepted = set(raw.expect.call_error)
+    assert {"FormatViolation", "ProtocolError", "RpcFrameworkError", "GenericError"} <= accepted
+    assert not accepted & {"NotImplemented", "NotSupported", "InternalError", "SecurityError"}
+    assert "FormationViolation" not in accepted, "that is the OCPP 1.6 spelling"
+    assert raw.expect.close_is_warn and raw.expect.no_answer_is_warn
+
+
+def test_v201_unknown_action_accepts_only_not_implemented(v201):
+    raw = next(s for s in by_id(v201, "v201.rpc.unknown_action").steps if isinstance(s, SendRaw))
+    assert "OcppTestSuiteUnknownAction" in raw.text
+    assert raw.expect.call_error == ("NotImplemented",)
+    assert raw.expect.close_is_warn and not raw.expect.no_answer_is_warn
+
+
+def test_v201_request_start_does_not_pin_the_token(v201):
+    await_step = first_step(by_id(v201, "v201.remote_control.request_start"), Await)
+    assert await_step.match is None
+
+
+@pytest.mark.parametrize(
+    ("name", "reset_type"),
+    [("reset_on_idle", "OnIdle"), ("reset_with_transaction", "Immediate")],
+)
+def test_v201_reset_scenarios_pin_only_the_reset_type(v201, name, reset_type):
+    scenario = by_id(v201, f"v201.provisioning.{name}")
+    await_step = next(s for s in scenario.steps if isinstance(s, Await))
+    assert await_step.action == "Reset" and await_step.match == {"type": reset_type}
+
+
+def test_v201_authorize_invalid_accepts_each_status_the_spec_allows(v201):
+    send = first_step(by_id(v201, "v201.authorization.authorize_invalid"), Send, "Authorize")
+    assert send.expect.match == {"idTokenInfo": {"status": {"$any_of": ["Invalid", "Unknown"]}}}
+    assert send.payload["idToken"]["idToken"] == "{{id_token.invalid}}"
+
+
+def test_v201_authorize_valid_expects_accepted(v201):
+    send = first_step(by_id(v201, "v201.authorization.authorize_valid"), Send, "Authorize")
+    assert send.expect.match == {"idTokenInfo": {"status": "Accepted"}}
+    assert send.payload["idToken"] == {"idToken": "{{id_token.valid}}", "type": "ISO14443"}
+
+
+def transaction_events(scenario):
+    return [s for s in scenario.steps if isinstance(s, Send) and s.action == "TransactionEvent"]
+
+
+@pytest.mark.parametrize(
+    "scenario_id",
+    [
+        "v201.transactions.transaction_full",
+        "v201.remote_control.request_stop",
+        "v201.provisioning.reset_with_transaction",
+    ],
+)
+def test_v201_transactions_have_one_id_and_strictly_increasing_seq_no(v201, scenario_id):
+    scenario = by_id(v201, scenario_id)
+    capture = next(s for s in scenario.steps if isinstance(s, Capture))
+    assert capture.values == {"transaction_id": "{{uuid}}"}
+    events = transaction_events(scenario)
+    assert [e.payload["seqNo"] for e in events] == list(range(len(events)))
+    assert events[0].payload["eventType"] == "Started"
+    assert events[-1].payload["eventType"] == "Ended"
+    assert all(e.payload["eventType"] == "Updated" for e in events[1:-1])
+    for event in events:
+        assert event.payload["transactionInfo"]["transactionId"] == "{{transaction_id}}"
+    positions = [scenario.steps.index(e) for e in events]
+    for before, after in zip(positions, positions[1:], strict=False):
+        assert any(isinstance(s, Sleep) for s in scenario.steps[before + 1 : after]), scenario_id
+
+
+def test_v201_transaction_full_is_started_updated_twice_ended(v201):
+    events = transaction_events(by_id(v201, "v201.transactions.transaction_full"))
+    assert [e.payload["eventType"] for e in events] == ["Started", "Updated", "Updated", "Ended"]
+    authorized = next(e for e in events if e.payload["triggerReason"] == "Authorized")
+    assert authorized.expect.match == {"idTokenInfo": {"status": "Accepted"}}
+
+
+def test_v201_request_stop_pins_the_open_transaction(v201):
+    await_step = first_step(by_id(v201, "v201.remote_control.request_stop"), Await)
+    assert await_step.match == {"transactionId": "{{transaction_id}}"}

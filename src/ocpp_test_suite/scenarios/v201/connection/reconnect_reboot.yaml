@@ -1,0 +1,28 @@
+id: v201.connection.reconnect_reboot
+title: A station that reboots and reconnects is registered again
+ocpp: "2.0.1"
+spec_refs: [B01, B01.FR.03, B01.FR.05]
+summary: After the connection drops and the station reconnects and boots again, the central system accepts it and answers a Heartbeat.
+tags: [connection]
+steps:
+  - include: _fragments/boot.yaml
+  - disconnect: true
+  - sleep: 2s
+  - reconnect: true
+  - send: BootNotification
+    payload:
+      reason: PowerUp
+      chargingStation:
+        vendorName: "{{station.vendor}}"
+        model: "{{station.model}}"
+        serialNumber: "{{station.serial}}"
+    expect:
+      match:
+        status: "{{profile.expected_boot_status}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Available
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: Heartbeat

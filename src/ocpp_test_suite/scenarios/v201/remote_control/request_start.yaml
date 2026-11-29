@@ -1,0 +1,15 @@
+id: v201.remote_control.request_start
+title: The central system can start a transaction remotely
+ocpp: "2.0.1"
+spec_refs: [F01, F01.FR.04]
+summary: After the trigger hook runs, the central system sends a RequestStartTransaction request with an identifier token, and the station's answer is checked against the schema.
+tags: [remote_control]
+requires: [hooks.request_start]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: RequestStartTransaction
+    reply:
+      status: Accepted
+  - trigger: request_start
+  - await: RequestStartTransaction
+    within: 30s

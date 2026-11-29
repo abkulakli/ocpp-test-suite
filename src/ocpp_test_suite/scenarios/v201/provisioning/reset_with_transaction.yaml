@@ -1,0 +1,54 @@
+id: v201.provisioning.reset_with_transaction
+title: The central system can reset a station that has a transaction running
+ocpp: "2.0.1"
+spec_refs: [B12, B12.FR.04]
+summary: With a transaction running, the central system sends a Reset request of type Immediate after the trigger hook runs, and the station then ends the transaction and reports it.
+tags: [provisioning, remote, transaction]
+requires: [id_token.valid, hooks.reset_with_transaction]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - sleep: 1s
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: ISO14443
+  - set_reply: Reset
+    reply:
+      status: Accepted
+  - trigger: reset_with_transaction
+  - await: Reset
+    within: 30s
+    match:
+      type: Immediate
+  - sleep: 1s
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: ResetCommand
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: ImmediateReset

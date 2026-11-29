@@ -315,6 +315,18 @@ async def test_capture_feeds_later_templates():
     assert "Accepted-OpenOCPPTest-1" in sent
 
 
+async def test_capture_of_a_placeholder_is_rendered_once_and_reused():
+    result, _ = await run(
+        Capture({"tx": "{{uuid}}"}),
+        Send("DataTransfer", {"vendorId": "x", "data": "{{tx}}"}),
+        Send("DataTransfer", {"vendorId": "x", "data": "{{tx}}"}),
+    )
+    assert result.status == "pass", result.reason
+    sent = [f.text for f in result.frames if f.direction == "to_csms"]
+    ids = {re.search(r'"data":"([0-9a-f-]{36})"', text).group(1) for text in sent}
+    assert len(ids) == 1, sent
+
+
 async def test_unresolved_template_fails_the_scenario():
     result, _ = await run(Send("Heartbeat", {"x": "{{nope}}"}))
     assert result.status == "fail" and "nope" in result.reason

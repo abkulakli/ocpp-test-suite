@@ -1,0 +1,34 @@
+# OCPP 2.0.1 requirements and whether a scenario covers them. A requirement with no status is
+# covered by at least one scenario that cites it in spec_refs. Refs are use case ids of part 2
+# of the OCPP 2.0.1 specification (edition 2, "B01") and their requirement ids ("B01.FR.01").
+# "FR.NN" is a requirement of the generic requirements section of the same part. No OCPP-J
+# 2.0.1 text was used, so the RPC scenarios cite only that generic section.
+requirements:
+  B01: {}
+  B01.FR.02: {}
+  B01.FR.03: {}
+  B01.FR.05: {}
+  B05: {}
+  B06: {}
+  B11: {}
+  B12: {}
+  B12.FR.04: {}
+  C01: {}
+  C01.FR.07: {}
+  E01: {}
+  E02: {}
+  E02.FR.02: {}
+  E06: {}
+  E07: {}
+  F01: {}
+  F01.FR.04: {}
+  F03: {}
+  F03.FR.01: {}
+  F06: {}
+  F06.FR.01: {}
+  G01: {}
+  G01.FR.03: {}
+  G01.FR.04: {}
+  G02: {}
+  G02.FR.03: {}
+  FR.03: {}

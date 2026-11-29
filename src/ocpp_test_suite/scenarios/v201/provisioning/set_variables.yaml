@@ -1,0 +1,20 @@
+id: v201.provisioning.set_variables
+title: The central system can change station variables
+ocpp: "2.0.1"
+spec_refs: [B05]
+summary: After the trigger hook runs, the central system sends SetVariables and the station's answer is checked against the schema.
+tags: [provisioning, remote]
+requires: [hooks.set_variables]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: SetVariables
+    reply:
+      setVariableResult:
+        - attributeStatus: Accepted
+          component:
+            name: OCPPCommCtrlr
+          variable:
+            name: HeartbeatInterval
+  - trigger: set_variables
+  - await: SetVariables
+    within: 30s
