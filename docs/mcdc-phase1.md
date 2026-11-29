@@ -5,11 +5,14 @@ comprehension filters, and the operands of `and` / `or` whose value is used as a
 A condition is one atomic predicate inside such a decision.
 
 ```
-lines 98%, MC/DC 100% (330/330 conditions), 330 of 330 pinned conditions turned a test red
+lines 98%, MC/DC 100% (332/332 conditions) by the pinning rule and 76% (253/332) with both values pinned, 332 of 332 pinned conditions turned a test red
 ```
 
-* Line coverage is 98% (1488 statements, 19 missed; branch-aware, `pytest --cov=ocpp_test_suite
+* Line coverage is 98% (1491 statements, 19 missed; branch-aware, `pytest --cov=ocpp_test_suite
   --cov-branch --ignore=tests/acceptance`). The acceptance suite is not part of the number.
+* The two MC/DC numbers differ on purpose. The pinning rule (one red mutant per condition)
+  gives 100%. The stricter reading, where both the True pin and the False pin must turn a test
+  red, gives 76%: the 79 other conditions are shown for one value only. Quote both.
 * No tool measures MC/DC, so the number is derived by hand and verified by pinning, as the
   table below shows. It is not a measured value.
 * Derived, not pinned: none. Every row below was pinned.
@@ -24,8 +27,8 @@ For each condition a throwaway copy of the committed tree had that one condition
 at least one of the two pins turned a test red. Nothing was ever changed in the real tree (the
 mutants lived in copies), and `git status` stayed clean.
 
-* 330 conditions, 660 mutants. 329 conditions turned a test red on the second run, and the
-  last one after one more test. 249 turned a test red under both pins; 81 under one pin only,
+* 332 conditions, 664 mutants, rerun on the final committed tree after the review fixes. Every
+  condition turned a test red. 253 turned a test red under both pins; 79 under one pin only,
   which means the suite distinguishes one value of the condition and relies on the unchanged
   code for the other.
 * The first run found 37 conditions with no red mutant (some were default values of an `or`,
@@ -123,11 +126,11 @@ Column "Red when pinned True" names the first test that failed when the conditio
 | cli.py:173 | `len(scenarios) == 1` | test_cli_run::test_list_offline | - | pinned, one value |
 | cli.py:216 | `write` | - | test_coverage::test_not_wire_testable_requires_reason | pinned, one value |
 | cli.py:216 | `check` | - | test_coverage::test_readme_block_stale | pinned, one value |
-| cli.py:221 | `coverage_matrix.readme_block(text) is None` | test_coverage::test_unknown_ref_fails_check | test_coverage::test_the_readme_needs_the_markers | pinned, both values |
+| cli.py:221 | `coverage_matrix.readme_block(text) is None` | test_coverage::test_unknown_ref_fails_check | test_coverage::test_an_end_marker_before_the_start_marker_is_missing_markers | pinned, both values |
 | cli.py:227 | `write` | test_coverage::test_readme_block_stale | test_coverage::test_not_wire_testable_requires_reason | pinned, both values |
 | cli.py:229 | `coverage_matrix.readme_block(text) != table` | test_coverage::test_not_wire_testable_requires_reason | test_coverage::test_readme_block_stale | pinned, both values |
 | cli.py:233 | `check` | test_coverage::test_markdown_flag_prints_the_table | test_coverage::test_unknown_ref_fails_check | pinned, both values |
-| cli.py:233 | `write` | test_coverage::test_markdown_flag_prints_the_table | test_coverage::test_check_and_write_say_what_they_did | pinned, both values |
+| cli.py:233 | `write` | test_coverage::test_markdown_flag_prints_the_table | test_coverage::test_an_end_marker_before_the_start_marker_is_missing_markers | pinned, both values |
 | cli.py:235 | `check` | - | test_coverage::test_unknown_ref_fails_check | pinned, one value |
 | cli.py:237 | `found if check else marker_problems` | test_coverage::test_unknown_ref_fails_check | test_coverage::test_unknown_ref_fails_check | pinned, both values |
 | cli.py:237 | `check` | test_coverage::test_unknown_ref_fails_check | test_coverage::test_unknown_ref_fails_check | pinned, both values |
@@ -137,25 +140,27 @@ Column "Red when pinned True" names the first test that failed when the conditio
 
 | Decision | Condition | Red when pinned True (shows the effect of False) | Red when pinned False (shows the effect of True) | Status |
 | --- | --- | --- | --- | --- |
-| coverage.py:88 | `total` | - | test_coverage::test_markdown_counts | pinned, one value |
-| coverage.py:96 | `isinstance(doc, dict)` | - | test_coverage::test_unknown_ref_fails_check | pinned, one value |
-| coverage.py:97 | `isinstance(entries, dict)` | - | test_coverage::test_unknown_ref_fails_check | pinned, one value |
-| coverage.py:101 | `value` | test_coverage::test_unknown_ref_fails_check | test_coverage::test_not_wire_testable_requires_reason | pinned, both values |
-| coverage.py:102 | `isinstance(value, dict)` | - | test_coverage::test_unknown_ref_fails_check | pinned, one value |
-| coverage.py:112 | `version == "1.6"` | test_coverage::test_blocks_of_ocpp_201_are_the_functional_block_letters | test_coverage::test_markdown_counts | pinned, both values |
-| coverage.py:113 | `ref.startswith("1.6J:")` | test_coverage::test_markdown_counts | test_coverage::test_markdown_counts | pinned, both values |
-| coverage.py:117 | `ref.startswith("OCPP-J:")` | test_coverage::test_blocks_of_ocpp_201_are_the_functional_block_letters | test_coverage::test_blocks_of_ocpp_201_are_the_functional_block_letters | pinned, both values |
-| coverage.py:119 | `_GENERIC.match(ref)` | test_coverage::test_blocks_of_ocpp_201_are_the_functional_block_letters | test_coverage::test_blocks_of_ocpp_201_are_the_functional_block_letters | pinned, both values |
-| coverage.py:122 | `match` | - | test_coverage::test_blocks_of_ocpp_201_are_the_functional_block_letters | pinned, one value |
-| coverage.py:136 | `req.status not in STATUSES` | test_coverage::test_not_wire_testable_requires_reason | test_coverage::test_an_unknown_status_fails_check | pinned, both values |
-| coverage.py:140 | `req.status == NOT_WIRE_TESTABLE` | test_coverage::test_not_wire_testable_requires_reason | test_coverage::test_not_wire_testable_requires_reason | pinned, both values |
-| coverage.py:141 | `isinstance(req.reason, str)` | test_coverage::test_not_wire_testable_requires_reason | test_coverage::test_not_wire_testable_requires_reason | pinned, both values |
-| coverage.py:141 | `req.reason.strip()` | - | test_coverage::test_not_wire_testable_requires_reason | pinned, one value |
-| coverage.py:143 | `req.id in cited` | test_coverage::test_not_wire_testable_requires_reason | test_coverage::test_citing_a_not_wire_testable_requirement_fails_check | pinned, both values |
-| coverage.py:153 | `req.status == NOT_WIRE_TESTABLE` | test_coverage::test_markdown_counts | test_coverage::test_markdown_counts | pinned, both values |
-| coverage.py:159 | `b in order` | - | test_coverage::test_the_committed_matrices_and_readme_pass_check | pinned, one value |
-| coverage.py:191 | `start < 0` | test_coverage::test_unknown_ref_fails_check | test_coverage::test_the_readme_needs_the_markers | pinned, both values |
-| coverage.py:191 | `end < start` | test_coverage::test_unknown_ref_fails_check | - | pinned, one value |
+| coverage.py:91 | `total` | - | test_coverage::test_markdown_counts | pinned, one value |
+| coverage.py:99 | `isinstance(doc, dict)` | - | test_coverage::test_unknown_ref_fails_check | pinned, one value |
+| coverage.py:100 | `isinstance(entries, dict)` | - | test_coverage::test_unknown_ref_fails_check | pinned, one value |
+| coverage.py:104 | `value` | test_coverage::test_unknown_ref_fails_check | test_coverage::test_not_wire_testable_requires_reason | pinned, both values |
+| coverage.py:105 | `isinstance(value, dict)` | - | test_coverage::test_unknown_ref_fails_check | pinned, one value |
+| coverage.py:115 | `version == "1.6"` | test_coverage::test_blocks_of_ocpp_201_are_the_functional_block_letters | test_coverage::test_markdown_counts | pinned, both values |
+| coverage.py:116 | `ref.startswith("1.6J:")` | test_coverage::test_markdown_counts | test_coverage::test_markdown_counts | pinned, both values |
+| coverage.py:120 | `ref.startswith("OCPP-J:")` | test_coverage::test_blocks_of_ocpp_201_are_the_functional_block_letters | test_coverage::test_blocks_of_ocpp_201_are_the_functional_block_letters | pinned, both values |
+| coverage.py:122 | `_GENERIC.match(ref)` | test_coverage::test_blocks_of_ocpp_201_are_the_functional_block_letters | test_coverage::test_blocks_of_ocpp_201_are_the_functional_block_letters | pinned, both values |
+| coverage.py:125 | `match` | - | test_coverage::test_blocks_of_ocpp_201_are_the_functional_block_letters | pinned, one value |
+| coverage.py:139 | `req.status not in STATUSES` | test_coverage::test_not_wire_testable_requires_reason | test_coverage::test_an_unknown_status_fails_check | pinned, both values |
+| coverage.py:143 | `req.status == NOT_WIRE_TESTABLE` | test_coverage::test_not_wire_testable_requires_reason | test_coverage::test_not_wire_testable_requires_reason | pinned, both values |
+| coverage.py:144 | `isinstance(req.reason, str)` | test_coverage::test_not_wire_testable_requires_reason | test_coverage::test_not_wire_testable_requires_reason | pinned, both values |
+| coverage.py:144 | `req.reason.strip()` | test_coverage::test_a_reason_that_is_not_a_non_blank_string_fails_check | test_coverage::test_not_wire_testable_requires_reason | pinned, both values |
+| coverage.py:146 | `req.id in cited` | test_coverage::test_not_wire_testable_requires_reason | test_coverage::test_citing_a_not_wire_testable_requirement_fails_check | pinned, both values |
+| coverage.py:156 | `req.status == NOT_WIRE_TESTABLE` | test_coverage::test_markdown_counts | test_coverage::test_markdown_counts | pinned, both values |
+| coverage.py:162 | `b in order` | - | test_coverage::test_the_committed_matrices_and_readme_pass_check | pinned, one value |
+| coverage.py:175 | `r.block not in OUTSIDE_TOTAL` | test_coverage::test_markdown_counts | test_coverage::test_markdown_counts | pinned, both values |
+| coverage.py:176 | `r.block in OUTSIDE_TOTAL` | test_coverage::test_the_committed_matrices_and_readme_pass_check | test_coverage::test_markdown_counts | pinned, both values |
+| coverage.py:203 | `start < 0` | test_coverage::test_unknown_ref_fails_check | test_coverage::test_the_readme_needs_the_markers | pinned, both values |
+| coverage.py:203 | `end < start` | test_coverage::test_unknown_ref_fails_check | test_coverage::test_an_end_marker_before_the_start_marker_is_missing_markers | pinned, both values |
 
 ### executor.py
 
