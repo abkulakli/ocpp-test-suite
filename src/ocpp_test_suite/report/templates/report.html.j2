@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ocpp-test-suite report: OCPP {{ view.meta.ocpp }}</title>
+<style>
+:root { --fg:#1d2430; --bg:#fff; --muted:#5b6575; --line:#d9dee7; --pass:#1a7f37; --fail:#c62828;
+  --warn:#a15c00; --skip:#476582; --code:#f4f6f9; }
+@media (prefers-color-scheme: dark) {
+  :root { --fg:#e6e9ef; --bg:#14181f; --muted:#9aa5b5; --line:#2c3441; --pass:#56c271;
+    --fail:#ff7b72; --warn:#e3a008; --skip:#8fb0d0; --code:#1d232d; }
+}
+body { font:15px/1.5 system-ui, sans-serif; color:var(--fg); background:var(--bg);
+  margin:0 auto; max-width:60rem; padding:1.5rem 1rem 3rem; }
+h1 { font-size:1.4rem; margin:0 0 .25rem; }
+.meta { color:var(--muted); margin:0 0 1rem; }
+.meta code, .error code { word-break:break-all; }
+.summary { display:flex; flex-wrap:wrap; gap:.5rem; margin:1rem 0; padding:0; list-style:none; }
+.summary li { border:1px solid var(--line); border-radius:.4rem; padding:.25rem .7rem; }
+.error { border:1px solid var(--fail); border-radius:.4rem; padding:.6rem .9rem; margin:1rem 0; }
+.filters input { position:absolute; opacity:0; pointer-events:none; }
+.filters label { display:inline-block; border:1px solid var(--line); border-radius:.4rem;
+  padding:.2rem .7rem; margin:0 .3rem .5rem 0; cursor:pointer; }
+#f-all:checked ~ .bar label[for=f-all], #f-fail:checked ~ .bar label[for=f-fail],
+#f-warn:checked ~ .bar label[for=f-warn], #f-skipped:checked ~ .bar label[for=f-skipped],
+#f-pass:checked ~ .bar label[for=f-pass] { background:var(--fg); color:var(--bg); }
+#f-fail:checked ~ .list .r:not(.fail), #f-warn:checked ~ .list .r:not(.warn),
+#f-skipped:checked ~ .list .r:not(.skipped), #f-pass:checked ~ .list .r:not(.pass)
+  { display:none; }
+.r { border-top:1px solid var(--line); padding:.5rem 0; }
+.r summary { cursor:pointer; }
+.st { display:inline-block; min-width:3.5rem; font-weight:700; }
+.pass .st { color:var(--pass); } .fail .st { color:var(--fail); }
+.warn .st { color:var(--warn); } .skipped .st { color:var(--skip); }
+.id { font-family:ui-monospace, monospace; margin-right:.5rem; }
+.body { margin:.5rem 0 .25rem 3.5rem; }
+pre { background:var(--code); border-radius:.4rem; padding:.6rem .8rem; overflow-x:auto;
+  white-space:pre-wrap; word-break:break-all; margin:.4rem 0; font-size:.85rem; }
+footer { margin-top:2rem; padding-top:1rem; border-top:1px solid var(--line); color:var(--muted); }
+a { color:inherit; }
+</style>
+</head>
+<body>
+<h1>ocpp-test-suite report</h1>
+<p class="meta">OCPP {{ view.meta.ocpp }} · adapter {{ view.meta.adapter }} ·
+station {{ view.meta.cp_id }} · <code>{{ view.meta.csms_url }}</code> ·
+{{ view.meta.started_at }} · {{ "%.1f"|format(view.meta.duration_s) }} s ·
+ocpp-test {{ view.meta.tool_version }}</p>
+<ul class="summary">
+<li>{{ view.counts.pass }} passed</li><li>{{ view.counts.fail }} failed</li>
+<li>{{ view.counts.warn }} warning{{ "" if view.counts.warn == 1 else "s" }}</li>
+<li>{{ view.counts.skipped }} skipped</li>
+</ul>
+{% if view.setup_error %}
+<div class="error"><strong>Setup error:</strong> {{ view.setup_error }}
+{% if view.plans_extra %}<br>Plans: <code>{{ view.plans_extra }}</code>{% endif %}</div>
+{% endif %}
+<div class="filters">
+<input type="radio" name="f" id="f-all" checked>
+<input type="radio" name="f" id="f-fail">
+<input type="radio" name="f" id="f-warn">
+<input type="radio" name="f" id="f-skipped">
+<input type="radio" name="f" id="f-pass">
+<div class="bar">
+<label for="f-all">All</label><label for="f-fail">Failed</label>
+<label for="f-warn">Warnings</label><label for="f-skipped">Skipped</label>
+<label for="f-pass">Passed</label>
+</div>
+<div class="list">
+{% for r in view.results %}
+<details class="r {{ r.status }}"{% if r.status == "fail" %} open{% endif %}>
+<summary><span class="st">{{ {"pass":"PASS","fail":"FAIL","warn":"WARN","skipped":"SKIP"}[r.status] }}</span>
+<span class="id">{{ r.scenario_id }}</span>{{ r.title }}
+<span class="meta">({{ "%.2f"|format(r.duration_s) }} s)</span></summary>
+{% if r.reason or r.spec_refs or r.frames %}
+<div class="body">
+{% if r.reason %}<div>{{ r.reason }}</div>{% endif %}
+{% if r.spec_refs %}<div>Spec: {{ r.spec_refs|join(", ") }}</div>{% endif %}
+{% if r.status == "fail" and r.frames %}
+<pre>{% for f in r.frames %}{{ f.line }}
+{% endfor %}</pre>
+{% endif %}
+</div>
+{% endif %}
+</details>
+{% endfor %}
+</div>
+</div>
+<footer>{{ footer_text }} <a href="{{ footer_url|safe }}">www.simitnow.com</a></footer>
+</body>
+</html>
