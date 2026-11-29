@@ -161,10 +161,38 @@ def test_junit_valid_xml_with_special_chars():
     assert '<a href="x">&amp;</a>' in f.text
 
 
-def test_junit_never_names_the_default_adapter_even_in_a_setup_error():
-    xml = render_junit(mixed(), meta(setup_error="SimItNow rejected the key", adapter="simitnow"))
+def test_junit_never_names_the_default_adapter_in_reasons_or_setup_error():
+    rs = [
+        result(
+            "v16.core.q",
+            "skipped",
+            "SimItNow quota exceeded, see https://www.simitnow.com/plans?x=1",
+        ),
+        result("v16.core.f", "fail", "simITnow said no", frames=[frame(1, "{}")]),
+    ]
+    m = meta(
+        setup_error="SimItNow rejected the key at https://api.simitnow.com/v1/x",
+        plans_url="https://www.simitnow.com/pricing",
+        adapter="simitnow",
+    )
+    xml = render_junit(rs, m)
     assert "simitnow" not in xml.lower()
-    assert "rejected the key" in xml
+    assert "rejected the key" in xml and "the simulator" in xml and "quota exceeded" in xml
+
+
+def test_junit_keeps_a_custom_adapter_name_in_reasons_and_ids():
+    rs = [result("v16.core.fake_thing", "skipped", "not supported by fake: send_raw")]
+    xml = render_junit(rs, meta(adapter="fake"))
+    root = ET.fromstring(xml)
+    case = root.find("testcase")
+    assert case.get("name") == "v16.core.fake_thing"
+    assert case.find("skipped").get("message") == "not supported by fake: send_raw"
+
+
+def test_junit_scrub_never_touches_ids_or_class_names():
+    xml = render_junit([result("v16.simitnow.x", "pass")], meta(adapter="simitnow"))
+    case = ET.fromstring(xml).find("testcase")
+    assert case.get("name") == "v16.simitnow.x" and case.get("classname") == "v16.simitnow"
 
 
 # --- HTML -------------------------------------------------------------------------------
@@ -206,8 +234,7 @@ def test_redact_secrets_urls_and_headers():
     assert redact('quote "q\\"x"', ['q"x']) == 'quote "***"'  # the JSON-escaped form too
 
 
-def test_secrets_redacted_everywhere(tmp_path, monkeypatch):
-    monkeypatch.setenv("SIMITNOW_API_KEY", "sk-env-KEY-999")
+def test_secrets_redacted_everywhere(tmp_path):
     leaky = result(
         "v16.core.x",
         "fail",
@@ -225,7 +252,10 @@ def test_secrets_redacted_everywhere(tmp_path, monkeypatch):
             frame(2, "Bearer sk-env-KEY-999 pw-Secret-1"),
         ],
     )
-    m = meta(csms_url="wss://alice:urlpw2@csms.example.test/ocpp", secrets=("pw-Secret-1",))
+    m = meta(
+        csms_url="wss://alice:urlpw2@csms.example.test/ocpp",
+        secrets=("pw-Secret-1", "sk-env-KEY-999"),
+    )
     write_junit([leaky], m, tmp_path / "j.xml")
     write_html([leaky], m, tmp_path / "r.html")
     outputs = [
@@ -264,3 +294,40 @@ def test_plans_link_not_repeated_when_the_message_has_it():
 @pytest.mark.parametrize("fn", [lambda r, m: render_terminal(r, m, False), render_html])
 def test_empty_run_renders(fn):
     assert FOOTER_URL in fn([], meta())
+
+
+def test_environment_variables_are_not_scanned_for_secrets(monkeypatch):
+    monkeypatch.setenv("X_SECRET", "1")
+    monkeypatch.setenv("SOME_API_KEY", "sk-from-env")
+    out = render_terminal([result("v16.core.a1", "fail", "took 1 s, sk-from-env")], meta(), False)
+    assert "took 1 s" in out and "v16.core.a1" in out
+    assert "sk-from-env" in out  # only RunMeta.secrets are redacted
+
+
+def test_redact_leaves_urls_without_userinfo_alone():
+    url = "https://a.example/?email=x@y.example&next=https://b.example/#frag@z"
+    assert redact(url, []) == url
+    assert (
+        redact("https://a.example?email=x@y.example", []) == "https://a.example?email=x@y.example"
+    )
+    assert redact("https://a.example#x@y", []) == "https://a.example#x@y"
+    assert redact("see https://u:p@h/p?q=a@b", []) == "see https://***@h/p?q=a@b"
+
+
+def test_plans_link_without_a_setup_error_shows_once_as_text():
+    m = meta(plans_url=PLANS)
+    page = htmllib.unescape(render_html([result("v16.core.a")], m))
+    assert page.count(PLANS) == 1
+    assert f'href="{PLANS}"' not in page
+    assert render_terminal([result("v16.core.a")], m, False).count(PLANS) == 1
+
+
+def test_scenario_id_and_meta_strings_are_redacted():
+    m = meta(cp_id="cp-sekret-9", secrets=("sekret",))
+    r = result("v16.core.sekret_id", "pass")
+    for out in (
+        render_terminal([r], m, False),
+        render_junit([r], m),
+        render_html([r], m),
+    ):
+        assert "sekret" not in out

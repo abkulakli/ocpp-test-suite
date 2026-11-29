@@ -8,8 +8,9 @@ from collections.abc import Iterable
 
 MASK = "***"
 
-# scheme://user:password@host -> scheme://***@host (any userinfo, not only a password)
-_URL_USERINFO = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*://)[^/\s@\"'<>\\]+@")
+# scheme://user:password@host -> scheme://***@host (any userinfo, not only a password). The
+# userinfo ends at the first / ? or #, so an "@" later in a path or query is left alone.
+_URL_USERINFO = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*://)[^/?#\s@\"'<>\\]+@")
 # Authorization: Basic <token> / Bearer <token>, also as a JSON key ("authorization": "...")
 _AUTH_HEADER = re.compile(r"(authorization\W{0,6})(Basic|Bearer)\s+[^\s\"',;]+", re.IGNORECASE)
 

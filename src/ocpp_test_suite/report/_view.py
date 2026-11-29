@@ -7,7 +7,6 @@ through a writer that forgot to call :func:`redact`.
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass
 from urllib.parse import unquote, urlsplit
 
@@ -15,18 +14,14 @@ from ocpp_test_suite.adapters import Frame
 from ocpp_test_suite.executor import ScenarioResult
 from ocpp_test_suite.report.redact import redact
 
-#: Environment variables whose name ends like this hold credentials (an adapter API key, the
-#: Basic auth password). Their values are redacted even when the caller forgot to list them.
-SECRET_ENV_SUFFIXES = ("_API_KEY", "_PASSWORD", "_TOKEN", "_SECRET")
-
 
 @dataclass(frozen=True)
 class RunMeta:
     """Facts about one run. ``started_at`` is an ISO 8601 UTC string.
 
     ``secrets`` lists values that must never appear in a report (the Basic auth password).
-    Credentials inside ``csms_url`` and the values of credential-like environment variables
-    (``*_API_KEY``, ``*_PASSWORD``, ``*_TOKEN``, ``*_SECRET``) are always added by the writers.
+    The caller lists the Basic auth password and the adapter's API key; credentials inside
+    ``csms_url`` are always added by the writers. Nothing is read from the environment.
     """
 
     tool_version: str
@@ -43,7 +38,6 @@ class RunMeta:
 
 def collect_secrets(meta: RunMeta) -> tuple[str, ...]:
     found = list(meta.secrets)
-    found += [v for k, v in os.environ.items() if k.upper().endswith(SECRET_ENV_SUFFIXES)]
     try:
         parts = urlsplit(meta.csms_url)
         found += [unquote(parts.password or ""), parts.password or ""]
@@ -114,7 +108,7 @@ def build_view(results: list[ScenarioResult], meta: RunMeta) -> RunView:
 
     views = tuple(
         ResultView(
-            scenario_id=res.scenario_id,
+            scenario_id=r(res.scenario_id),
             title=r(res.title),
             status=res.status,
             reason=r(res.reason),
@@ -128,12 +122,12 @@ def build_view(results: list[ScenarioResult], meta: RunMeta) -> RunView:
     )
     counts = {s: sum(v.status == s for v in views) for s in ("pass", "fail", "warn", "skipped")}
     safe_meta = RunMeta(
-        tool_version=meta.tool_version,
-        ocpp=meta.ocpp,
+        tool_version=r(meta.tool_version),
+        ocpp=r(meta.ocpp),
         adapter=r(meta.adapter),
         csms_url=r(meta.csms_url),
         cp_id=r(meta.cp_id),
-        started_at=meta.started_at,
+        started_at=r(meta.started_at),
         duration_s=meta.duration_s,
     )
     return RunView(

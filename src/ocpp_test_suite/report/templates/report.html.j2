@@ -55,6 +55,8 @@ ocpp-test {{ view.meta.tool_version }}</p>
 {% if view.setup_error %}
 <div class="error"><strong>Setup error:</strong> {{ view.setup_error }}
 {% if view.plans_extra %}<br>Plans: <code>{{ view.plans_extra }}</code>{% endif %}</div>
+{% elif view.plans_extra %}
+<div class="error">Plans: <code>{{ view.plans_extra }}</code></div>
 {% endif %}
 <div class="filters">
 <input type="radio" name="f" id="f-all" checked>

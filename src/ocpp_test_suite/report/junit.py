@@ -1,8 +1,8 @@
 """JUnit XML report.
 
-JUnit output carries no footer and never names the simulator behind the adapter: any
-occurrence of the adapter's name in a string (an error message that quotes it, say) is
-replaced before writing.
+JUnit output carries no footer and never names the default adapter's simulator. In the free
+text of reasons and of the setup error (never in ids or class names) a link to that
+simulator's domain is removed and its name is replaced before writing.
 """
 
 from __future__ import annotations
@@ -16,41 +16,42 @@ from ocpp_test_suite.report._view import ResultView, RunMeta, build_view
 
 # Characters XML 1.0 cannot carry, even escaped, plus lone surrogates.
 _ILLEGAL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff￾￿]")
+_BRAND = re.compile("simitnow", re.IGNORECASE)
+# A URL whose host is (a subdomain of) the default simulator's domain.
+_BRAND_URL = re.compile(r"https?://(?:[^/\s?#@]*@)?[^/\s?#]*simitnow\.com\S*", re.IGNORECASE)
 
 
-def _cleaner(adapter: str):
-    brand = re.compile(re.escape(adapter), re.IGNORECASE) if adapter else None
+def _clean(text: str) -> str:
+    return _ILLEGAL.sub("", text)
 
-    def clean(text: str) -> str:
-        text = _ILLEGAL.sub("", text)
-        return brand.sub("the simulator", text) if brand else text
 
-    return clean
+def _scrub(text: str) -> str:
+    """Free text for JUnit: drop the simulator's links and replace its name."""
+    return _clean(_BRAND.sub("the simulator", _BRAND_URL.sub("", text)))
 
 
 def _body(res: ResultView) -> str:
-    parts = [res.reason]
+    parts = [_scrub(res.reason)]
     if res.spec_refs:
-        parts.append("Spec: " + ", ".join(res.spec_refs))
+        parts.append("Spec: " + _clean(", ".join(res.spec_refs)))
     if res.frames:
-        parts.append("Frames:\n" + "\n".join(f.line for f in res.frames))
+        parts.append("Frames:\n" + _clean("\n".join(f.line for f in res.frames)))
     return "\n".join(parts)
 
 
 def _suite(results: list[ScenarioResult], meta: RunMeta) -> ET.Element:
     view = build_view(results, meta)
-    _clean = _cleaner(meta.adapter)
     c = view.counts
     suite = ET.Element(
         "testsuite",
         {
-            "name": f"ocpp-test-suite {view.meta.ocpp}",
+            "name": f"ocpp-test-suite {_clean(view.meta.ocpp)}",
             "tests": str(len(view.results)),
             "failures": str(c["fail"]),
             "errors": "0",
             "skipped": str(c["skipped"]),
             "time": f"{view.meta.duration_s:.3f}",
-            "timestamp": view.meta.started_at,
+            "timestamp": _clean(view.meta.started_at),
         },
     )
     for res in view.results:
@@ -64,17 +65,19 @@ def _suite(results: list[ScenarioResult], meta: RunMeta) -> ET.Element:
             },
         )
         if res.status == "fail":
-            failure = ET.SubElement(case, "failure", {"message": _clean(res.reason)})
-            failure.text = _clean(_body(res))
+            failure = ET.SubElement(case, "failure", {"message": _scrub(res.reason)})
+            failure.text = _body(res)
         elif res.status == "skipped":
-            ET.SubElement(case, "skipped", {"message": _clean(res.reason)})
+            ET.SubElement(case, "skipped", {"message": _scrub(res.reason)})
         elif res.status == "warn":
-            ET.SubElement(case, "system-out").text = _clean(f"WARN: {res.reason}")
+            ET.SubElement(case, "system-out").text = _scrub(f"WARN: {res.reason}")
     if view.setup_error:
         text = f"Setup error: {view.setup_error}"
         if view.plans_extra:
             text += f"\nPlans: {view.plans_extra}"
-        ET.SubElement(suite, "system-out").text = _clean(text)
+        ET.SubElement(suite, "system-out").text = _scrub(text)
+    elif view.plans_extra:
+        ET.SubElement(suite, "system-out").text = _scrub(f"Plans: {view.plans_extra}")
     return suite
 
 
