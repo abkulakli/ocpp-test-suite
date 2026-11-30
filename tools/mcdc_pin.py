@@ -20,13 +20,17 @@ of them: it walks a whole path, so almost anything forced the wrong way breaks i
 called *generic* (it is the first red test for pins in ``--generic-at`` different decisions, 20
 by default). For every pin that only a generic test reported, ``run`` runs the suite a second time
 with all generic tests deselected. If that run is red, the pin is *specific* and names the test
-that noticed it; if it stays green, the pin is *generic-only*. The report prints three ratios: the
-pinning rule, both values, and both values with no generic-only pin.
+that noticed it; if it stays green, the pin is *generic-only*. Those pins are listed in the report
+and marked "(generic)" in the tables, so a reader can see which pins a broad test witnesses. The
+report prints two ratios: the pinning rule and both values.
 
     python tools/mcdc_pin.py run --out pins.json [--jobs 12] [--only adapters/simitnow.py]
     python tools/mcdc_pin.py report pins.json              # the numbers
     python tools/mcdc_pin.py markdown pins.json            # the tables for docs/mcdc-phase1.md
     python tools/mcdc_pin.py list                          # the conditions, no test run
+
+Set ``MCDC_PIN_IGNORE`` (comma separated names) to keep extra local directories out of the
+scratch copy.
 
 ``run`` needs the dev dependencies and a few minutes of CPU per hundred conditions.
 """
@@ -44,6 +48,7 @@ import sys
 import tempfile
 import threading
 from collections import defaultdict
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,10 +56,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = Path("src") / "ocpp_test_suite"
 LITERALS = (ast.Constant, ast.List, ast.Dict, ast.Tuple, ast.Set, ast.JoinedStr)
-COPY_IGNORE = shutil.ignore_patterns(
-    ".git", ".venv", ".superpowers", "__pycache__", ".pytest_cache", ".ruff_cache", ".coverage",
-    "*.egg-info", "reports",
+_BASE_IGNORE = (
+    ".git", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".coverage", "*.egg-info",
+    "reports",
 )  # fmt: skip
+#: Extra names to leave out of the scratch copy, comma separated, for example a local
+#: directory that holds notes or build output. Read when the harness copies the tree.
+IGNORE_ENV = "MCDC_PIN_IGNORE"
+
+
+def copy_ignore() -> Callable[[str, list[str]], set[str]]:
+    """The ``ignore`` argument for the scratch copy: built-in names plus ``$MCDC_PIN_IGNORE``."""
+    extra = [name.strip() for name in os.environ.get(IGNORE_ENV, "").split(",") if name.strip()]
+    return shutil.ignore_patterns(*_BASE_IGNORE, *extra)
 
 
 # -- finding the conditions ---------------------------------------------------------------------
@@ -207,7 +221,7 @@ class Workers:
         copies = []
         for i in range(jobs):
             copy = self.work / f"w{i}"
-            shutil.copytree(ROOT, copy, ignore=COPY_IGNORE)
+            shutil.copytree(ROOT, copy, ignore=copy_ignore())
             copies.append(copy)
         status, _ = _pytest(copies[0], test_args, timeout * 4)
         if status != "green":
@@ -359,7 +373,7 @@ def summarize(rows: list[dict], at: int, generic: set[str] | None = None) -> dic
     """The counts for ``rows``; ``generic`` defaults to the tests these rows make generic."""
     generic = generic_tests(rows, at) if generic is None else generic
     n = len(rows)
-    pinned = both = specific_both = 0
+    pinned = both = 0
     unpinned: list[str] = []
     generic_only: list[str] = []
     timeouts = 0
@@ -373,13 +387,11 @@ def summarize(rows: list[dict], at: int, generic: set[str] | None = None) -> dic
             unpinned.append(f"{row['file']}:{row['line']} {row['text']}")
         if t["red"] and f["red"]:
             both += 1
-        if t["specific"] and f["specific"] and t["red"] and f["red"]:
-            specific_both += 1
         for value, pin in info.items():
             if pin["red"] and not pin["specific"]:
                 generic_only.append(f"{row['file']}:{row['line']} pinned {value}: {row['text']}")
     return {
-        "conditions": n, "pinned": pinned, "both": both, "specific_both": specific_both,
+        "conditions": n, "pinned": pinned, "both": both,
         "unpinned": unpinned, "generic_only_pins": generic_only, "timeouts": timeouts,
         "generic_tests": sorted(generic), "mutants": 2 * n,
     }  # fmt: skip
@@ -396,10 +408,6 @@ def print_report(rows: list[dict], at: int) -> None:
     print(f"pin rule (one pin red):              {s['pinned']}/{n} = {_pct(s['pinned'], n)}")
     print(f"both values red:                     {s['both']}/{n} = {_pct(s['both'], n)}")
     print(
-        f"both values red, no generic-only pin: {s['specific_both']}/{n} = "
-        f"{_pct(s['specific_both'], n)}"
-    )
-    print(
         f"generic tests (first red test for pins in >= {at} decisions): {len(s['generic_tests'])}"
     )
     for test in s["generic_tests"]:
@@ -413,18 +421,18 @@ def print_report(rows: list[dict], at: int) -> None:
 
 
 def summary_table(rows: list[dict], at: int) -> list[str]:
-    """One line per source file, then the total, with the three ratios' counts."""
+    """One line per source file, then the total, with the counts behind the two ratios."""
     by_file: dict[str, list[dict]] = defaultdict(list)
     for row in rows:
         by_file[row["file"]].append(row)
     out = [
-        "| File | Conditions | Pinned | Both values red | Both, no generic-only pin |",
-        "| --- | ---: | ---: | ---: | ---: |",
+        "| File | Conditions | Pinned | Both values red |",
+        "| --- | ---: | ---: | ---: |",
     ]
     for file, items in [*by_file.items(), ("**Total**", rows)]:
         s = summarize(items, at, generic_tests(rows, at))  # the whole run decides what is generic
         n = s["conditions"]
-        out.append(f"| {file} | {n} | {s['pinned']} | {s['both']} | {s['specific_both']} |")
+        out.append(f"| {file} | {n} | {s['pinned']} | {s['both']} |")
     return [*out, ""]
 
 

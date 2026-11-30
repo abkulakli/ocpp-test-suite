@@ -9,7 +9,7 @@ are left out too.
 ```
 lines and branches 99% (1825 statements, 19 missed; 590 branches, 12 partly covered)
 pinning rule 426 of 426 conditions (100%)
-both values  338 of 426 conditions (79.3%), none of them through a generic-only test
+both values  338 of 426 conditions (79.3%)
 ```
 
 Measured on commit 1cc9d39 by `tools/mcdc_pin.py` (426 conditions, 852 pins, 200 of them re-run
@@ -38,8 +38,10 @@ python tools/mcdc_pin.py markdown pins.json      # the tables below
 * A **generic** test is the first red test for pins in 20 or more different decisions. Four tests
   qualify (listed below). They walk a whole path, so almost any wrong value breaks them, and a pin
   they alone report says little about the condition. Every pin that only a generic test reported
-  was re-run with the four deselected. If that run stayed green the pin is *generic-only* and does
-  not count towards the last column. No pin in the final run was generic-only.
+  was re-run with the four deselected. A pin that no other test notices would be marked "(generic)"
+  in the tables; the final run has none. Other broad tests (whole-run CLI tests, the coverage command end to end) are the
+  first red test for many pins as well, so the both-values figure includes pins that a broad test
+  witnesses.
   The limit of 20 was chosen after a first run showed the break in the counts (24 decisions for
   the fourth test, 13 for the fifth). A limit of 5 would also have flagged the large executor
   tests, which do state both outcomes of the conditions they cover.
@@ -67,27 +69,27 @@ specific tests when it is left out, except one, which got its own test.
 
 ## Per file
 
-| File | Conditions | Pinned | Both values red | Both, no generic-only pin |
-| --- | ---: | ---: | ---: | ---: |
-| _framelog.py | 16 | 16 | 13 | 13 |
-| _hooks.py | 6 | 6 | 5 | 5 |
-| _matching.py | 19 | 19 | 13 | 13 |
-| adapters/__init__.py | 3 | 3 | 3 | 3 |
-| adapters/simitnow.py | 80 | 80 | 67 | 67 |
-| cli.py | 26 | 26 | 23 | 23 |
-| coverage.py | 21 | 21 | 15 | 15 |
-| executor.py | 73 | 73 | 57 | 57 |
-| frames.py | 15 | 15 | 12 | 12 |
-| loader.py | 56 | 56 | 47 | 47 |
-| profile.py | 37 | 37 | 30 | 30 |
-| report/_view.py | 14 | 14 | 8 | 8 |
-| report/junit.py | 8 | 8 | 6 | 6 |
-| report/redact.py | 1 | 1 | 1 | 1 |
-| report/terminal.py | 12 | 12 | 7 | 7 |
-| runner.py | 9 | 9 | 8 | 8 |
-| schemas.py | 9 | 9 | 7 | 7 |
-| templating.py | 21 | 21 | 16 | 16 |
-| **Total** | 426 | 426 | 338 | 338 |
+| File | Conditions | Pinned | Both values red |
+| --- | ---: | ---: | ---: |
+| _framelog.py | 16 | 16 | 13 |
+| _hooks.py | 6 | 6 | 5 |
+| _matching.py | 19 | 19 | 13 |
+| adapters/__init__.py | 3 | 3 | 3 |
+| adapters/simitnow.py | 80 | 80 | 67 |
+| cli.py | 26 | 26 | 23 |
+| coverage.py | 21 | 21 | 15 |
+| executor.py | 73 | 73 | 57 |
+| frames.py | 15 | 15 | 12 |
+| loader.py | 56 | 56 | 47 |
+| profile.py | 37 | 37 | 30 |
+| report/_view.py | 14 | 14 | 8 |
+| report/junit.py | 8 | 8 | 6 |
+| report/redact.py | 1 | 1 | 1 |
+| report/terminal.py | 12 | 12 | 7 |
+| runner.py | 9 | 9 | 8 |
+| schemas.py | 9 | 9 | 7 |
+| templating.py | 21 | 21 | 16 |
+| **Total** | 426 | 426 | 338 |
 
 ## Table
 
