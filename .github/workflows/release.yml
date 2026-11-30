@@ -35,12 +35,11 @@ jobs:
             exit 1
           fi
           floating=false
-          # v1 is the channel the action and the :1 images follow: 0.x and 1.x releases that
-          # are not pre-releases.
-          case "$GITHUB_REF_NAME" in
-            *-*) ;;
-            v0.* | v1.*) floating=true ;;
-          esac
+          # v1 is the channel the action and the :1 images follow: plain 0.x.y and 1.x.y
+          # releases. Anything else (0.2.0rc1, 0.2.0.post1, 2.0.0) leaves the floating tags alone.
+          if [[ "$GITHUB_REF_NAME" =~ ^v[01]\.[0-9]+\.[0-9]+$ ]]; then
+            floating=true
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "floating=$floating" >> "$GITHUB_OUTPUT"
       - name: Install

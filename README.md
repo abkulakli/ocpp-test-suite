@@ -4,7 +4,7 @@ Run YAML test scenarios against your OCPP 1.6 or 2.0.1 central system (CSMS), fr
 
 The suite does not simulate a charge point itself. It tells a simulator what to do (connect, send this message, answer that call) and reads back every frame the simulator saw, in both directions. Every check, schema validation included, runs on that frame log, so a verdict reads the same whichever simulator produced it.
 
-SimItNow is the default simulator. Other simulators plug in through adapters; an adapter is a Python class, and [the guide](docs/writing-an-adapter.md) shows how to write one.
+SimItNow is the default simulator. Other simulators plug in through adapters; an adapter is a Python class, and [the guide](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) shows how to write one.
 
 Today there are 16 scenarios per OCPP version: registration, heartbeat, status notifications, authorization, a full transaction, remote start and stop, reset, configuration (1.6) and variables (2.0.1), trigger message, an unknown action, a malformed frame, and a reconnect. `ocpp-test list --ocpp 1.6` shows them all.
 
@@ -26,6 +26,8 @@ ocpp-test run --csms-url wss://csms.example.com/ocpp --cp-id TEST01 --ocpp 1.6
 ```
 
 Use `--ocpp 2.0.1` for OCPP 2.0.1. Give the URL of your CSMS endpoint without the charge point id; the station adds its own id when it connects.
+
+The command line runs on Linux and macOS. Profile hooks run through `sh -c` and need a POSIX system, so on Windows use the Docker image or the GitHub Action.
 
 ### Docker
 
@@ -49,13 +51,13 @@ The container works in `/work`, so a profile file and the reports live in your c
     SIMITNOW_API_KEY: ${{ secrets.SIMITNOW_API_KEY }}
 ```
 
-To use a `profile:` input, add an `actions/checkout` step first so the file is in the workspace. The action writes `ocpp-test-results/junit.xml` and `ocpp-test-results/report.html`. [examples/github-workflow.yml](examples/github-workflow.yml) is a complete workflow that runs both OCPP versions and uploads the reports. Inputs: `csms-url`, `cp-id`, `ocpp`, `simulator`, `profile`, `select`, `tag`, `lenient`, `security-profile`, `junit` and `html`. Secrets are environment variables, never inputs.
+To use a `profile:` input, add an `actions/checkout` step first so the file is in the workspace. The action writes `ocpp-test-results/junit.xml` and `ocpp-test-results/report.html`. [examples/github-workflow.yml](https://github.com/abkulakli/ocpp-test-suite/blob/main/examples/github-workflow.yml) is a complete workflow that runs both OCPP versions and uploads the reports. Inputs: `csms-url`, `cp-id`, `ocpp`, `simulator`, `profile`, `select`, `tag`, `lenient`, `security-profile`, `junit` and `html`. Secrets are environment variables, never inputs. The Action runs as root, so the report files it writes belong to root; a later cleanup or cache step may need `sudo` to touch them.
 
 Without a profile file, scenarios that need an identifier token or a way to start a CSMS action are skipped, and the rest run. Add a [profile](#profile-and-hooks) with the tokens and hooks you need to run more of them.
 
 ## Your CSMS must be reachable from the internet
 
-The default simulator runs in the cloud, so it connects to your CSMS over the internet. A CSMS on `localhost` or a private network address cannot be reached, and the run stops with a setup error that says so. For local development, put a tunnel in front of your CSMS. [docs/tunnel.md](docs/tunnel.md) shows how.
+The default simulator runs in the cloud, so it connects to your CSMS over the internet. A CSMS on `localhost` or a private network address cannot be reached, and the run stops with a setup error that says so. For local development, put a tunnel in front of your CSMS. [docs/tunnel.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/tunnel.md) shows how.
 
 ## Results and exit codes
 
@@ -92,7 +94,7 @@ hooks:
 
 Some checks need the CSMS to call the station: a remote start, a reset, a variable read. The suite cannot make your CSMS do that, so a hook does it. A hook is a shell command you write, often a `curl` against your CSMS admin API. A scenario whose hook is missing is skipped.
 
-[docs/profile.md](docs/profile.md) lists every key, every hook name and the exact rules hooks follow. [examples/ocpp-test.yaml](examples/ocpp-test.yaml) is a profile to copy.
+[docs/profile.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/profile.md) lists every key, every hook name and the exact rules hooks follow. [examples/ocpp-test.yaml](https://github.com/abkulakli/ocpp-test-suite/blob/main/examples/ocpp-test.yaml) is a profile to copy.
 
 ## Writing scenarios
 
@@ -111,11 +113,11 @@ steps:
       within: 1s
 ```
 
-[docs/writing-scenarios.md](docs/writing-scenarios.md) covers every step type, matching, templating and captures.
+[docs/writing-scenarios.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-scenarios.md) covers every step type, matching, templating and captures.
 
 ## Using another simulator
 
-An adapter is a Python class with a handful of async methods: open a station, send a message, report the frame log. It is registered under the `ocpp_test_suite.adapters` entry-point group, and `--simulator <name>` selects it. Scenarios that need something an adapter cannot do are skipped, not failed. [docs/writing-an-adapter.md](docs/writing-an-adapter.md) has the full contract.
+An adapter is a Python class with a handful of async methods: open a station, send a message, report the frame log. It is registered under the `ocpp_test_suite.adapters` entry-point group, and `--simulator <name>` selects it. Scenarios that need something an adapter cannot do are skipped, not failed. [docs/writing-an-adapter.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) has the full contract.
 
 ## Coverage
 
@@ -169,8 +171,8 @@ ocpp-test-suite is an independent project. It is not affiliated with or endorsed
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/CONTRIBUTING.md).
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache License 2.0. See [LICENSE](https://github.com/abkulakli/ocpp-test-suite/blob/main/LICENSE) and [NOTICE](https://github.com/abkulakli/ocpp-test-suite/blob/main/NOTICE).
