@@ -25,6 +25,8 @@ PROSE_FILES = [
     REPO / "docs" / "writing-scenarios.md",
     REPO / "docs" / "writing-an-adapter.md",
     REPO / "docs" / "tunnel.md",
+    REPO / "docs" / "mcdc-phase1.md",
+    REPO / "docs" / "reviews-phase1.md",
     REPO / "examples" / "ocpp-test.yaml",
     REPO / "examples" / "github-workflow.yml",
     REPO / "action.yml",
