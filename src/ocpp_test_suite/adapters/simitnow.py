@@ -78,11 +78,25 @@ def check_reachable_url(url: str) -> str | None:
     )
 
 
+def _check_api_url(url: str) -> None:
+    try:
+        parts = urlsplit(url)
+        valid = parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        valid = False
+    if not valid:
+        raise AdapterSetupError(
+            f"The SimItNow API URL {url!r} is not valid. Check {BASE_URL_ENV}: it must start "
+            "with https:// (or http://) and name a host."
+        )
+
+
 @dataclass
 class _Station:
     """What the adapter remembers about one station between calls."""
 
     cp_id: str
+    csms_url: str = ""
     cursor: str | None = None
     frames: list[Frame] = field(default_factory=list)
     last_seq: int = 0
@@ -145,23 +159,29 @@ class SimItNowAdapter:
         *,
         poll_interval: float = 0.5,
         connect_timeout: float = 20.0,
+        settle_timeout: float = 5.0,
     ) -> None:
         """Build the adapter.
 
         ``base_url`` defaults to ``SIMITNOW_API_URL`` and then to the public API. ``api_key``
         defaults to ``SIMITNOW_API_KEY``; a missing key is reported when the first station is
         opened, before any request. ``http`` is an optional client to use instead of a private
-        one. ``poll_interval`` and ``connect_timeout`` (seconds) control how a new station is
-        awaited.
+        one. ``poll_interval`` and ``connect_timeout`` (seconds) control how a station is
+        awaited. ``settle_timeout`` is how long a create is retried when the simulator still
+        holds a station id this adapter has just deleted.
         """
         chosen = base_url or os.environ.get(BASE_URL_ENV) or DEFAULT_BASE_URL
+        _check_api_url(chosen)
         self._base_url = chosen.rstrip("/")
         self._api_key = api_key if api_key is not None else os.environ.get(API_KEY_ENV)
         self._http = http
         self._owned: httpx.AsyncClient | None = None
         self._poll_interval = poll_interval
         self._connect_timeout = connect_timeout
+        self._settle_timeout = settle_timeout
         self._stations: dict[str, _Station] = {}
+        #: Ids this adapter deleted; the simulator may take a moment to free them.
+        self._released: set[str] = set()
 
     def capabilities(self) -> frozenset[str]:
         return ALL_CAPABILITIES
@@ -200,6 +220,10 @@ class SimItNowAdapter:
         self, method: str, path: str, *, json: dict | None = None, params: dict | None = None
     ) -> httpx.Response:
         """Send one request. Maps the answers every call shares: bad key and 429."""
+        # The httpx error is only read inside the except blocks and the AdapterSetupError is
+        # raised after them, so the error (whose request holds the key header) is not chained.
+        problem = ""
+        name = ""
         try:
             response = await self._client().request(
                 method,
@@ -208,12 +232,25 @@ class SimItNowAdapter:
                 params=params,
                 headers={API_KEY_HEADER: self._api_key or ""},
             )
+        except httpx.InvalidURL:
+            problem = "url"
+        except httpx.TimeoutException as exc:
+            problem, name = "timeout", type(exc).__name__
         except httpx.HTTPError as exc:
-            # No chaining: the underlying error can carry the request, key header included.
+            problem, name = "network", type(exc).__name__
+        if problem == "url":
+            raise AdapterSetupError(
+                f"The SimItNow API URL {self._base_url!r} is not valid. Check {BASE_URL_ENV}."
+            )
+        if problem == "timeout":
             raise _Unreachable(
-                f"Cannot reach SimItNow at {self._base_url} ({type(exc).__name__}). "
-                "Check your network connection, and SIMITNOW_API_URL if you set it."
-            ) from None
+                f"SimItNow at {self._base_url} timed out ({name}). Try again in a moment."
+            )
+        if problem == "network":
+            raise _Unreachable(
+                f"Cannot reach SimItNow at {self._base_url} ({name}). "
+                f"Check your network connection, and {BASE_URL_ENV} if you set it."
+            )
         if response.status_code in (401, 403):
             raise AdapterSetupError("SimItNow rejected the API key")
         if response.status_code == 429:
@@ -238,8 +275,8 @@ class SimItNowAdapter:
             raise QuotaExceeded(message, plans_url=PLANS_URL)
         if error == "frame_log_limit":
             raise AdapterSetupError(
-                "Your SimItNow account already records the frames of 10 stations, which is "
-                "the most it allows. Stations left over from an earlier interrupted run count "
+                "Your SimItNow account has reached the maximum number of stations whose frames "
+                "can be recorded. Stations left over from an earlier interrupted run count "
                 "too: delete them in the portal at https://www.simitnow.com and run again."
             )
 
@@ -255,9 +292,20 @@ class SimItNowAdapter:
     async def open_station(self, spec: StationSpec) -> str:
         try:
             return await self._open(spec)
-        except Exception:
-            await self._release_client()
+        except BaseException:
+            await asyncio.shield(self._release_client())
             raise
+
+    async def _create(self, cp_id: str, body: dict) -> httpx.Response:
+        """PUT the station. A create that may have arrived anyway is deleted again."""
+        try:
+            response = await self._call("PUT", self._path(cp_id), json=body)
+        except _Unreachable:
+            await self._delete_quietly(cp_id)
+            raise
+        if response.status_code >= 500:
+            await self._delete_quietly(cp_id)  # the create may have gone through before it failed
+        return response
 
     async def _open(self, spec: StationSpec) -> str:
         if not self._api_key:
@@ -277,11 +325,16 @@ class SimItNowAdapter:
         body: dict = {"csmsUrl": spec.csms_url, "protocol": f"ocpp{spec.ocpp}", "frameLog": True}
         if spec.password:
             body["security"] = {"basicAuth": {"password": spec.password}}
-        try:
-            response = await self._call("PUT", self._path(spec.cp_id), json=body)
-        except _Unreachable:
-            await self._delete_quietly(spec.cp_id)  # the create may have arrived anyway
-            raise
+        response = await self._create(spec.cp_id, body)
+        settle_until = time.monotonic() + self._settle_timeout
+        while (
+            response.status_code == 409
+            and spec.cp_id in self._released
+            and time.monotonic() < settle_until
+        ):
+            # The simulator frees an id a moment after the delete is answered.
+            await asyncio.sleep(self._poll_interval)
+            response = await self._create(spec.cp_id, body)
         if response.status_code == 409:
             raise AdapterSetupError(
                 f"A SimItNow station named {spec.cp_id} already exists, probably left by an "
@@ -289,44 +342,54 @@ class SimItNowAdapter:
                 "or use another --cp-id."
             )
         self._expect(response, "create the station", 200, 201)
-        self._stations[spec.cp_id] = _Station(spec.cp_id)
+        self._released.discard(spec.cp_id)
+        station = self._stations[spec.cp_id] = _Station(spec.cp_id, spec.csms_url)
         try:
-            await self._wait_connected(self._stations[spec.cp_id], spec.csms_url)
-        except Exception:
-            await self._delete_quietly(spec.cp_id)
+            await self._await_connection(station, 0, "connect")
+        except BaseException:
+            await asyncio.shield(self._delete_quietly(spec.cp_id))
             raise
         return spec.cp_id
 
-    async def _wait_connected(self, station: _Station, csms_url: str) -> None:
+    async def _await_connection(self, station: _Station, scanned: int, verb: str) -> None:
+        """Poll the frame log until a ``connected`` event follows position ``scanned``.
+
+        Opening a station fails on any ``closed`` event. After a reconnect, a ``closed`` event
+        that carries a close code belongs to the connection that was dropped on purpose and is
+        skipped; one without a code is a failed attempt.
+        """
+        csms_url = station.csms_url
         hint = "If your CSMS is on a private network, see docs/tunnel.md about tunnels."
         deadline = time.monotonic() + self._connect_timeout
-        scanned = 0
         while True:
             await self._refresh(station)
             for frame in station.frames[scanned:]:
+                detail = frame.detail or {}
                 if frame.event == "connected":
                     return
-                if frame.event == "closed":
-                    reason = (frame.detail or {}).get("reason") or "no reason given"
+                if frame.event == "closed" and (verb == "connect" or detail.get("code") is None):
+                    reason = detail.get("reason") or "no reason given"
                     raise AdapterSetupError(
-                        f"The simulator could not connect to your CSMS at {csms_url}: "
+                        f"The simulator could not {verb} to your CSMS at {csms_url}: "
                         f"{self._scrub(str(reason))}. {hint}"
                     )
             scanned = len(station.frames)
             if time.monotonic() >= deadline:
                 raise AdapterSetupError(
-                    f"The simulator did not connect to your CSMS at {csms_url} within "
+                    f"The simulator did not {verb} to your CSMS at {csms_url} within "
                     f"{self._connect_timeout:g} seconds. Check the URL and that the charge "
                     f"point id is known to the CSMS. {hint}"
                 )
             await asyncio.sleep(self._poll_interval)
 
     async def _delete_quietly(self, cp_id: str) -> None:
+        self._released.add(cp_id)
         with contextlib.suppress(Exception):
             await self._call("DELETE", self._path(cp_id))
         self._stations.pop(cp_id, None)
 
     async def close_station(self, handle: str) -> None:
+        self._released.add(handle)
         try:
             response = await self._call("DELETE", self._path(handle))
             if response.status_code != 404:  # 404: the station is already gone
@@ -337,17 +400,23 @@ class SimItNowAdapter:
 
     # --- sending ----------------------------------------------------------------------
 
-    async def _post_message(self, handle: str, body: dict) -> dict:
-        self._station(handle)
-        path = f"{self._path(handle)}/messages"
+    async def _call_while_connecting(
+        self, method: str, path: str, body: dict | None = None
+    ) -> httpx.Response:
+        """Like ``_call``, but a 409 that says the station is still connecting is retried."""
         deadline = time.monotonic() + self._connect_timeout
         while True:
-            response = await self._call("POST", path, json=body)
+            response = await self._call(method, path, json=body)
             connecting = _body(response).get("connectionStatus") == "connecting"
             if response.status_code == 409 and connecting and time.monotonic() < deadline:
                 await asyncio.sleep(self._poll_interval)
                 continue
-            break
+            return response
+
+    async def _post_message(self, handle: str, body: dict) -> dict:
+        self._station(handle)
+        path = f"{self._path(handle)}/messages"
+        response = await self._call_while_connecting("POST", path, body)
         if response.status_code == 409 and _body(response).get("error") == "not_connected":
             raise AdapterSetupError(
                 "The station is not connected to the CSMS, so nothing was sent."
@@ -381,18 +450,29 @@ class SimItNowAdapter:
 
     # --- network control --------------------------------------------------------------
 
-    async def _network(self, handle: str, step: str) -> None:
+    async def _network(self, handle: str, step: str) -> bool:
+        """Switch the station's network; ``False`` means it already was in that state."""
         self._station(handle)
-        response = await self._call("POST", f"{self._path(handle)}/network/{step}")
-        # 409 means the station is already in the wanted state.
-        if response.status_code != 409:
-            self._expect(response, f"{step} the station", 200)
+        response = await self._call_while_connecting("POST", f"{self._path(handle)}/network/{step}")
+        if response.status_code == 409 and "already" in self._detail(response):
+            return False
+        self._expect(response, f"{step} the station", 200)
+        return True
 
     async def disconnect(self, handle: str) -> None:
         await self._network(handle, "disconnect")
 
     async def reconnect(self, handle: str) -> None:
-        await self._network(handle, "connect")
+        """Ask the station to reconnect and return once the CSMS connection is up again.
+
+        The API answers before the WebSocket handshake is done, and a message sent in that
+        window gets ``not_connected``. So wait for the next ``connected`` event.
+        """
+        station = self._station(handle)
+        await self._refresh(station)
+        mark = len(station.frames)
+        if await self._network(handle, "connect"):
+            await self._await_connection(station, mark, "reconnect")
 
     # --- the frame log ----------------------------------------------------------------
 

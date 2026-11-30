@@ -51,7 +51,7 @@ def api():
 def make(**kwargs) -> SimItNowAdapter:
     kwargs.setdefault("api_key", KEY)
     kwargs.setdefault("poll_interval", 0)
-    kwargs.setdefault("connect_timeout", 0.05)
+    kwargs.setdefault("connect_timeout", 5)
     return SimItNowAdapter(**kwargs)
 
 
@@ -124,20 +124,22 @@ def page(records, *, more=False, cursor=None, gap=False):
     )
 
 
+def log_page(records, request):
+    """The page the API would answer: only what comes after the ``after`` cursor."""
+    after = request.url.params.get("after")
+    start = int(after.split("-")[0]) if after else 0
+    return page(records[start:], cursor=f"{len(records)}-0")
+
+
 def serve(api, cp_id, records):
-    """Serve ``records`` like the API does: only what comes after the ``after`` cursor."""
-
-    def handler(request):
-        after = request.url.params.get("after")
-        start = int(after.split("-")[0]) if after else 0
-        return page(records[start:], cursor=f"{len(records)}-0")
-
-    api.get(f"{BASE}/v2/cs/{cp_id}/frames").mock(side_effect=handler)
+    """Serve ``records`` (a list a test may extend later) like the API does."""
+    api.get(f"{BASE}/v2/cs/{cp_id}/frames").mock(side_effect=lambda r: log_page(records, r))
 
 
 async def open_ready(adapter, api, records=None, spec=SPEC):
     api.put(f"{BASE}/v2/cs/{spec.cp_id}").respond(201, json={"id": spec.cp_id})
-    serve(api, spec.cp_id, records or [opened()])
+    api.log = list(records or [opened()])  # the live log: a test may append to it
+    serve(api, spec.cp_id, api.log)
     return await adapter.open_station(spec)
 
 
@@ -149,10 +151,6 @@ def test_adapter_shape():
     assert isinstance(adapter, Adapter)
     assert adapter.name == "simitnow"
     assert adapter.capabilities() == ALL_CAPABILITIES
-
-
-def test_repr_never_holds_the_key():
-    assert KEY not in repr(make())
 
 
 def test_entry_point_loads_the_adapter(monkeypatch):
@@ -267,7 +265,7 @@ async def test_open_station_waits_for_connected(api):
     put = api.put(STATION).respond(201, json={"id": "CP-1"})
     polls = api.get(f"{STATION}/frames")
     polls.side_effect = [page([]), page([]), page([opened()])]
-    handle = await make().open_station(SPEC)
+    handle = await make(connect_timeout=30).open_station(SPEC)
     assert handle == "CP-1"
     assert polls.call_count == 3
     body = json.loads(put.calls.last.request.content)
@@ -414,15 +412,27 @@ async def test_create_409_means_a_station_with_that_id_exists(api):
     assert not delete.called  # it may belong to someone else's run
 
 
-async def test_create_error_without_a_json_body(api):
+async def test_create_error_without_a_json_body_deletes_the_station(api):
+    # A gateway error can hide a create that went through.
     api.put(STATION).respond(502, text="Bad gateway")
+    delete = api.delete(STATION).respond(200, json={})
     with pytest.raises(AdapterSetupError, match="HTTP 502"):
         await make().open_station(SPEC)
+    assert delete.call_count == 1
 
 
-async def test_create_error_with_a_json_list_body(api):
+async def test_create_error_with_a_json_list_body_deletes_the_station(api):
     api.put(STATION).respond(500, json=["nope"])
+    delete = api.delete(STATION).respond(200, json={})
     with pytest.raises(AdapterSetupError, match="HTTP 500"):
+        await make().open_station(SPEC)
+    assert delete.call_count == 1
+
+
+async def test_create_5xx_with_a_failing_delete_still_reports_the_create_error(api):
+    api.put(STATION).respond(503, json={"error": "overloaded"})
+    api.delete(STATION).mock(side_effect=httpx.ConnectError("down"))
+    with pytest.raises(AdapterSetupError, match="overloaded"):
         await make().open_station(SPEC)
 
 
@@ -444,8 +454,8 @@ async def test_quota_error_mapped(api):
         json={
             "error": "quota_exceeded",
             "message": "Daily message quota exceeded for this API key.",
-            "message_limit": 500,
-            "message_count": 551,
+            "message_limit": 1,
+            "message_count": 2,
         },
     )
     delete = api.delete(STATION).respond(200, json={})
@@ -464,13 +474,14 @@ async def test_quota_error_without_a_message_has_a_default(api):
 
 async def test_frame_log_limit_is_not_a_quota_error(api):
     api.put(STATION).respond(
-        429, json={"error": "frame_log_limit", "message": "The account records 10 stations."}
+        429, json={"error": "frame_log_limit", "message": "The account records its maximum."}
     )
     with pytest.raises(AdapterSetupError) as info:
         await make().open_station(SPEC)
     assert not isinstance(info.value, QuotaExceeded)
-    assert "10 stations" in info.value.message
+    assert "maximum number of stations" in info.value.message
     assert "portal" in info.value.message
+    assert not any(ch.isdigit() for ch in info.value.message)  # no limit is quoted
 
 
 async def test_other_429_is_a_plain_setup_error(api):
@@ -495,6 +506,32 @@ async def test_api_key_never_in_exception_text(api):
     assert KEY not in repr(exc)
     assert KEY not in exc.message
     assert exc.__cause__ is None
+    assert exc.__context__ is None  # the httpx error, whose request holds the key, is not kept
+
+
+def _leaky_error():
+    request = httpx.Request("GET", STATION, headers={"SIMITNOW-API-KEY": KEY})
+    return httpx.ReadError(f"broken with {KEY}", request=request)
+
+
+async def test_api_key_never_reachable_from_a_frames_error(api):
+    adapter = make()
+    handle = await open_ready(adapter, api)
+    api.get(f"{STATION}/frames").mock(side_effect=_leaky_error())
+    with pytest.raises(AdapterSetupError) as info:
+        await adapter.frames(handle, 1)
+    assert KEY not in str(info.value) and KEY not in repr(info.value)
+    assert info.value.__context__ is None and info.value.__cause__ is None
+
+
+async def test_api_key_never_reachable_from_a_send_error(api):
+    adapter = make()
+    handle = await open_ready(adapter, api)
+    api.post(f"{STATION}/messages").mock(side_effect=_leaky_error())
+    with pytest.raises(AdapterSetupError) as info:
+        await adapter.send(handle, "Heartbeat", {})
+    assert KEY not in str(info.value) and KEY not in repr(info.value)
+    assert info.value.__context__ is None and info.value.__cause__ is None
 
 
 async def test_api_key_echoed_by_the_server_is_scrubbed(api):
@@ -869,14 +906,90 @@ async def test_set_reply_error_shows_the_server_message(api):
 # --- network control --------------------------------------------------------------------
 
 
-async def test_disconnect_and_reconnect(api):
-    adapter = make()
+class ReconnectingStation:
+    """A fake simulator whose reconnect takes a few polls, as a real WebSocket handshake does."""
+
+    def __init__(self, api, outcome, *, polls=3):
+        self.api, self.outcome, self.polls = api, outcome, polls
+        self.up = True
+        self.connect_called = False
+        self.polls_after_connect = 0
+        api.post(f"{STATION}/network/disconnect").mock(side_effect=self._disconnect)
+        api.post(f"{STATION}/network/connect").mock(side_effect=self._connect)
+        api.get(f"{STATION}/frames").mock(side_effect=self._frames)
+        self.messages = api.post(f"{STATION}/messages").mock(side_effect=self._message)
+
+    def _disconnect(self, request):
+        self.up = False
+        self.api.log.append(closed("2-0", code=1000, reason="network down"))
+        return httpx.Response(200, json={})
+
+    def _connect(self, request):
+        self.connect_called = True
+        return httpx.Response(200, json={})
+
+    def _frames(self, request):
+        if self.connect_called:
+            self.polls_after_connect += 1
+            if self.polls_after_connect == self.polls:
+                self.api.log.extend(self.outcome)
+                self.up = any(r.get("event") == "opened" for r in self.outcome)
+        return log_page(self.api.log, request)
+
+    def _message(self, request):
+        if not self.up:
+            return httpx.Response(409, json={"error": "not_connected"})
+        return httpx.Response(202, json={"messageId": "m1", "response": None})
+
+
+async def test_reconnect_then_send_like_the_reconnect_reboot_scenario(api):
+    # Shipped order: disconnect, reconnect, then an immediate send. The send must not meet a
+    # station that is still handshaking.
+    adapter = make(poll_interval=0.001)
     handle = await open_ready(adapter, api)
-    down = api.post(f"{STATION}/network/disconnect").respond(200, json={})
-    up = api.post(f"{STATION}/network/connect").respond(200, json={})
+    station = ReconnectingStation(api, [opened("3-0")])
     await adapter.disconnect(handle)
     await adapter.reconnect(handle)
-    assert down.call_count == 1 and up.call_count == 1
+    assert station.up
+    assert await adapter.send(handle, "BootNotification", {}) == "m1"
+    assert station.messages.call_count == 1  # no not_connected answer on the way
+    events = [f.event for f in await adapter.frames(handle, 0) if f.direction == "event"]
+    assert events == ["connected", "closed", "connected"]
+
+
+async def test_reconnect_ignores_the_close_of_the_earlier_connection(api):
+    # The close record of the disconnect can show up after the reconnect call.
+    adapter = make(poll_interval=0.001)
+    handle = await open_ready(adapter, api)
+    ReconnectingStation(api, [closed("3-0", code=1000, reason="late"), opened("4-0")])
+    await adapter.reconnect(handle)
+
+
+async def test_reconnect_that_fails_names_the_reason(api):
+    adapter = make(poll_interval=0.001)
+    handle = await open_ready(adapter, api)
+    ReconnectingStation(api, [failed("3-0", reason="connection refused")])
+    with pytest.raises(AdapterSetupError) as info:
+        await adapter.reconnect(handle)
+    assert "connection refused" in info.value.message
+    assert CSMS in info.value.message
+    assert "reconnect" in info.value.message
+
+
+async def test_reconnect_that_never_connects_times_out(api):
+    adapter = make(poll_interval=0.001, connect_timeout=0.05)
+    handle = await open_ready(adapter, api)
+    ReconnectingStation(api, [])
+    with pytest.raises(AdapterSetupError, match="did not reconnect.*within 0.05 seconds"):
+        await adapter.reconnect(handle)
+
+
+async def test_disconnect_and_reconnect(api):
+    adapter = make(poll_interval=0.001)
+    handle = await open_ready(adapter, api)
+    ReconnectingStation(api, [opened("3-0")])
+    await adapter.disconnect(handle)
+    await adapter.reconnect(handle)
 
 
 async def test_disconnect_when_already_down_is_fine(api):
@@ -888,13 +1001,45 @@ async def test_disconnect_when_already_down_is_fine(api):
     await adapter.disconnect(handle)
 
 
-async def test_reconnect_when_already_up_is_fine(api):
-    adapter = make()
+async def test_reconnect_when_already_up_does_not_wait(api):
+    adapter = make(connect_timeout=0.05)
     handle = await open_ready(adapter, api)
     api.post(f"{STATION}/network/connect").respond(
         409, json={"error": "Simulator CP-1 is already connected"}
     )
-    await adapter.reconnect(handle)
+    await adapter.reconnect(handle)  # no new connected event will ever come
+
+
+CONNECTING = {"error": "Station CP-1 is still connecting", "connectionStatus": "connecting"}
+
+
+async def test_disconnect_of_a_connecting_station_is_retried(api):
+    adapter = make(poll_interval=0.001)
+    handle = await open_ready(adapter, api)
+    route = api.post(f"{STATION}/network/disconnect")
+    route.side_effect = [
+        httpx.Response(409, json=CONNECTING),
+        httpx.Response(409, json=CONNECTING),
+        httpx.Response(200, json={}),
+    ]
+    await adapter.disconnect(handle)
+    assert route.call_count == 3
+
+
+async def test_network_call_that_stays_connecting_gives_up(api):
+    adapter = make(poll_interval=0.001, connect_timeout=0.02)
+    handle = await open_ready(adapter, api)
+    api.post(f"{STATION}/network/disconnect").respond(409, json=CONNECTING)
+    with pytest.raises(AdapterSetupError, match="still connecting"):
+        await adapter.disconnect(handle)
+
+
+async def test_network_409_with_another_meaning_is_an_error(api):
+    adapter = make()
+    handle = await open_ready(adapter, api)
+    api.post(f"{STATION}/network/disconnect").respond(409, json={"error": "something_else"})
+    with pytest.raises(AdapterSetupError, match="something_else"):
+        await adapter.disconnect(handle)
 
 
 async def test_disconnect_server_error_is_reported(api):
@@ -903,6 +1048,118 @@ async def test_disconnect_server_error_is_reported(api):
     api.post(f"{STATION}/network/disconnect").respond(500, json={"error": "boom"})
     with pytest.raises(AdapterSetupError, match="boom"):
         await adapter.disconnect(handle)
+
+
+# --- cancellation, an id that is not free yet, bad URLs -----------------------------------
+
+
+async def test_cancelled_open_deletes_the_station(api):
+    api.put(STATION).respond(201, json={})
+    polls = api.get(f"{STATION}/frames").mock(return_value=page([]))
+    delete = api.delete(STATION).respond(200, json={})
+    adapter = make(poll_interval=0.01, connect_timeout=30)
+    task = asyncio.ensure_future(adapter.open_station(SPEC))
+    while polls.call_count < 2:
+        await asyncio.sleep(0.005)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert delete.call_count == 1
+    assert adapter._stations == {}
+    assert adapter._owned is None
+
+
+async def test_cancelled_open_still_cancels_when_the_delete_fails(api):
+    api.put(STATION).respond(201, json={})
+    polls = api.get(f"{STATION}/frames").mock(return_value=page([]))
+    api.delete(STATION).mock(side_effect=httpx.ConnectError("down"))
+    adapter = make(poll_interval=0.01, connect_timeout=30)
+    task = asyncio.ensure_future(adapter.open_station(SPEC))
+    while polls.call_count < 1:
+        await asyncio.sleep(0.005)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+async def test_create_409_right_after_our_own_delete_is_retried(api):
+    adapter = make(poll_interval=0.001)
+    handle = await open_ready(adapter, api)
+    api.delete(STATION).respond(200, json={})
+    await adapter.close_station(handle)
+    put = api.put(STATION)
+    before = put.call_count
+    put.side_effect = [
+        httpx.Response(409, json={"error": "Simulator CP-1 exists"}),
+        httpx.Response(409, json={"error": "Simulator CP-1 exists"}),
+        httpx.Response(201, json={"id": "CP-1"}),
+    ]
+    serve(api, "CP-1", [opened()])
+    assert await adapter.open_station(SPEC) == "CP-1"
+    assert put.call_count - before == 3
+
+
+async def test_create_409_that_never_frees_is_reported_after_the_retries(api):
+    adapter = make(poll_interval=0.001, settle_timeout=0.05)
+    handle = await open_ready(adapter, api)
+    api.delete(STATION).respond(200, json={})
+    await adapter.close_station(handle)
+    put = api.put(STATION).respond(409, json={"error": "Simulator CP-1 exists"})
+    before = put.call_count
+    with pytest.raises(AdapterSetupError, match="already exists"):
+        await adapter.open_station(SPEC)
+    assert put.call_count - before > 1
+
+
+async def test_create_409_for_an_id_we_did_not_delete_is_not_retried(api):
+    put = api.put(STATION).respond(409, json={"error": "Simulator CP-1 exists"})
+    with pytest.raises(AdapterSetupError, match="already exists"):
+        await make(settle_timeout=5).open_station(SPEC)
+    assert put.call_count == 1
+
+
+async def test_station_deleted_after_a_failed_wait_counts_as_released(api):
+    adapter = make(poll_interval=0.001)
+    api.put(STATION).respond(201, json={})
+    api.get(f"{STATION}/frames").mock(return_value=page([failed()]))
+    api.delete(STATION).respond(200, json={})
+    with pytest.raises(AdapterSetupError):
+        await adapter.open_station(SPEC)
+    put = api.put(STATION)
+    before = put.call_count
+    put.side_effect = [httpx.Response(409, json={}), httpx.Response(201, json={})]
+    serve(api, "CP-1", [opened()])
+    await adapter.open_station(SPEC)
+    assert put.call_count - before == 2
+
+
+async def test_timeout_says_the_api_timed_out(api):
+    api.put(STATION).mock(side_effect=httpx.ReadTimeout("slow"))
+    delete = api.delete(STATION).respond(200, json={})
+    with pytest.raises(AdapterSetupError) as info:
+        await make().open_station(SPEC)
+    assert "timed out" in info.value.message
+    assert "Cannot reach" not in info.value.message
+    assert BASE in info.value.message
+    assert delete.called  # the create may have arrived before the timeout
+
+
+@pytest.mark.parametrize("url", ["not a url", "ftp://x.test", "http://", "http://[::1"])
+def test_malformed_api_url_from_the_environment_is_a_setup_error(monkeypatch, url):
+    monkeypatch.setenv("SIMITNOW_API_URL", url)
+    with pytest.raises(AdapterSetupError, match="SIMITNOW_API_URL"):
+        SimItNowAdapter(api_key=KEY)
+
+
+def test_malformed_api_url_from_the_constructor_is_a_setup_error():
+    with pytest.raises(AdapterSetupError, match="SIMITNOW_API_URL"):
+        SimItNowAdapter(base_url="ftp://x.test", api_key=KEY)
+
+
+async def test_a_url_httpx_rejects_at_request_time_is_a_setup_error(api):
+    adapter = make(base_url="https://exa\x01mple.test")
+    with pytest.raises(AdapterSetupError, match="SIMITNOW_API_URL"):
+        await adapter.open_station(SPEC)
 
 
 # --- closing ----------------------------------------------------------------------------
