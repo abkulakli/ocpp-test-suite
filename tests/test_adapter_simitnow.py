@@ -897,9 +897,10 @@ async def test_set_reply_error_shows_the_server_message(api):
     adapter = make()
     handle = await open_ready(adapter, api)
     api.put(f"{STATION}/replies/Reset").respond(
-        400, json={"error": "too_many_replies", "message": "A station can have 50 replies."}
+        400,
+        json={"error": "too_many_replies", "message": "A station can have only so many replies."},
     )
-    with pytest.raises(AdapterSetupError, match="50 replies"):
+    with pytest.raises(AdapterSetupError, match="only so many replies"):
         await adapter.set_reply(handle, "Reset", {"status": "Accepted"})
 
 
