@@ -88,6 +88,8 @@ def test_missing_explicit_path_names_it(tmp_path):
         "hooks_timeout: -1\n",
         "expected_boot_status: ''\n",
         "security_profile: 7\n",
+        "security_profile: 4\n",
+        "security_profile: -1\n",
     ],
 )
 def test_invalid_values_are_setup_errors(tmp_path, text):
@@ -214,3 +216,8 @@ def test_id_token_values_must_still_be_non_empty_strings(tmp_path, text):
     with pytest.raises(SetupError) as info:
         load_profile(write(tmp_path, text))
     assert "id_tokens" in info.value.message
+
+
+@pytest.mark.parametrize("level", [0, 1, 2, 3])
+def test_every_security_profile_the_docs_list_is_accepted(tmp_path, level):
+    assert load_profile(write(tmp_path, f"security_profile: {level}\n")).security_profile == level

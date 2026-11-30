@@ -19,7 +19,7 @@ README = (REPO / "README.md").read_text(encoding="utf-8")
 SOURCE_URL = "https://github.com/abkulakli/ocpp-test-suite"
 
 
-# -- metadata the package index shows ----------------------------------------------------------
+# -- metadata the package index shows ----
 
 
 def test_the_project_has_urls_keywords_and_classifiers():
@@ -58,7 +58,7 @@ def test_readme_says_the_actions_report_files_belong_to_root():
     assert "belong to root" in " ".join(action.split())
 
 
-# -- files that must not be in the public tree ----------------------------------------------------
+# -- files that must not be in the public tree ----
 
 
 def test_the_red_run_transcript_is_not_shipped():
@@ -70,7 +70,7 @@ def test_dockerignore_names_no_internal_tool_directory():
     assert ".superpowers" not in lines
 
 
-# -- the release script ---------------------------------------------------------------------------
+# -- the release script ----
 
 
 def _check_script() -> str:
@@ -127,3 +127,32 @@ def test_only_plain_0x_and_1x_releases_move_the_floating_tag(tmp_path, tag, floa
 def test_a_tag_that_differs_from_the_package_version_stops_the_release(tmp_path):
     code, values = _run_release_check(tmp_path, "v0.2.0", "0.1.0")
     assert code != 0 and "floating" not in values
+
+
+# -- the Dockerfile, read without its comments ----
+
+
+def _dockerfile_instructions() -> list[str]:
+    """Instructions with comments dropped and backslash continuations joined."""
+    text = "\n".join(
+        line
+        for line in (REPO / "Dockerfile").read_text().splitlines()
+        if not line.lstrip().startswith("#")
+    )
+    return [
+        " ".join(part.split()) for part in re.sub(r"\\\n", " ", text).splitlines() if part.strip()
+    ]
+
+
+def test_the_default_image_really_drops_root_in_an_instruction_not_a_comment():
+    instructions = _dockerfile_instructions()
+    last_from = max(i for i, line in enumerate(instructions) if line.startswith("FROM "))
+    assert "USER ocpp" in instructions[last_from:]
+    assert instructions[last_from].endswith("AS cli")
+
+
+def test_the_base_image_installs_curl_and_the_ca_bundle_in_an_instruction_not_a_comment():
+    installs = [line for line in _dockerfile_instructions() if "apt-get install" in line]
+    assert len(installs) == 1
+    packages = installs[0].split("--no-install-recommends")[1].split("&&")[0].split()
+    assert {"ca-certificates", "curl"} <= set(packages)
