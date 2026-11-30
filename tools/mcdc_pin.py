@@ -355,8 +355,9 @@ def _best(failed: list[str], generic: set[str]) -> str:
     return (specific or failed)[0]
 
 
-def summarize(rows: list[dict], at: int) -> dict:
-    generic = generic_tests(rows, at)
+def summarize(rows: list[dict], at: int, generic: set[str] | None = None) -> dict:
+    """The counts for ``rows``; ``generic`` defaults to the tests these rows make generic."""
+    generic = generic_tests(rows, at) if generic is None else generic
     n = len(rows)
     pinned = both = specific_both = 0
     unpinned: list[str] = []
@@ -411,12 +412,28 @@ def print_report(rows: list[dict], at: int) -> None:
         print(f"  {line}")
 
 
+def summary_table(rows: list[dict], at: int) -> list[str]:
+    """One line per source file, then the total, with the three ratios' counts."""
+    by_file: dict[str, list[dict]] = defaultdict(list)
+    for row in rows:
+        by_file[row["file"]].append(row)
+    out = [
+        "| File | Conditions | Pinned | Both values red | Both, no generic-only pin |",
+        "| --- | ---: | ---: | ---: | ---: |",
+    ]
+    for file, items in [*by_file.items(), ("**Total**", rows)]:
+        s = summarize(items, at, generic_tests(rows, at))  # the whole run decides what is generic
+        n = s["conditions"]
+        out.append(f"| {file} | {n} | {s['pinned']} | {s['both']} | {s['specific_both']} |")
+    return [*out, ""]
+
+
 def markdown(rows: list[dict], at: int) -> str:
     generic = generic_tests(rows, at)
     by_file: dict[str, list[dict]] = defaultdict(list)
     for row in rows:
         by_file[row["file"]].append(row)
-    out: list[str] = []
+    out: list[str] = summary_table(rows, at)
     for file, items in by_file.items():
         out += [
             f"### {file}", "",

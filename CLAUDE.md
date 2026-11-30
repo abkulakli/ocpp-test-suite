@@ -54,7 +54,10 @@ src/ocpp_test_suite/
   coverage.py     requirements matrix and the coverage command
 tests/            pytest suite
 coverage/         requirements matrices (v16.yaml, v201.yaml); tools/extract_req_ids.py lists ids
-docs/              user guides (profile, writing scenarios, writing an adapter, tunnel)
+tools/            maintainer scripts: extract_req_ids.py, sync_schemas.py (copies the ocpp schemas, checks
+                  NOTICE), mcdc_pin.py (the pin harness behind docs/mcdc-phase1.md)
+docs/              user guides (profile, writing scenarios, writing an adapter, tunnel); mcdc-phase1.md and
+                   reviews-phase1.md hold the MC/DC table and the review results
 examples/          a profile and a GitHub workflow to copy
 action.yml         Docker GitHub Action; docker/action-entrypoint.sh maps its inputs to flags
 Dockerfile         stages: base, action (root, for the Action), cli (non-root, default)
