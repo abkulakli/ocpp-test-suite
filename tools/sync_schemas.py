@@ -14,10 +14,28 @@ import sys
 from pathlib import Path
 
 VERSIONS = ("v16", "v201")
-DEST = Path(__file__).resolve().parent.parent / "src" / "ocpp_test_suite" / "schemas"
+ROOT = Path(__file__).resolve().parent.parent
+DEST = ROOT / "src" / "ocpp_test_suite" / "schemas"
+NOTICE = ROOT / "NOTICE"
+MIT_MARKERS = (
+    "Permission is hereby granted, free of charge",
+    "Copyright (c) 2019 The Mobility House",
+)
+
+
+def check_notice(notice: Path = NOTICE) -> None:
+    """Stop unless NOTICE carries the MIT text and holder line the copied schemas need."""
+    try:
+        text = notice.read_text(encoding="utf-8")
+    except OSError as exc:
+        sys.exit(f"NOTICE must hold the MIT licence of the ocpp package: cannot read it: {exc}")
+    missing = [m for m in MIT_MARKERS if m not in text]
+    if missing:
+        sys.exit(f"NOTICE must hold the MIT licence of the ocpp package; missing: {missing[0]!r}")
 
 
 def sync(dest: Path = DEST) -> dict[str, int]:
+    check_notice()
     try:
         import ocpp
     except ImportError:
