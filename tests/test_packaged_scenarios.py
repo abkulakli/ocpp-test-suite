@@ -356,7 +356,7 @@ def test_v201_request_start_does_not_pin_the_token(v201):
 
 @pytest.mark.parametrize(
     ("name", "ref"),
-    [("reset_on_idle", "B11"), ("reset_with_transaction", "B12.FR.02")],
+    [("reset_on_idle", "B11"), ("reset_with_transaction", "B12")],
 )
 def test_v201_reset_scenarios_accept_either_reset_type(v201, name, ref):
     scenario = by_id(v201, f"v201.provisioning.{name}")
@@ -460,3 +460,35 @@ def test_v201_request_start_cites_the_remote_start_first_use_case(v201):
 )
 def test_v201_rpc_scenarios_cite_the_ocpp_j_sections(v201, name, refs):
     assert refs <= set(by_id(v201, f"v201.rpc.{name}").spec_refs)
+
+
+# Requirements that bind only the charging station. The scenarios drive a simulated station, so
+# they could only show that the CSMS accepts what the simulator sent, not that the requirement
+# holds. A requirement counts as covered only when a scenario checks the CSMS's own behavior.
+STATION_SIDE_REFS = ("B01.FR.03", "B01.FR.05", "G01.FR.03", "G01.FR.04", "B12.FR.02")
+
+
+def test_no_scenario_cites_a_requirement_that_binds_only_the_station(v201):
+    cited = {ref for scenario in v201 for ref in scenario.spec_refs}
+    assert not cited & set(STATION_SIDE_REFS)
+
+
+def test_the_use_cases_those_requirements_belong_to_are_still_cited(v201):
+    cited = {ref for scenario in v201 for ref in scenario.spec_refs}
+    assert {"B01", "B12", "G01"} <= cited
+
+
+def test_the_coverage_docs_say_a_requirement_needs_the_csms_side_checked():
+    from pathlib import Path
+
+    from ocpp_test_suite.coverage import render_markdown
+
+    repo = Path(__file__).resolve().parents[1]
+    rule = "only when a scenario checks the CSMS's behavior"
+    assert rule in render_markdown({})
+    assert rule in (repo / "README.md").read_text(encoding="utf-8")
+    for name in ("v16.yaml", "v201.yaml"):
+        header = (repo / "coverage" / name).read_text(encoding="utf-8").split("requirements:")[0]
+        assert rule in " ".join(header.replace("# ", " ").split()), name
+    guide = (repo / "docs" / "writing-scenarios.md").read_text(encoding="utf-8")
+    assert "only when the scenario checks the CSMS's behavior" in " ".join(guide.split())

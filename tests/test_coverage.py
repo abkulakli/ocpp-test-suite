@@ -138,7 +138,7 @@ def test_markdown_counts():
     assert "| Data types (cited sections only) (not in the total) | 1 | 1 | 100% | 0 |" in text
     assert text.index("| Data types") > total_at
     assert "separate rows" in text
-    assert "covered by a scenario" in text
+    assert "counts as covered only when a scenario checks" in text
 
 
 def test_blocks_of_ocpp_201_are_the_functional_block_letters():
@@ -225,7 +225,7 @@ def test_the_committed_matrices_and_readme_pass_check():
 def test_the_readme_block_uses_neutral_wording():
     block = (REPO / "README.md").read_text(encoding="utf-8")
     block = block.split("<!-- coverage:start -->")[1].split("<!-- coverage:end -->")[0]
-    assert "covered by a scenario" in block
+    assert "counts as covered only when a scenario checks" in block
     for word in ("certified", "complian", "official"):
         assert word not in block.lower()
 

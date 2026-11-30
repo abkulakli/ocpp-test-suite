@@ -37,7 +37,7 @@ means it passed.
 | M9 | The adapter name appears in the terminal header and the HTML meta line. | Deferred. It is data about the run. |
 | M10 | The README commands and the Docker command are never executed or parsed by a test. | **Fixed** in ac26825: the commands are parsed with the real option definitions, the Docker mount is held against the Dockerfile. |
 | M11 | `gap` events from the simulator are ignored silently. | Deferred. |
-| M12 | Station-side requirements are cited as covered where a scenario only checks that the CSMS accepts the traffic (B01.FR.03, B01.FR.05, G01.FR.03, G01.FR.04, B12.FR.02). | **Open, needs a decision.** Either document what "covered" means or drop those refs. Not changed. |
+| M12 | Station-side requirements are cited as covered where a scenario only checks that the CSMS accepts the traffic (B01.FR.03, B01.FR.05, G01.FR.03, G01.FR.04, B12.FR.02). | **Fixed** in the commit that follows this page's previous version: the five refs are dropped (every other FR ref the scenarios cite was checked against the specification text and binds the CSMS or both sides), the README coverage section, the matrix headers and the scenario guide say a requirement counts as covered only when a scenario checks the CSMS's behavior for it, and tests hold both. Coverage moved from 33 to 28 of 1292 for OCPP 2.0.1 (B Provisioning 9 to 6, G Availability 5 to 3); OCPP 1.6 is unchanged at 16 of 60. |
 | M13 | The source distribution includes `tests/` but not the files some tests read. | Deferred. |
 | M14 | Hooks need a POSIX system. | **Fixed** in f5da081: README says so and the package carries the POSIX classifier. |
 | M15 | The HTML report prints the whole `--csms-url`, including a query token. | Deferred. |

@@ -41,7 +41,7 @@ steps:
 | `id` | yes | `<v16\|v201>.<group>.<name>`: lower-case letters, digits and underscores. It starts with `v16.` or `v201.`, matching the version folder the file sits in. The group in the id is not tied to a folder name. |
 | `title` | yes | One line for the report. |
 | `ocpp` | yes | `"1.6"` or `"2.0.1"`, matching the folder. |
-| `spec_refs` | yes | The requirements the scenario checks, by id or section number (`B01`, `F03.FR.01`, `1.6:4.8`). Cite them; do not copy specification text into a scenario. |
+| `spec_refs` | yes | The requirements the scenario checks, by id or section number (`B01`, `F03.FR.01`, `1.6:4.8`). Cite them; do not copy specification text into a scenario. Cite a requirement only when the scenario checks the CSMS's behavior for it: a requirement that binds only the charging station is not covered by a scenario that merely sends the simulator's traffic to the CSMS. |
 | `summary` | yes | One sentence in your own words saying what passes. |
 | `tags` | no | Words you can select with `--tag`. |
 | `requires` | no | Profile keys the scenario needs, such as `id_token.valid` or `hooks.remote_start`. A missing key skips the scenario. A `trigger` step adds its hook to this list on its own. |

@@ -1,7 +1,7 @@
 id: v201.provisioning.reset_with_transaction
 title: The central system can reset a station that has a transaction running
 ocpp: "2.0.1"
-spec_refs: [B12, B12.FR.02]
+spec_refs: [B12]
 summary: With a transaction running, the central system sends a Reset request of type OnIdle or Immediate after the trigger hook runs, and the station then reports the transaction as ended.
 tags: [provisioning, remote, transaction]
 requires: [id_token.valid, hooks.reset_with_transaction]

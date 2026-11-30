@@ -1,7 +1,7 @@
 id: v201.provisioning.boot_accepted
 title: Station registration is accepted
 ocpp: "2.0.1"
-spec_refs: [B01, B01.FR.02, B01.FR.05]
+spec_refs: [B01, B01.FR.02]
 summary: The central system accepts a booting station and acknowledges the connector status report it sends right after.
 tags: [provisioning]
 steps:

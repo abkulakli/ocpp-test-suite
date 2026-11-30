@@ -166,7 +166,9 @@ def summarize(version: str, matrix: dict[str, Requirement], cited: set[str]) -> 
 def render_markdown(tables: dict[str, list[BlockRow]]) -> str:
     """The README block body: one table per OCPP version."""
     parts = [
-        "A requirement is covered by a scenario when at least one packaged scenario cites it. "
+        "A requirement counts as covered only when a scenario checks the CSMS's behavior for it. "
+        "A packaged scenario cites exactly the requirements it checks, so a requirement that "
+        "binds only the charging station is never cited. "
         "Requirements marked not wire-testable are counted apart and left out of the totals. "
         "In the OCPP 2.0.1 tables a use case and each of its functional requirements are "
         "separate rows, so the totals count both. A row listed below a total is not part of it.",

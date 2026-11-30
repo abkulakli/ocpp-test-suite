@@ -5,6 +5,9 @@
 # "B01") and their requirement ids ("B01.FR.01"). "FR.NN" is a requirement of the generic
 # requirements section of the same part, and "OCPP-J:<section>" is a section of the OCPP-J 2.0.1
 # guide (the RPC rules).
+# A requirement counts as covered only when a scenario checks the CSMS's behavior for it; a
+# requirement that binds only the charging station is never cited, however the scenario's traffic
+# looks to the CSMS.
 requirements:
   "A01": {status: planned}
   "A01.FR.01": {status: planned}

@@ -4,6 +4,9 @@
 # a one-line reason. Refs are "1.6:<section>" for the OCPP 1.6 specification (edition 2, operations
 # chapters 4 and 5 and the data type sections a scenario cites) and "1.6J:<section>" for the OCPP-J
 # 1.6 guide (the RPC rules).
+# A requirement counts as covered only when a scenario checks the CSMS's behavior for it; a
+# requirement that binds only the charging station is never cited, however the scenario's traffic
+# looks to the CSMS.
 requirements:
   "1.6:4.1": {}
   "1.6:4.2": {}
