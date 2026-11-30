@@ -1,0 +1,70 @@
+#!/bin/sh
+# Trigger hooks for CitrineOS (OCPP 2.0.1). Each hook asks CitrineOS's REST API to send one
+# CSMS request to the charge point; the profile in nightly/profiles/citrineos.yaml calls this
+# script.
+#
+#   nightly/hooks/citrineos.sh <hook name>
+#
+# Inputs from ocpp-test: OCPP_CP_ID, OCPP_EVSE_ID, OCPP_CONNECTOR_ID, OCPP_ID_TOKEN,
+# OCPP_TRANSACTION_ID. Optional input from you: CITRINEOS_API (default http://127.0.0.1:18080).
+#
+# CitrineOS answers "sent" as soon as it has written the call to the station's socket, not when
+# the station replied, so this script returns at that point; the suite then waits for the call
+# to show up in the frame log. It exits 1 when CitrineOS refused the request or says the call
+# was not sent (for example the station is not connected).
+set -eu
+hook=${1:?usage: citrineos.sh <hook name>}
+base=${CITRINEOS_API:-http://127.0.0.1:18080}
+cp=${OCPP_CP_ID:?OCPP_CP_ID is set by ocpp-test}
+evse=${OCPP_EVSE_ID:-1}
+connector=${OCPP_CONNECTOR_ID:-1}
+tenant=1
+
+case "$hook" in
+  request_start)
+    path=evdriver/requestStartTransaction
+    body=$(printf '{"remoteStartId":%s,"evseId":%s,"idToken":{"idToken":"%s","type":"ISO14443"}}' \
+      "$(date +%s)" "$evse" "${OCPP_ID_TOKEN:?no id token}") ;;
+  request_stop)
+    path=evdriver/requestStopTransaction
+    body=$(printf '{"transactionId":"%s"}' "${OCPP_TRANSACTION_ID:?no transaction is running}") ;;
+  reset_on_idle)
+    path=configuration/reset
+    body='{"type":"OnIdle"}' ;;
+  reset_with_transaction)
+    path=configuration/reset
+    body='{"type":"Immediate"}' ;;
+  get_variables)
+    path=monitoring/getVariables
+    body='{"getVariableData":[{"component":{"name":"OCPPCommCtrlr"},"variable":{"name":"HeartbeatInterval"}}]}' ;;
+  set_variables)
+    path=monitoring/setVariables
+    body='{"setVariableData":[{"attributeValue":"300","component":{"name":"OCPPCommCtrlr"},"variable":{"name":"HeartbeatInterval"}}]}' ;;
+  trigger_status_notification)
+    path=configuration/triggerMessage
+    body=$(printf '{"requestedMessage":"StatusNotification","evse":{"id":%s,"connectorId":%s}}' "$evse" "$connector") ;;
+  *)
+    echo "citrineos.sh: unknown hook '$hook'" >&2
+    exit 2 ;;
+esac
+
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+code=$(curl -sS -m 20 -o "$out" -w '%{http_code}' -H 'Content-Type: application/json' -d "$body" \
+  "$base/ocpp/2.0.1/$path?identifier=$cp&tenantId=$tenant") || {
+  echo "citrineos.sh: $path: no answer from $base" >&2
+  exit 1
+}
+if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+  echo "citrineos.sh: $path: HTTP $code: $(head -c 300 "$out")" >&2
+  exit 1
+fi
+python3 -I - "$out" "$path" <<'PY'
+import json, sys
+
+path, name = sys.argv[1:3]
+reply = json.load(open(path))
+if not reply or not all(item.get("success") for item in reply):
+    print(f"citrineos.sh: {name}: {json.dumps(reply)[:300]}", file=sys.stderr)
+    sys.exit(1)
+PY

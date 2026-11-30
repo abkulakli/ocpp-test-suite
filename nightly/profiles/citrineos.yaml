@@ -1,0 +1,30 @@
+# Profile for the CitrineOS rig (OCPP 2.0.1). Run `ocpp-test` from the repository root: the
+# hooks are relative paths. Setup: nightly/README.md.
+station:
+  vendor: OpenOCPPTest
+  model: VirtualCP
+  serial: OTS-CITRINE-1
+
+# CitrineOS accepts only hexadecimal ISO14443 tokens (8 or 14 characters). nightly/citrineos/seed.sh
+# adds the valid one; the invalid one is well-formed and unknown, which CitrineOS answers with
+# Unknown.
+id_tokens:
+  valid: A1B2C3D4
+  invalid: 0BADF00D
+id_token_type: ISO14443
+
+connector_id: 1
+evse_id: 1
+expected_boot_status: Accepted
+
+default_timeout: 10
+hooks_timeout: 30
+
+hooks:
+  request_start: nightly/hooks/citrineos.sh request_start
+  request_stop: nightly/hooks/citrineos.sh request_stop
+  reset_on_idle: nightly/hooks/citrineos.sh reset_on_idle
+  reset_with_transaction: nightly/hooks/citrineos.sh reset_with_transaction
+  get_variables: nightly/hooks/citrineos.sh get_variables
+  set_variables: nightly/hooks/citrineos.sh set_variables
+  trigger_status_notification: nightly/hooks/citrineos.sh trigger_status_notification

@@ -1,0 +1,69 @@
+#!/bin/sh
+# Trigger hooks for SteVe (OCPP 1.6J). Each hook asks SteVe's REST API to send one CSMS
+# request to the charge point; the profile in nightly/profiles/steve.yaml calls this script.
+#
+#   nightly/hooks/steve.sh <hook name>
+#
+# Inputs from ocpp-test: OCPP_CP_ID, OCPP_CONNECTOR_ID, OCPP_ID_TOKEN, OCPP_TRANSACTION_ID.
+# Inputs from you: STEVE_PASSWORD (required; the password you started the stack with) and
+# STEVE_URL (default http://127.0.0.1:18180/steve).
+#
+# SteVe's API answers after the station has replied, so this script returns once the station
+# answered or the 20 second limit ran out. It exits 1 when SteVe could not send the request
+# (station not connected) or the station answered with an error.
+set -eu
+hook=${1:?usage: steve.sh <hook name>}
+base=${STEVE_URL:-http://127.0.0.1:18180/steve}
+: "${STEVE_PASSWORD:?export STEVE_PASSWORD (the password the SteVe stack was started with)}"
+cp=${OCPP_CP_ID:?OCPP_CP_ID is set by ocpp-test}
+connector=${OCPP_CONNECTOR_ID:-1}
+
+case "$hook" in
+  remote_start)
+    op=RemoteStartTransaction
+    body=$(printf '{"chargeBoxIdList":["%s"],"idTag":"%s","connectorId":%s}' "$cp" "${OCPP_ID_TOKEN:?no id token}" "$connector") ;;
+  remote_stop)
+    op=RemoteStopTransaction
+    body=$(printf '{"chargeBoxIdList":["%s"],"transactionId":%s}' "$cp" "${OCPP_TRANSACTION_ID:?no transaction is running}") ;;
+  reset_soft)
+    op=Reset
+    body=$(printf '{"chargeBoxIdList":["%s"],"resetType":"Soft"}' "$cp") ;;
+  reset_hard)
+    op=Reset
+    body=$(printf '{"chargeBoxIdList":["%s"],"resetType":"Hard"}' "$cp") ;;
+  get_configuration)
+    op=GetConfiguration
+    body=$(printf '{"chargeBoxIdList":["%s"]}' "$cp") ;;
+  change_configuration)
+    op=ChangeConfiguration
+    body=$(printf '{"chargeBoxIdList":["%s"],"keyType":"PREDEFINED","confKey":"HeartbeatInterval","value":"300"}' "$cp") ;;
+  trigger_status_notification)
+    op=TriggerMessage
+    body=$(printf '{"chargeBoxIdList":["%s"],"triggerMessage":"StatusNotification","connectorId":%s}' "$cp" "$connector") ;;
+  *)
+    echo "steve.sh: unknown hook '$hook'" >&2
+    exit 2 ;;
+esac
+
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+code=$(curl -sS -m 20 -o "$out" -w '%{http_code}' -u "admin:$STEVE_PASSWORD" \
+  -H 'Content-Type: application/json' -d "$body" "$base/api/v1/operations/$op") || {
+  echo "steve.sh: $op: no answer from $base" >&2
+  exit 1
+}
+if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+  echo "steve.sh: $op: HTTP $code: $(head -c 300 "$out")" >&2
+  exit 1
+fi
+# A 200 can still carry "the station was not reachable" or "the station answered with an error".
+python3 -I - "$out" "$op" <<'PY'
+import json, sys
+
+path, op = sys.argv[1:3]
+reply = json.load(open(path))
+problems = (reply.get("exceptions") or []) + (reply.get("errorResponses") or [])
+if problems or not reply.get("successResponses"):
+    print(f"steve.sh: {op}: {json.dumps(reply)[:300]}", file=sys.stderr)
+    sys.exit(1)
+PY

@@ -1,0 +1,30 @@
+# Profile for the SteVe rig (OCPP 1.6J). Run `ocpp-test` from the repository root: the hooks are
+# relative paths. STEVE_PASSWORD must be exported in the same shell; the hooks read it.
+# Setup: nightly/README.md.
+station:
+  vendor: OpenOCPPTest
+  model: VirtualCP
+  serial: OTS-STEVE-1
+
+# SteVe answers Accepted for a known tag and Invalid for an unknown one.
+# nightly/steve/seed.sh adds the valid tag.
+id_tokens:
+  valid: OTS-VALID-01
+  invalid: OTS-INVALID-01
+
+connector_id: 1
+expected_boot_status: Accepted
+
+# SteVe sends its own GetConfiguration when a station connects and its REST calls wait for the
+# station to answer, so give a hook some room.
+default_timeout: 10
+hooks_timeout: 30
+
+hooks:
+  remote_start: nightly/hooks/steve.sh remote_start
+  remote_stop: nightly/hooks/steve.sh remote_stop
+  reset_soft: nightly/hooks/steve.sh reset_soft
+  reset_hard: nightly/hooks/steve.sh reset_hard
+  get_configuration: nightly/hooks/steve.sh get_configuration
+  change_configuration: nightly/hooks/steve.sh change_configuration
+  trigger_status_notification: nightly/hooks/steve.sh trigger_status_notification

@@ -68,7 +68,7 @@ def test_the_red_run_transcript_is_not_shipped():
 #: Everything the image build leaves out is an ordinary build, cache or source-control name.
 DOCKERIGNORE_ALLOWED = {
     ".git", ".github", ".venv", ".pytest_cache", ".ruff_cache", ".coverage", "__pycache__",
-    "*.egg-info", "build", "dist", "reports", "tests", "docs", "examples",
+    "*.egg-info", "build", "dist", "reports", "tests", "docs", "examples", "nightly",
 }  # fmt: skip
 
 

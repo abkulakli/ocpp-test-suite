@@ -1,0 +1,20 @@
+# Scenarios that fail on a central system because of that central system's own behavior, not
+# because of the suite. One entry per scenario and central system. An entry is a record for the
+# reader of docs/e2e-phase1.md; no program reads this file yet.
+#
+# Each entry has four keys, all required:
+#
+#   scenario: the scenario id, as `ocpp-test list` prints it (for example v16.core.heartbeat)
+#   csms:     the central system and its version (for example "SteVe 3.15.0")
+#   reason:   one or two plain sentences: what the central system does, and what the
+#             specification asks for instead. Name requirements by id, never quote the text.
+#   issue:    the link to the issue in the central system's own tracker. Open one first if
+#             none exists.
+#
+# Example (not a real entry):
+#
+#   - scenario: v16.core.heartbeat
+#     csms: "ExampleCSMS 1.0.0"
+#     reason: The central system answers a Heartbeat without the currentTime field.
+#     issue: https://github.com/example/csms/issues/1
+[]

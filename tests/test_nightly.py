@@ -1,0 +1,293 @@
+"""The end-to-end rig under nightly/: profiles, hooks, compose files and the results page."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import stat
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+from ocpp_test_suite.model import Trigger
+from ocpp_test_suite.profile import load_profile
+from ocpp_test_suite.runner import collect_scenarios
+
+REPO = Path(__file__).resolve().parents[1]
+NIGHTLY = REPO / "nightly"
+E2E = REPO / "docs" / "e2e-phase1.md"
+BANNED = re.compile(r"certif|complian|official|turkey", re.IGNORECASE)
+CSMS = {
+    "steve": ("1.6", NIGHTLY / "hooks" / "steve.sh"),
+    "citrineos": ("2.0.1", NIGHTLY / "hooks" / "citrineos.sh"),
+}
+
+
+def _hooks_used(ocpp: str) -> set[str]:
+    scenarios = collect_scenarios(ocpp)
+    return {step.hook for s in scenarios for step in s.steps if isinstance(step, Trigger)}
+
+
+# -- profiles ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", CSMS)
+def test_each_profile_loads_and_defines_every_hook_its_scenarios_use(name):
+    ocpp, script = CSMS[name]
+    profile = load_profile(NIGHTLY / "profiles" / f"{name}.yaml")
+    assert set(profile.hooks) == _hooks_used(ocpp)
+    for command in profile.hooks.values():
+        assert command.startswith(f"nightly/hooks/{script.name} ")
+
+
+@pytest.mark.parametrize("name", CSMS)
+def test_every_hook_in_a_profile_has_a_branch_in_its_script(name):
+    _, script = CSMS[name]
+    profile = load_profile(NIGHTLY / "profiles" / f"{name}.yaml")
+    text = script.read_text(encoding="utf-8")
+    for hook in profile.hooks:
+        assert re.search(rf"^\s+{hook}\)", text, re.M), hook
+
+
+def test_the_citrineos_tokens_pass_the_iso14443_format_check():
+    profile = load_profile(NIGHTLY / "profiles" / "citrineos.yaml")
+    for token in profile.id_tokens.values():
+        assert re.fullmatch(r"[0-9A-Fa-f]{8}|[0-9A-Fa-f]{14}", token)
+
+
+# -- hook scripts, with curl replaced by a recorder -----------------------------------------
+
+
+@pytest.fixture
+def fake_curl(tmp_path):
+    """A curl that records its arguments and answers 200 with a body the test chooses."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "curl.json"
+    script = bin_dir / "curl"
+    script.write_text(
+        "#!/bin/sh\n"
+        'out=""; status="${FAKE_CURL_STATUS:-200}"\n'
+        'for a in "$@"; do\n'
+        '  if [ "$prev" = -o ]; then out=$a; fi\n'
+        "  prev=$a\n"
+        "done\n"
+        f'python3 -I -c \'import json,sys; json.dump(sys.argv[1:], open("{log}", "w"))\' "$@"\n'
+        'printf "%s" "$FAKE_CURL_BODY" > "$out"\n'
+        'printf "%s" "$status"\n'
+    )
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+
+    def run(script_path, hook, env=None, body='[{"success":true}]', status="200"):
+        full = {
+            **os.environ,
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "FAKE_CURL_BODY": body,
+            "FAKE_CURL_STATUS": status,
+            **(env or {}),
+        }
+        done = subprocess.run(
+            ["sh", str(script_path), hook], env=full, capture_output=True, text=True, timeout=20
+        )
+        args = json.loads(log.read_text()) if log.exists() else None
+        log.unlink(missing_ok=True)
+        return done, args
+
+    return run
+
+
+CIT_ENV = {
+    "OCPP_CP_ID": "CP1",
+    "OCPP_EVSE_ID": "2",
+    "OCPP_CONNECTOR_ID": "3",
+    "OCPP_ID_TOKEN": "A1B2C3D4",
+    "OCPP_TRANSACTION_ID": "tx-1",
+}
+STEVE_ENV = {**CIT_ENV, "STEVE_PASSWORD": "pw", "OCPP_TRANSACTION_ID": "42"}
+STEVE_OK = '{"successResponses":[{"chargeBoxId":"CP1","response":{"status":"Accepted"}}]}'
+
+
+def _body(args):
+    return json.loads(args[args.index("-d") + 1])
+
+
+def _url(args):
+    return args[-1]
+
+
+@pytest.mark.parametrize(
+    ("hook", "path", "expected"),
+    [
+        ("reset_on_idle", "configuration/reset", {"type": "OnIdle"}),
+        ("reset_with_transaction", "configuration/reset", {"type": "Immediate"}),
+        ("request_stop", "evdriver/requestStopTransaction", {"transactionId": "tx-1"}),
+        (
+            "trigger_status_notification",
+            "configuration/triggerMessage",
+            {"requestedMessage": "StatusNotification", "evse": {"id": 2, "connectorId": 3}},
+        ),
+    ],
+)
+def test_citrineos_hooks_send_the_documented_request(fake_curl, hook, path, expected):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == f"http://127.0.0.1:18080/ocpp/2.0.1/{path}?identifier=CP1&tenantId=1"
+    assert _body(args) == expected
+
+
+def test_citrineos_request_start_carries_the_token_and_the_evse(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "request_start", CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    body = _body(args)
+    assert body["idToken"] == {"idToken": "A1B2C3D4", "type": "ISO14443"}
+    assert body["evseId"] == 2
+    assert isinstance(body["remoteStartId"], int)
+
+
+@pytest.mark.parametrize(
+    ("hook", "key"),
+    [("get_variables", "getVariableData"), ("set_variables", "setVariableData")],
+)
+def test_citrineos_variable_hooks_name_a_component_and_a_variable(fake_curl, hook, key):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    (item,) = _body(args)[key]
+    assert item["component"]["name"] and item["variable"]["name"]
+
+
+def test_citrineos_hook_fails_when_the_call_was_not_sent(fake_curl):
+    body = '[{"success":false,"payload":"No connection found"}]'
+    done, _ = fake_curl(CSMS["citrineos"][1], "reset_on_idle", CIT_ENV, body=body)
+    assert done.returncode == 1
+    assert "No connection found" in done.stderr
+
+
+def test_citrineos_hook_fails_on_an_http_error_and_on_an_empty_answer(fake_curl):
+    done, _ = fake_curl(CSMS["citrineos"][1], "reset_on_idle", CIT_ENV, body="{}", status="500")
+    assert done.returncode == 1
+    done, _ = fake_curl(CSMS["citrineos"][1], "reset_on_idle", CIT_ENV, body="[]")
+    assert done.returncode == 1
+
+
+def test_citrineos_stop_hook_needs_a_transaction_and_an_unknown_hook_is_refused(fake_curl):
+    done, args = fake_curl(
+        CSMS["citrineos"][1], "request_stop", {**CIT_ENV, "OCPP_TRANSACTION_ID": ""}
+    )
+    assert done.returncode != 0 and args is None
+    done, args = fake_curl(CSMS["citrineos"][1], "no_such_hook", CIT_ENV)
+    assert done.returncode == 2 and args is None
+
+
+@pytest.mark.parametrize(
+    ("hook", "op", "expected"),
+    [
+        ("remote_start", "RemoteStartTransaction",
+         {"chargeBoxIdList": ["CP1"], "idTag": "A1B2C3D4", "connectorId": 3}),
+        ("remote_stop", "RemoteStopTransaction", {"chargeBoxIdList": ["CP1"], "transactionId": 42}),
+        ("reset_soft", "Reset", {"chargeBoxIdList": ["CP1"], "resetType": "Soft"}),
+        ("reset_hard", "Reset", {"chargeBoxIdList": ["CP1"], "resetType": "Hard"}),
+        ("get_configuration", "GetConfiguration", {"chargeBoxIdList": ["CP1"]}),
+        ("trigger_status_notification", "TriggerMessage",
+         {"chargeBoxIdList": ["CP1"], "triggerMessage": "StatusNotification", "connectorId": 3}),
+    ],
+)  # fmt: skip
+def test_steve_hooks_send_the_documented_request(fake_curl, hook, op, expected):
+    done, args = fake_curl(CSMS["steve"][1], hook, STEVE_ENV, body=STEVE_OK)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == f"http://127.0.0.1:18180/steve/api/v1/operations/{op}"
+    assert _body(args) == expected
+    assert args[args.index("-u") + 1] == "admin:pw"
+
+
+def test_steve_change_configuration_sets_a_predefined_key(fake_curl):
+    done, args = fake_curl(CSMS["steve"][1], "change_configuration", STEVE_ENV, body=STEVE_OK)
+    assert done.returncode == 0, done.stderr
+    body = _body(args)
+    assert body["keyType"] == "PREDEFINED" and body["confKey"] and body["value"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        '{"exceptions":[{"chargeBoxId":"CP1","exceptionMessage":"timeout"}]}',
+        '{"errorResponses":[{"chargeBoxId":"CP1"}],"successResponses":[]}',
+        "{}",
+    ],
+)
+def test_steve_hook_fails_when_the_station_did_not_answer_well(fake_curl, answer):
+    done, _ = fake_curl(CSMS["steve"][1], "reset_soft", STEVE_ENV, body=answer)
+    assert done.returncode == 1
+
+
+def test_steve_hook_needs_the_password_a_transaction_and_a_known_name(fake_curl):
+    done, args = fake_curl(CSMS["steve"][1], "reset_soft", {**STEVE_ENV, "STEVE_PASSWORD": ""})
+    assert done.returncode != 0 and args is None
+    done, args = fake_curl(
+        CSMS["steve"][1], "remote_stop", {**STEVE_ENV, "OCPP_TRANSACTION_ID": ""}
+    )
+    assert done.returncode != 0 and args is None
+    done, args = fake_curl(CSMS["steve"][1], "no_such_hook", STEVE_ENV)
+    assert done.returncode == 2 and args is None
+    done, _ = fake_curl(CSMS["steve"][1], "reset_soft", STEVE_ENV, body="{}", status="400")
+    assert done.returncode == 1
+
+
+# -- compose files, scripts and the public tree --------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["steve", "citrineos"])
+def test_compose_images_are_pinned_by_digest_and_ports_stay_on_loopback(name):
+    compose = yaml.safe_load((NIGHTLY / name / "docker-compose.yml").read_text(encoding="utf-8"))
+    for service, spec in compose["services"].items():
+        if "image" in spec and "build" not in spec:
+            assert re.search(r"@sha256:[0-9a-f]{64}$", spec["image"]), service
+        for port in spec.get("ports", []):
+            assert str(port).startswith("127.0.0.1:"), (service, port)
+        assert "latest" not in spec.get("image", "")
+
+
+def test_the_steve_dockerfile_pins_its_base_image_and_its_source_commit():
+    text = (NIGHTLY / "steve" / "Dockerfile").read_text(encoding="utf-8")
+    assert re.search(r"^FROM \S+@sha256:[0-9a-f]{64}$", text, re.M)
+    assert re.search(r"^ADD \S+\.git#[0-9a-f]{40} ", text, re.M)
+
+
+def test_the_scripts_are_executable():
+    scripts = [*NIGHTLY.rglob("*.sh")]
+    assert len(scripts) == 6
+    for script in scripts:
+        assert script.stat().st_mode & stat.S_IXUSR, script
+
+
+def test_nothing_in_the_rig_sets_a_simulator_key():
+    for path in [*NIGHTLY.rglob("*"), E2E]:
+        if path.is_file():
+            assert not re.search(
+                r"SIMITNOW_API_KEY\s*=\s*[^\s.]", path.read_text(encoding="utf-8")
+            ), path
+
+
+def test_the_rig_documents_keep_the_endorsement_rule():
+    for path in (NIGHTLY / "README.md", NIGHTLY / "known_deviations.yaml", E2E):
+        assert not BANNED.search(path.read_text(encoding="utf-8")), path
+
+
+def test_known_deviations_is_an_empty_list_for_now():
+    assert yaml.safe_load((NIGHTLY / "known_deviations.yaml").read_text(encoding="utf-8")) == []
+
+
+# -- the results page ----------------------------------------------------------------------
+
+
+def test_the_results_page_says_not_run_yet_and_lists_every_scenario():
+    text = E2E.read_text(encoding="utf-8")
+    assert "**Status: not run yet.**" in text
+    for ocpp in ("1.6", "2.0.1"):
+        for scenario in collect_scenarios(ocpp):
+            assert f"`{scenario.id}`" in text, scenario.id
+    results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
+    assert len(results) == 32
+    assert all("| not run |" in ln for ln in results)

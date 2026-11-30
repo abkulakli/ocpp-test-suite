@@ -59,6 +59,8 @@ tools/            maintainer scripts: extract_req_ids.py, sync_schemas.py (copie
 docs/              user guides (profile, writing scenarios, writing an adapter, tunnel); mcdc-phase1.md and
                    reviews-phase1.md hold the MC/DC table and the review results
 examples/          a profile and a GitHub workflow to copy
+nightly/           the end-to-end rig: compose files for SteVe and CitrineOS, profiles, hooks, runbook (README.md);
+                   results go into docs/e2e-phase1.md
 action.yml         Docker GitHub Action; docker/action-entrypoint.sh maps its inputs to flags
 Dockerfile         stages: base, action (root, for the Action), cli (non-root, default)
 .github/workflows/ci.yml, release.yml
