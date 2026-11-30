@@ -189,6 +189,35 @@ def test_junit_keeps_a_custom_adapter_name_in_reasons_and_ids():
     assert case.find("skipped").get("message") == "not supported by fake: send_raw"
 
 
+def test_junit_frames_never_name_the_default_adapter():
+    """Event frames carry simulator-authored text; the Frames block is scrubbed too."""
+    ev = Frame(
+        1,
+        1000.0,
+        "event",
+        "",
+        event="closed",
+        detail={"code": 1006, "reason": "SimItNow could not reach https://www.simitnow.com/x"},
+    )
+    text_frame = frame(2, '[2,"1","Heartbeat",{"note":"simitnow"}]')
+    xml = render_junit(
+        [result("v16.core.f", "fail", "no reply", frames=[ev, text_frame])],
+        meta(adapter="simitnow"),
+    )
+    assert "simitnow" not in xml.lower()
+    assert "could not reach" in xml and "the simulator" in xml
+
+
+def test_junit_scrub_removes_the_name_even_when_an_illegal_character_splits_it():
+    for reason in ("simit\x00now said no", "Simit\x0bNow said no"):
+        xml = render_junit(
+            [result("v16.core.f", "fail", reason, frames=[frame(1, "simit\x01now")])],
+            meta(adapter="simitnow"),
+        )
+        assert "simitnow" not in xml.lower()
+        assert "said no" in xml
+
+
 def test_junit_scrub_never_touches_ids_or_class_names():
     xml = render_junit([result("v16.simitnow.x", "pass")], meta(adapter="simitnow"))
     case = ET.fromstring(xml).find("testcase")

@@ -15,7 +15,7 @@ my-scenarios/
     ...
 ```
 
-Run them next to the packaged ones with `--scenarios-dir my-scenarios`. The folder must hold `v16/`, `v201/` or both. Files below a `_fragments` folder are step lists, not scenarios. A scenario id that exists twice, in your folder and in the package, is an error.
+Run them next to the packaged ones with `--scenarios-dir my-scenarios`. The folder must hold `v16/`, `v201/` or both. Files end in `.yaml` or `.yml`. Files below a `_fragments` folder are step lists, not scenarios. A scenario id that exists twice, in your folder and in the package, is an error.
 
 `ocpp-test list --ocpp 1.6 --scenarios-dir my-scenarios` loads and validates every file without contacting a simulator, so run it after each edit. A mistake in a file is reported with the file name and the step number (`steps[3]`).
 

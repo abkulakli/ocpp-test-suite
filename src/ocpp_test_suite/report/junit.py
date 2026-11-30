@@ -26,8 +26,12 @@ def _clean(text: str) -> str:
 
 
 def _scrub(text: str) -> str:
-    """Free text for JUnit: drop the simulator's links and replace its name."""
-    return _clean(_BRAND.sub("the simulator", _BRAND_URL.sub("", text)))
+    """Free text for JUnit: drop the simulator's links and replace its name.
+
+    Illegal characters go first, so a name split by one (``simit`` NUL ``now``) is whole again
+    before it is looked for.
+    """
+    return _BRAND.sub("the simulator", _BRAND_URL.sub("", _clean(text)))
 
 
 def _body(res: ResultView) -> str:
@@ -35,7 +39,7 @@ def _body(res: ResultView) -> str:
     if res.spec_refs:
         parts.append("Spec: " + _clean(", ".join(res.spec_refs)))
     if res.frames:
-        parts.append("Frames:\n" + _clean("\n".join(f.line for f in res.frames)))
+        parts.append("Frames:\n" + _scrub("\n".join(f.line for f in res.frames)))
     return "\n".join(parts)
 
 

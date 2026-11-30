@@ -1,6 +1,6 @@
 """Load scenario YAML files into :class:`~ocpp_test_suite.model.Scenario` objects.
 
-Layout: ``<root>/<vdir>/**/*.yaml`` where ``vdir`` is ``v16`` (OCPP 1.6) or ``v201``
+Layout: ``<root>/<vdir>/**/*.yaml`` (or ``.yml``) where ``vdir`` is ``v16`` (OCPP 1.6) or ``v201``
 (OCPP 2.0.1). Files below a ``_fragments`` directory are not scenarios; they hold step lists
 that scenarios pull in with ``include: _fragments/<file>.yaml`` (a path relative to
 ``<root>/<vdir>/``).
@@ -43,6 +43,7 @@ from ocpp_test_suite.model import (
 )
 
 FRAGMENTS_DIR = "_fragments"
+_SUFFIXES = ("*.yaml", "*.yml")
 
 #: Version directory name -> the ``ocpp`` value scenarios in it must declare.
 VERSION_DIRS = {"v16": "1.6", "v201": "2.0.1"}
@@ -293,7 +294,7 @@ def load_scenarios(
         return []
 
     scenarios: dict[str, Scenario] = {}
-    for path in sorted(vroot.rglob("*.yaml")):
+    for path in sorted(p for suffix in _SUFFIXES for p in vroot.rglob(suffix)):
         if FRAGMENTS_DIR in path.relative_to(vroot).parts:
             continue
         scenario = _load_file(path, vdir, vroot)

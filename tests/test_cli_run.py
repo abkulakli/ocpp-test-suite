@@ -306,6 +306,23 @@ def test_setup_error_mid_run_keeps_results_and_writes_reports(cli, mine, tmp_pat
     assert "Setup error" in result.output
 
 
+def test_report_paths_are_checked_before_the_run(cli, mine, tmp_path):
+    blocker = tmp_path / "plain-file"
+    blocker.write_text("x")
+    result, adapter = cli(*run_args(mine, "--junit", str(blocker / "j.xml")))
+    assert result.exit_code == 2, result.output
+    assert "cannot write the report" in result.output
+    assert adapter.open_attempts == 0, "nothing ran before the report path was found unusable"
+    assert "passed" not in result.output
+
+
+def test_a_missing_report_directory_is_created_before_the_run(cli, mine, tmp_path):
+    junit, html = tmp_path / "out" / "a" / "j.xml", tmp_path / "out" / "b" / "r.html"
+    result, _ = cli(*run_args(mine, "--junit", str(junit), "--html", str(html)))
+    assert result.exit_code == 0, result.output
+    assert junit.exists() and html.exists()
+
+
 # --- quota ----------------------------------------------------------------------------
 
 

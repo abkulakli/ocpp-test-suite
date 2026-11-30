@@ -466,3 +466,15 @@ def test_an_unreadable_file_is_reported_with_the_system_reason(tmp_path, monkeyp
     with pytest.raises(ScenarioFileError) as info:
         _read_yaml(tmp_path / "x.yaml")
     assert "cannot read file: disk went away" in str(info.value)
+
+
+def test_a_scenario_file_ending_in_yml_is_loaded_like_one_ending_in_yaml(tmp_path):
+    write(tmp_path, "v16/core/a.yaml", scenario_yaml("v16.core.a"))
+    write(tmp_path, "v16/core/b.yml", scenario_yaml("v16.core.b"))
+    assert [s.id for s in load_scenarios(tmp_path, "v16")] == ["v16.core.a", "v16.core.b"]
+
+
+def test_a_yml_fragment_folder_is_still_skipped(tmp_path):
+    write(tmp_path, "v16/_fragments/boot.yml", "- send: Heartbeat\n")
+    write(tmp_path, "v16/core/a.yaml", scenario_yaml("v16.core.a"))
+    assert [s.id for s in load_scenarios(tmp_path, "v16")] == ["v16.core.a"]

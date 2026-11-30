@@ -65,6 +65,16 @@ def _scenario_options(command):
     return command
 
 
+def _prepare_report_paths(*paths: Path | None) -> None:
+    """Create the report directories now, so a bad path fails before the run, not after it."""
+    try:
+        for path in paths:
+            if path is not None:
+                path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise SetupError(f"cannot write the report: {exc}") from exc
+
+
 @main.command("run")
 @click.option("--csms-url", required=True, help="WebSocket URL of the central system under test.")
 @click.option("--cp-id", required=True, help="Charge point id the station connects as.")
@@ -125,6 +135,7 @@ def run_command(
         else int(security_profile),
         station=dict(profile.station),
     )
+    _prepare_report_paths(junit_path, html_path)
     started_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     started = time.monotonic()
     outcome = asyncio.run(runner.run_suite(adapter, spec, profile, scenarios, lenient))
