@@ -1,10 +1,10 @@
-# The end-to-end rig
+# Examples: running the suite against your own central system
 
-This folder holds everything needed to run the suite against two open-source central systems on your own machine: SteVe for OCPP 1.6J and CitrineOS for OCPP 2.0.1. The default simulator runs in the cloud, so each run needs a tunnel from a public address to the local central system. The steps below are the whole run, one central system at a time.
+This folder shows how to run the suite against a central system on your own machine. It uses two open-source ones as examples: SteVe for OCPP 1.6J and CitrineOS for OCPP 2.0.1. They show that the suite works with any central system, so the same steps apply to yours. They are not a conformance gate. The default simulator runs in the cloud, so each run needs a tunnel from a public address to the local central system. The steps below are one run per central system.
 
 Nothing here opens a tunnel or starts a container by itself. A tunnel exposes a local central system to the internet, so you start it only for the run and stop it right after.
 
-The results go into [docs/e2e-phase1.md](../docs/e2e-phase1.md). A scenario that fails because of the central system's own behavior goes into [known_deviations.yaml](known_deviations.yaml).
+The results of the run with these two examples are in [docs/e2e-phase1.md](../docs/e2e-phase1.md). A scenario that fails because of the central system's own behavior can be noted in [known_deviations.yaml](known_deviations.yaml).
 
 ## What is here
 
@@ -18,7 +18,7 @@ The results go into [docs/e2e-phase1.md](../docs/e2e-phase1.md). A scenario that
 | `profiles/steve.yaml`, `profiles/citrineos.yaml` | One profile per central system: tokens, station identity and hooks. |
 | `hooks/steve.sh`, `hooks/citrineos.sh` | The trigger hooks. Each one calls the central system's own REST API. |
 | `check_handshake.sh` | Checks that a WebSocket endpoint completes the OCPP handshake. |
-| `known_deviations.yaml` | Scenarios that fail because of the central system, with a reason and an upstream issue. |
+| `known_deviations.yaml` | Scenarios that fail because of the central system, with a reason and, when one exists, an issue link. |
 
 | Central system | OCPP | Host port | What is on it |
 | --- | --- | --- | --- |
@@ -158,10 +158,10 @@ What the tunnel exposes:
 
 Every scenario ends in `PASS`, `FAIL`, `WARN` or `SKIP`. The exit code is 0 when nothing failed, 1 when a scenario failed and 2 when the run could not complete. The `--junit` file and the `--html` page keep the details.
 
-For each scenario, one of three things goes into [docs/e2e-phase1.md](../docs/e2e-phase1.md):
+For each scenario you can note one of three outcomes, as [docs/e2e-phase1.md](../docs/e2e-phase1.md) does:
 
 - `pass`;
-- a deviation: the central system behaves differently from what the specification asks. Add an entry to [known_deviations.yaml](known_deviations.yaml) with an upstream issue link;
+- a deviation: the central system behaves differently from what the scenario accepts. Add an entry to [known_deviations.yaml](known_deviations.yaml) with the reason, and an issue link if you open one;
 - not drivable on this central system, with the reason.
 
 ## Reading the message count of a full run
@@ -178,7 +178,7 @@ The suite's reports list frames only for failed scenarios, so a report is not a 
    The last line, `total|N`, is the number of frames in both directions. It will differ a little from the account counter, for example by connection events and by how each side counts a CallError.
 3. **SteVe** keeps no per-frame record at its default log level. Use the account counter alone.
 
-Write the numbers into the "Message count" section of `docs/e2e-phase1.md`.
+If you keep a results page, put the numbers there.
 
 ## Stopping everything
 
@@ -199,7 +199,7 @@ Write the numbers into the "Message count" section of `docs/e2e-phase1.md`.
 | What you see | What it means |
 | --- | --- |
 | `check_handshake.sh` prints `status=404` | SteVe does not know the charge point id. Run `nightly/steve/seed.sh`. |
-| `check_handshake.sh` prints `status=401` on CitrineOS | CitrineOS still holds an earlier connection of the same id. Wait a second and retry. If the suite hits this between two scenarios, the reconnect delay is too short for this central system: note it in `docs/e2e-phase1.md`. |
+| `check_handshake.sh` prints `status=401` on CitrineOS | CitrineOS still holds an earlier connection of the same id. Wait a second and retry. If the suite hits this between two scenarios, the reconnect delay is too short for this central system: note it with your results. |
 | Registration is never answered on a tunnel | Check the tunnel's own log first, then the handshake through it. |
 | A SteVe hook exits 1 with `No stations are eligible` | The station is not connected at that moment. |
 | A CitrineOS hook exits 1 with `No connection found` | The same. |

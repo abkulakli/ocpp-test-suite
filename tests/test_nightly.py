@@ -275,19 +275,37 @@ def test_the_rig_documents_keep_the_endorsement_rule():
         assert not BANNED.search(path.read_text(encoding="utf-8")), path
 
 
-def test_known_deviations_is_an_empty_list_for_now():
-    assert yaml.safe_load((NIGHTLY / "known_deviations.yaml").read_text(encoding="utf-8")) == []
+def test_known_deviations_entries_have_the_documented_shape():
+    entries = yaml.safe_load((NIGHTLY / "known_deviations.yaml").read_text(encoding="utf-8"))
+    assert [(e["scenario"], e["csms"]) for e in entries] == [
+        ("v201.rpc.malformed_frame", "CitrineOS 2.1.0")
+    ]
+    known = {s.id for ocpp in ("1.6", "2.0.1") for s in collect_scenarios(ocpp)}
+    for entry in entries:
+        required = {"scenario", "csms", "reason"}
+        assert required <= set(entry) <= required | {"issue"}
+        assert entry["scenario"] in known
+        assert all(isinstance(entry[key], str) and entry[key].strip() for key in entry)
+        if "issue" in entry:
+            assert entry["issue"].startswith("https://")
 
 
 # -- the results page ----------------------------------------------------------------------
 
 
-def test_the_results_page_says_not_run_yet_and_lists_every_scenario():
+def test_the_results_page_records_every_scenario_and_matches_the_deviations_file():
     text = E2E.read_text(encoding="utf-8")
-    assert "**Status: not run yet.**" in text
+    assert "not run" not in text
     for ocpp in ("1.6", "2.0.1"):
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
     assert len(results) == 32
-    assert all("| not run |" in ln for ln in results)
+    outcomes = {}
+    for line in results:
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        outcomes[cells[0].strip("`")] = cells[2]
+    assert set(outcomes.values()) <= {"pass", "deviation", "not drivable"}
+    entries = yaml.safe_load((NIGHTLY / "known_deviations.yaml").read_text(encoding="utf-8"))
+    deviations = {e["scenario"] for e in entries}
+    assert {sid for sid, result in outcomes.items() if result == "deviation"} == deviations
