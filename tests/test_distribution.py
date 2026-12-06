@@ -34,7 +34,6 @@ PROSE_FILES = [
     REPO / ".github" / "workflows" / "release.yml",
 ]
 BANNED = re.compile(r"certif|complian|official|turkey", re.IGNORECASE)
-UTM_LINK = "https://www.simitnow.com/?utm_source=ocpp-test-suite&utm_medium=readme"
 
 DISCLAIMER = (
     "ocpp-test-suite is an independent project. It is not affiliated with or endorsed by the "
@@ -57,23 +56,34 @@ def _sections(text: str) -> list[str]:
 def test_readme_follows_the_section_plan():
     assert _sections(README) == [
         "Quickstart",
-        "Your CSMS must be reachable from the internet",
+        "Reaching your CSMS",
         "Results and exit codes",
         "Profile and hooks",
         "Writing scenarios",
         "Using another simulator",
         "Coverage",
-        "Testing at scale",
         "Disclaimer",
         "Contributing",
         "License",
     ]
 
 
-def test_readme_says_up_front_that_simitnow_is_the_default():
+def test_readme_intro_is_simulator_neutral():
+    """Any simulator works; SimItNow is named only as the adapter that ships today."""
     intro = README.split("## Quickstart")[0]
-    assert "SimItNow is the default simulator" in intro
-    assert "adapters" in intro
+    assert "any simulator" in intro
+    assert "adapter" in intro
+    assert "default simulator" not in intro.lower()
+    assert "One adapter ships with the suite today" in intro
+    assert intro.count("SimItNow") == 1
+
+
+def test_readme_names_simitnow_only_where_setup_needs_it():
+    """Outside the adapter and setup text the README does not promote a simulator."""
+    sections = README.split("\n## ")
+    named = [s.splitlines()[0] for s in sections[1:] if "SimItNow" in s or "simitnow.com" in s]
+    assert named == ["Quickstart", "Reaching your CSMS"]
+    assert README.count("](https://www.simitnow.com") == 1, "one sign-up link, in the Quickstart"
 
 
 def test_quickstart_has_the_three_routes_and_the_key():
@@ -89,12 +99,8 @@ def test_the_disclaimer_is_in_the_readme_in_full():
     assert " ".join(section.split()) == DISCLAIMER
 
 
-def test_the_only_marketing_link_is_one_utm_link_in_testing_at_scale():
-    texts = {p: p.read_text(encoding="utf-8") for p in PROSE_FILES}
-    assert sum(t.count("utm_source") for t in texts.values()) == 1
-    scale = README.split("## Testing at scale")[1].split("\n## ")[0]
-    assert scale.count(UTM_LINK) == 1
-    assert len(scale.strip().splitlines()) == 1, "one short paragraph"
+def test_the_readme_carries_no_marketing_link():
+    assert "utm_" not in README
 
 
 def test_the_readme_coverage_block_is_current():
