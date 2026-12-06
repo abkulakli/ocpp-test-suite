@@ -99,8 +99,34 @@ def test_the_disclaimer_is_in_the_readme_in_full():
     assert " ".join(section.split()) == DISCLAIMER
 
 
-def test_the_readme_carries_no_marketing_link():
-    assert "utm_" not in README
+# Run records quote the old text on purpose; they describe what happened, not the product.
+RECORDS = {REPO / "docs" / "mcdc-phase1.md", REPO / "docs" / "reviews-phase1.md"}
+NEUTRAL_FILES = [p for p in PROSE_FILES if p not in RECORDS] + [REPO / "nightly" / "README.md"]
+
+
+def test_no_prose_file_carries_a_marketing_link():
+    found = {str(p): p.read_text(encoding="utf-8").count("utm_") for p in NEUTRAL_FILES}
+    assert {p: n for p, n in found.items() if n} == {}
+
+
+def test_no_prose_file_calls_one_simulator_the_default():
+    found = [str(p) for p in NEUTRAL_FILES
+             if "default simulator" in p.read_text(encoding="utf-8").lower()]
+    assert found == []
+
+
+def test_the_quickstart_asks_for_a_csms_the_simulator_can_reach():
+    quickstart = README.split("## Quickstart")[1].split("\n## ")[0]
+    assert "A CSMS your simulator can reach" in quickstart
+    assert "internet" not in quickstart
+
+
+def test_every_in_page_anchor_in_the_readme_resolves():
+    headings = re.findall(r"^#{2,4} (.+)$", README, flags=re.MULTILINE)
+    slugs = {re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-") for h in headings}
+    anchors = set(re.findall(r"\]\(#([^)]+)\)", README))
+    assert anchors, "the README links to its own sections"
+    assert anchors <= slugs, anchors - slugs
 
 
 def test_the_readme_coverage_block_is_current():

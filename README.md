@@ -13,7 +13,7 @@ Today there are 16 scenarios per OCPP version: registration, heartbeat, status n
 You need three things:
 
 1. A simulator. The adapter that ships with the suite drives SimItNow: sign up at [simitnow.com](https://www.simitnow.com) for an API key, then put the key in your environment: `export SIMITNOW_API_KEY=...`. The key is read from the environment only, never from a file or a flag. For another simulator, see [Using another simulator](#using-another-simulator).
-2. A CSMS the internet can reach (see [below](#reaching-your-csms)).
+2. A CSMS your simulator can reach (see [below](#reaching-your-csms)).
 3. A charge point id the CSMS will accept, for example `TEST01`.
 
 Then pick one of three routes.
