@@ -2,8 +2,8 @@
 #
 # Before it works you need:
 #   1. A repository secret named SIMITNOW_API_KEY (Settings > Secrets and variables > Actions).
-#   2. A CSMS the simulator can reach (with SimItNow, from the internet), for example a staging deployment. Put its address and
-#      the charge point id in the env block below.
+#   2. A CSMS the simulator can reach (with SimItNow, from the internet), for example a
+#      staging deployment. Put its address and the charge point id in the env block below.
 #   3. Optional: a profile file (ocpp-test.yaml) in the repository, for the scenarios that
 #      need tokens or trigger hooks. Then uncomment the profile line below.
 name: OCPP tests

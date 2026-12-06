@@ -99,9 +99,12 @@ def test_the_disclaimer_is_in_the_readme_in_full():
     assert " ".join(section.split()) == DISCLAIMER
 
 
-# Run records quote the old text on purpose; they describe what happened, not the product.
-RECORDS = {REPO / "docs" / "mcdc-phase1.md", REPO / "docs" / "reviews-phase1.md"}
-NEUTRAL_FILES = [p for p in PROSE_FILES if p not in RECORDS] + [REPO / "nightly" / "README.md"]
+# The review record quotes an old tracked link on purpose (a mutation it describes).
+RECORDS = {REPO / "docs" / "reviews-phase1.md"}
+NEUTRAL_FILES = [p for p in PROSE_FILES if p not in RECORDS] + [
+    REPO / "nightly" / "README.md",
+    REPO / "docs" / "e2e-phase1.md",
+]
 
 
 def test_no_prose_file_carries_a_marketing_link():
@@ -122,7 +125,8 @@ def test_the_quickstart_asks_for_a_csms_the_simulator_can_reach():
 
 
 def test_every_in_page_anchor_in_the_readme_resolves():
-    headings = re.findall(r"^#{2,4} (.+)$", README, flags=re.MULTILINE)
+    prose = re.sub(r"^```.*?^```", "", README, flags=re.MULTILINE | re.DOTALL)
+    headings = re.findall(r"^#{2,4} (.+)$", prose, flags=re.MULTILINE)
     slugs = {re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-") for h in headings}
     anchors = set(re.findall(r"\]\(#([^)]+)\)", README))
     assert anchors, "the README links to its own sections"
