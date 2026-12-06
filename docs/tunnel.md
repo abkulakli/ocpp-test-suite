@@ -1,6 +1,6 @@
 # Testing a CSMS on your own machine
 
-The default simulator runs in the cloud. It connects to your CSMS over the internet, so a CSMS that listens on `localhost`, `127.0.0.1` or a private address such as `192.168.x.x` is out of reach. The run stops before it sends anything and tells you so.
+SimItNow, the simulator the shipped adapter drives, runs in the cloud. It connects to your CSMS over the internet, so a CSMS that listens on `localhost`, `127.0.0.1` or a private address such as `192.168.x.x` is out of reach. The run stops before it sends anything and tells you so.
 
 For local development there are two ways around this.
 

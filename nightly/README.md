@@ -1,6 +1,6 @@
 # Examples: running the suite against your own central system
 
-This folder shows how to run the suite against a central system on your own machine. It uses two open-source ones as examples: SteVe for OCPP 1.6J and CitrineOS for OCPP 2.0.1. They show that the suite works with any central system, so the same steps apply to yours. They are not a conformance gate. The default simulator runs in the cloud, so each run needs a tunnel from a public address to the local central system. The steps below are one run per central system.
+This folder shows how to run the suite against a central system on your own machine. It uses two open-source ones as examples: SteVe for OCPP 1.6J and CitrineOS for OCPP 2.0.1. They show that the suite works with any central system, so the same steps apply to yours. They are not a conformance gate. SimItNow, the simulator the shipped adapter drives, runs in the cloud, so each run needs a tunnel from a public address to the local central system. The steps below are one run per central system.
 
 Nothing here opens a tunnel or starts a container by itself. A tunnel exposes a local central system to the internet, so you start it only for the run and stop it right after.
 

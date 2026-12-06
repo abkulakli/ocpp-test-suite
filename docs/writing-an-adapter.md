@@ -85,7 +85,7 @@ Every error that should stop the run derives from `SetupError`. The CLI prints i
 - `AdapterSetupError(message)`: the adapter cannot continue. A bad or missing key, a simulator that is down, a CSMS the simulator cannot reach. Write the message for a person: say what was tried and what to do next.
 - `QuotaExceeded(message, plans_url)`: the simulator's usage quota is used up. The scenario in progress and every later one are reported as skipped, and the report shows `plans_url` once.
 
-Raise them from the constructor, from `open_station` or from any later method. Keep secrets out of messages and frames. The suite removes the API key of the default simulator and the Basic auth password from its output, but it cannot know the credentials of yours.
+Raise them from the constructor, from `open_station` or from any later method. Keep secrets out of messages and frames. The suite removes the SimItNow adapter's API key and the Basic auth password from its output, but it cannot know the credentials of yours.
 
 ## Registering the adapter
 
