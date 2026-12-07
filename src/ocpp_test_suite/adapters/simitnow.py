@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import ipaddress
 import os
 import time
 from dataclasses import dataclass, field
@@ -21,6 +20,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
+from ocpp_test_suite._hosts import is_local_url
 from ocpp_test_suite.adapters import (
     ALL_CAPABILITIES,
     AdapterSetupError,
@@ -42,20 +42,10 @@ PAGE_LIMIT = 1000
 HTTP_TIMEOUT = 30.0
 
 _DIRECTIONS = {"sent": "to_csms", "received": "from_csms"}
-_LOCAL_SUFFIXES = (".localhost", ".local", ".internal", ".lan")
 
 
 class _Unreachable(AdapterSetupError):
     """The API could not be reached at all (no HTTP answer), so a create may have gone through."""
-
-
-def _is_local_host(host: str) -> bool:
-    host = host.rstrip(".")
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        return "." not in host or host.endswith(_LOCAL_SUFFIXES)
-    return not address.is_global
 
 
 def check_reachable_url(url: str) -> str | None:
@@ -65,16 +55,13 @@ def check_reachable_url(url: str) -> str | None:
     names and bare host names with no dot. A URL that cannot be parsed is left to the
     simulator, which answers it with a clear error of its own. ``None`` means no problem.
     """
-    try:
-        host = urlsplit(url).hostname
-    except ValueError:
-        return None
-    if host is None or not _is_local_host(host):
+    if not is_local_url(url):
         return None
     return (
         f"The CSMS URL {url} points at this machine or a private network, and the simulator "
-        "runs in the cloud, so it cannot reach it. Test a CSMS with a public address, or put "
-        "a tunnel in front of yours (see docs/tunnel.md in the ocpp-test-suite repository)."
+        "runs in the cloud, so it cannot reach it. Test a CSMS with a public address, put a "
+        "tunnel in front of yours, or run with --tunnel (see docs/tunnel.md in the "
+        "ocpp-test-suite repository)."
     )
 
 

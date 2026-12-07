@@ -223,6 +223,7 @@ def test_private_urls_flagged(url):
     assert message is not None
     assert url in message
     assert "tunnel" in message
+    assert "--tunnel" in message
 
 
 @pytest.mark.parametrize(
