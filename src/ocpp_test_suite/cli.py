@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import os
 import sys
 import time
@@ -137,6 +138,9 @@ def run_command(
     _prepare_report_paths(junit_path, html_path)
     if tunnel:
         tunnel_module.local_target(csms_url)  # refuse a bad target before anything is opened
+        ready = getattr(adapter, "check_ready", None)  # optional: fail fast, e.g. no API key
+        if callable(ready):
+            ready()
     started_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     started = time.monotonic()
     with contextlib.ExitStack() as stack:
@@ -162,6 +166,11 @@ def run_command(
             station=dict(profile.station),
         )
         outcome = asyncio.run(runner.run_suite(adapter, spec, profile, scenarios, lenient))
+        if run_url != csms_url and outcome.setup_error:
+            # The adapter's messages name the address it was given; show the one the user typed.
+            outcome = dataclasses.replace(
+                outcome, setup_error=outcome.setup_error.replace(run_url, csms_url)
+            )
         if opened is not None and opened.exited_early():
             click.echo(
                 "Warning: the tunnel program stopped during the run; later failures may come "

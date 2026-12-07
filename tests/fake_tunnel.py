@@ -5,7 +5,9 @@ directory and puts that directory first on ``PATH``. The script records its proc
 ``<dir>/tunnel.pid`` before it does anything else, so a test can ask whether it is still alive.
 
 Modes: ``normal`` prints the address on stderr and then waits; ``late`` prints it on stdout
-after one second; ``silent`` prints nothing and waits; ``exits`` prints an error and exits 1.
+after one second; ``silent`` prints nothing and waits; ``exits`` prints an error and exits 1;
+``api_error`` prints only the line a quick tunnel logs when it cannot be created (it names the
+service's own API host); ``api_error_then_address`` prints that line and then the real address.
 """
 
 from __future__ import annotations
@@ -18,6 +20,10 @@ from pathlib import Path
 import pytest
 
 ADDRESS = "https://quiet-demo-1234.trycloudflare.com"
+API_ERROR_LINE = (
+    'ERR failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": '
+    "dial tcp: lookup api.trycloudflare.com: no such host"
+)
 
 _SCRIPT = """#!{python}
 import os, sys, time
@@ -33,6 +39,13 @@ elif mode == "late":
     print("{address}", flush=True)
     time.sleep(300)
 elif mode == "silent":
+    time.sleep(300)
+elif mode == "api_error":
+    print({api_error!r}, file=sys.stderr, flush=True)
+    time.sleep(300)
+elif mode == "api_error_then_address":
+    print({api_error!r}, file=sys.stderr, flush=True)
+    print("INF |  {address}  |", file=sys.stderr, flush=True)
     time.sleep(300)
 elif mode == "exits":
     print("error: bind failed", file=sys.stderr, flush=True)
@@ -59,7 +72,11 @@ class FakeTunnel:
         script = self.directory / "cloudflared"
         script.write_text(
             _SCRIPT.format(
-                python=sys.executable, pid_file=str(self.pid_file), mode=mode, address=ADDRESS
+                python=sys.executable,
+                pid_file=str(self.pid_file),
+                mode=mode,
+                address=ADDRESS,
+                api_error=API_ERROR_LINE,
             )
         )
         script.chmod(script.stat().st_mode | stat.S_IXUSR)

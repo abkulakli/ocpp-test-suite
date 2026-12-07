@@ -672,3 +672,40 @@ def test_run_without_the_flag_starts_no_program_and_keeps_the_typed_url(cli, min
     assert result.exit_code == 0, result.output
     assert {spec.csms_url for spec in adapter.specs} == {CSMS}
     assert not fake_tunnel.started
+
+
+def test_setup_error_text_shows_the_typed_url_not_the_tunnel_address(
+    cli, mine, fake_tunnel, tmp_path
+):
+    fake_tunnel.install("normal")
+    junit = tmp_path / "setup-error.xml"
+    html = tmp_path / "setup-error.html"
+    result, _ = cli(
+        *tunnel_args(mine, "--junit", str(junit), "--html", str(html)),
+        behavior=CsmsBehavior(reachable=False),
+    )
+    assert result.exit_code == 2, result.output
+    assert f"could not reach the CSMS at {LOCAL_CSMS}" in result.stdout
+    for text in (result.stdout, junit.read_text(), html.read_text()):
+        assert "trycloudflare" not in text
+
+
+def test_adapter_readiness_is_checked_before_the_tunnel_opens(cli, mine, fake_tunnel, monkeypatch):
+    fake_tunnel.install("normal")
+
+    def not_ready(self):
+        raise AdapterSetupError("SIMITNOW_API_KEY is not set.")
+
+    monkeypatch.setattr(FakeAdapter, "check_ready", not_ready, raising=False)
+    result, adapter = cli(*tunnel_args(mine))
+    assert result.exit_code == 2
+    assert "SIMITNOW_API_KEY is not set" in result.output
+    assert not fake_tunnel.started and adapter.open_attempts == 0
+
+
+def test_readiness_is_not_checked_on_a_run_without_the_flag(cli, mine, monkeypatch):
+    calls = []
+    monkeypatch.setattr(FakeAdapter, "check_ready", lambda self: calls.append(1), raising=False)
+    result, _ = cli(*run_args(mine, "--select", "a_first"))
+    assert result.exit_code == 0, result.output
+    assert calls == []

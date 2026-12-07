@@ -32,7 +32,9 @@ START_TIMEOUT = 30.0
 #: Extra arguments for the program, after ``tunnel --url <target>``.
 EXTRA_ARGS: tuple[str, ...] = ()
 
-_ADDRESS = re.compile(r"https://[A-Za-z0-9-]+\.trycloudflare\.com")
+# The service's own API host shows up in the error it logs when a tunnel cannot be created,
+# so it is never taken for a tunnel address.
+_ADDRESS = re.compile(r"https://(?!api\.)[A-Za-z0-9-]+\.trycloudflare\.com")
 _OUTPUT_TAIL = 300
 _POLL = 0.05
 
@@ -137,7 +139,12 @@ def _kill(process: subprocess.Popen) -> None:
     process.wait()
 
 
-def _raise_exit_on_sigterm(signum: int, frame: FrameType | None) -> None:
+#: Signals that end the process without Python's cleanup unless they are handled. SIGHUP is what
+#: a closing terminal sends; the program runs in its own session, so it would not get it.
+_END_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
+
+
+def _raise_exit_on_signal(signum: int, frame: FrameType | None) -> None:
     raise SystemExit(128 + signum)
 
 
@@ -148,8 +155,8 @@ def open_tunnel(
     """Start the tunnel program for ``csms_url``, yield the public URL, stop the program.
 
     The program is stopped when the body ends, raises, is interrupted, or the process gets
-    SIGTERM. Every problem is a :class:`SetupError`. ``timeout`` defaults to
-    :data:`START_TIMEOUT`, read when the tunnel opens.
+    SIGTERM or SIGHUP (a closed terminal). Every problem is a :class:`SetupError`.
+    ``timeout`` defaults to :data:`START_TIMEOUT`, read when the tunnel opens.
     """
     wait = START_TIMEOUT if timeout is None else timeout
     target = local_target(csms_url)
@@ -169,13 +176,15 @@ def open_tunnel(
             )
         except OSError as exc:
             raise SetupError(f"{program} could not be started: {exc}") from exc
-        previous = None
+        previous: dict[int, object] = {}
         if threading.current_thread() is threading.main_thread():
-            previous = signal.signal(signal.SIGTERM, _raise_exit_on_sigterm)
+            for signum in _END_SIGNALS:
+                previous[signum] = signal.signal(signum, _raise_exit_on_signal)
         try:
             address = _wait_for_address(process, output, program, wait)
             yield Tunnel(public_url(address, csms_url), process)
         finally:
-            if previous is not None:
-                signal.signal(signal.SIGTERM, previous)
+            for signum, handler in previous.items():
+                if handler is not None:
+                    signal.signal(signum, handler)
             _kill(process)

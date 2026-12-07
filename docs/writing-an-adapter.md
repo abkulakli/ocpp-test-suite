@@ -78,6 +78,10 @@ A scenario that needs a capability the adapter lacks is reported as `skipped` wi
 
 If a method finds out at run time that it cannot do something, raise `CapabilityMissing("send_raw")`. The scenario is skipped the same way.
 
+## Checking readiness early (optional)
+
+An adapter may have a synchronous `check_ready()` method that raises `AdapterSetupError` when it already knows the run cannot work, for example when no key is set, without making any request. `ocpp-test run --tunnel` calls it before it opens a tunnel, so a run that is bound to fail does not expose the CSMS first. Adapters without the method are simply not checked.
+
 ## Errors
 
 Every error that should stop the run derives from `SetupError`. The CLI prints its message on one line, without a traceback, and exits with code 2.

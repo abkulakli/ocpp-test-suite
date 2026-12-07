@@ -294,12 +294,16 @@ class SimItNowAdapter:
             await self._delete_quietly(cp_id)  # the create may have gone through before it failed
         return response
 
-    async def _open(self, spec: StationSpec) -> str:
+    def check_ready(self) -> None:
+        """Raise ``AdapterSetupError`` when no API key is set. Makes no request."""
         if not self._api_key:
             raise AdapterSetupError(
                 f"{API_KEY_ENV} is not set. Sign up at https://www.simitnow.com and export "
                 f"your API key as {API_KEY_ENV}."
             )
+
+    async def _open(self, spec: StationSpec) -> str:
+        self.check_ready()
         hint = check_reachable_url(spec.csms_url)
         if hint is not None:
             raise AdapterSetupError(hint)

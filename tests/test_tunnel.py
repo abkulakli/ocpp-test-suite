@@ -116,7 +116,8 @@ def test_program_is_stopped_when_the_body_raises(fake_tunnel):
     assert not process_alive(fake_tunnel.pid)
 
 
-def test_program_is_stopped_on_sigterm(fake_tunnel):
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP])
+def test_program_is_stopped_when_the_process_is_told_to_end(fake_tunnel, signum):
     fake_tunnel.install("normal")
     code = (
         "import time\n"
@@ -132,7 +133,7 @@ def test_program_is_stopped_on_sigterm(fake_tunnel):
         assert proc.stdout.readline().strip() == "ready"
         pid = fake_tunnel.pid
         assert process_alive(pid)
-        proc.send_signal(signal.SIGTERM)
+        proc.send_signal(signum)
         proc.wait(timeout=5)
     finally:
         if proc.poll() is None:
@@ -150,6 +151,20 @@ def test_the_default_wait_is_read_when_the_tunnel_opens(fake_tunnel, monkeypatch
     with pytest.raises(SetupError, match="0.3 seconds"), open_tunnel(CSMS):
         pass
     assert time.monotonic() - started < 5
+
+
+def test_the_services_own_api_host_is_not_taken_for_the_tunnel_address(fake_tunnel):
+    fake_tunnel.install("api_error")
+    with pytest.raises(SetupError, match="no address") as info, open_tunnel(CSMS, timeout=0.5):
+        pass
+    assert "api.trycloudflare.com" in info.value.message  # shown as output, not used as the URL
+    assert not process_alive(fake_tunnel.pid)
+
+
+def test_the_real_address_is_found_after_an_error_line_that_names_the_api_host(fake_tunnel):
+    fake_tunnel.install("api_error_then_address")
+    with open_tunnel(CSMS, timeout=5) as tunnel:
+        assert tunnel.url == "wss://quiet-demo-1234.trycloudflare.com/ocpp"
 
 
 def test_missing_program_names_it_and_the_guide(monkeypatch):
