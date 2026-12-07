@@ -48,8 +48,7 @@ developer hits on a laptop, before seeing any result. This adds one flag that do
    printed on the program's output. Cost: depends on a third-party free service with no uptime promise.
 3. **Wrap `ngrok`.** Same idea, but it needs an account and an auth token before first use, which is the
    friction we are removing. Possible later behind the same flag value.
-4. **A relay hosted by us.** Best experience and the strongest tie to the default simulator, but it means
-   running and securing public infrastructure. Not now.
+4. **A relay hosted by us.** Best experience, but it means running and securing public infrastructure. Not now.
 
 ## Design
 
