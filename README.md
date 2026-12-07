@@ -57,7 +57,13 @@ Without a profile file, scenarios that need an identifier token or a way to star
 
 ## Your CSMS must be reachable from the internet
 
-The default simulator runs in the cloud, so it connects to your CSMS over the internet. A CSMS on `localhost` or a private network address cannot be reached, and the run stops with a setup error that says so. For local development, put a tunnel in front of your CSMS. [docs/tunnel.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/tunnel.md) shows how.
+The default simulator runs in the cloud, so it connects to your CSMS over the internet. A CSMS on `localhost` or a private network address cannot be reached, and the run stops with a setup error that says so. For local development, let the suite open a temporary tunnel for you. With `cloudflared` installed, add `--tunnel` and give the local address of your CSMS:
+
+```bash
+ocpp-test run --tunnel --csms-url ws://localhost:9000/ocpp --cp-id TEST01 --ocpp 1.6
+```
+
+The tunnel makes your CSMS reachable from the internet until the command ends. [docs/tunnel.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/tunnel.md) has the details, and the manual steps for Docker, the GitHub Action and `wss://` addresses.
 
 ## Results and exit codes
 

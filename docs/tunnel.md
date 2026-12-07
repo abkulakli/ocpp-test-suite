@@ -7,7 +7,26 @@ For local development there are two ways around this.
 1. Deploy the CSMS somewhere public, for example a staging environment. This is what a CI job needs.
 2. Open a tunnel from a public address to the CSMS on your machine. Use it for a quick run while you develop.
 
-## Using a tunnel
+## The short way
+
+If you installed `ocpp-test` with pip and have a tunnel program called `cloudflared` on your `PATH`, one flag does the tunnel steps for you:
+
+```bash
+ocpp-test run --tunnel --csms-url ws://localhost:9000/ocpp --cp-id TEST01 --ocpp 1.6
+```
+
+Give the real local address of your CSMS, starting with `ws://`. The command starts the tunnel, runs the scenarios against its public address and stops the tunnel when the run ends, also when you press Ctrl-C. Before the run it prints one line with the public host name.
+
+What to know before you use it:
+
+- Your CSMS is reachable from the internet until the command ends. Anyone who has the address can try to connect, so do not use it with a CSMS that holds real customer data.
+- It works for a plain `ws://` address on this machine or a private network. For a public address you do not need a tunnel, and for a `wss://` address on your own machine you open a tunnel by hand (below).
+- `cloudflared` quick tunnels are free and need no account. They come with no uptime promise. The program is named here as an example and not as a recommendation.
+- The report shows the address you typed, not the temporary public one.
+- If your CSMS needs a Basic auth password, pass it with `--password` or `OCPP_TEST_PASSWORD`, not in the URL.
+- The Docker image and the GitHub Action do not have the flag. A CSMS on your machine is not on the container's `localhost`, and the image has no tunnel program. Use the steps below, with the tunnel started as its own step.
+
+## Using a tunnel by hand
 
 A tunnel is a small program that gives your local port a public address. Many exist; ngrok and cloudflared are two common ones, named here as examples and not as a recommendation. Whichever you use, the steps are the same.
 
