@@ -1,7 +1,7 @@
 name: OCPP test suite
 description: >-
   Run the ocpp-test YAML scenarios against your OCPP central system (CSMS). Pass secrets as
-  environment variables, never as inputs: SIMITNOW_API_KEY for the default simulator and
+  environment variables, never as inputs: SIMITNOW_API_KEY for the SimItNow adapter and
   OCPP_TEST_PASSWORD for a CSMS that needs a Basic auth password.
 author: DDOSoft
 branding:
@@ -10,7 +10,7 @@ branding:
 
 inputs:
   csms-url:
-    description: WebSocket URL of the CSMS under test. It must be reachable from the internet.
+    description: WebSocket URL of the CSMS under test. It must be reachable from the simulator (with SimItNow, from the internet).
     required: true
   cp-id:
     description: Charge point id the simulated station connects as.

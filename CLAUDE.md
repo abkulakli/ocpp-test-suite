@@ -22,9 +22,15 @@ be plugged in through the `ocpp_test_suite.adapters` entry-point group.
   the disclaimer in the README, which states that the tool is not certified by anyone.
 - **No OCPP connections from the suite.** No module opens a WebSocket (or any other OCPP
   connection) to a central system. All OCPP traffic goes through an adapter.
-- **SimItNow is only the default adapter.** Docs may tell users to sign up and set
-  `SIMITNOW_API_KEY`. Beyond that it appears in the adapter itself, one footer line in the
-  terminal and HTML reports, and one marketing section in the README. It never appears in
+- **The suite is simulator-neutral; SimItNow is only the adapter that ships today.** The
+  README presents the suite as working with any simulator that has an adapter. It names
+  SimItNow only where setup needs it: once in the intro as the adapter that ships, in the
+  Quickstart (sign up, set `SIMITNOW_API_KEY`) and in "Reaching your CSMS" (it runs in the
+  cloud). No prose file calls it "the default simulator" or carries a tracked (`utm_`) link,
+  and the README has no marketing section; `tests/test_distribution.py` pins this (only
+  `docs/reviews-phase1.md` is exempt, because it quotes an old link as a record). Elsewhere SimItNow appears only as the shipped adapter
+  (its code, the entry point, the CLI and Action default), as `SIMITNOW_API_KEY` in setup
+  examples, and in one footer line of the terminal and HTML reports. It never appears in
   JUnit XML output.
 - **Nothing private in committed files.** No code, hostnames or data from any private
   repository, and no business plans, quotas, prices or internal paths.

@@ -1,6 +1,6 @@
 """A temporary public tunnel to a CSMS on this machine.
 
-The default simulator runs in the cloud, so it cannot reach a CSMS on ``localhost`` or a
+The SimItNow simulator runs in the cloud, so it cannot reach a CSMS on ``localhost`` or a
 private network. ``ocpp-test run --tunnel`` starts a tunnel program the user has installed,
 runs the suite against the tunnel's public address and stops the program afterwards.
 

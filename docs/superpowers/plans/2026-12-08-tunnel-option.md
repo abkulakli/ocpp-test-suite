@@ -4,7 +4,7 @@
 
 **Goal:** `ocpp-test run --tunnel` starts a `cloudflared` quick tunnel to a CSMS on the user's machine, runs the suite against the public address, and always stops the tunnel.
 
-**Architecture:** A new module `src/ocpp_test_suite/tunnel.py` holds URL validation and rewriting and a context manager that runs the tunnel program in its own session (like `_hooks.py`). A small shared module `_hosts.py` carries the "local host" rule that the default adapter already has. `cli.py` validates everything first, starts the tunnel last, and wraps the run in the context manager.
+**Architecture:** A new module `src/ocpp_test_suite/tunnel.py` holds URL validation and rewriting and a context manager that runs the tunnel program in its own session (like `_hooks.py`). A small shared module `_hosts.py` carries the "local host" rule that the SimItNow adapter already has. `cli.py` validates everything first, starts the tunnel last, and wraps the run in the context manager.
 
 **Tech Stack:** Python 3.11 standard library (`subprocess`, `tempfile`, `signal`, `re`, `urllib.parse`), click, pytest, ruff. No new dependency.
 

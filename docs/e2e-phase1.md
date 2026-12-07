@@ -1,6 +1,6 @@
 # End-to-end results, phase 1
 
-SteVe and CitrineOS are two examples. They show that the suite works with any central system that speaks the OCPP version under test. They are not a conformance gate, and no issues were filed upstream. SimItNow is the default simulator and drove both runs.
+SteVe and CitrineOS are two examples. They show that the suite works with any central system that speaks the OCPP version under test. They are not a conformance gate, and no issues were filed upstream. SimItNow drove both runs.
 
 **Run date:** 2026-12-01. One run per OCPP version, by hand, through an ngrok tunnel, with the `simitnow` adapter (SimItNow API v1.59.0). The steps are in [nightly/README.md](../nightly/README.md).
 

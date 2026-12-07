@@ -2,7 +2,7 @@
 
 ## Intent
 
-The default simulator runs in the cloud, so a CSMS on `localhost` or a private address is out of its
+SimItNow, the simulator the shipped adapter drives, runs in the cloud, so a CSMS on `localhost` or a private address is out of its
 reach. Today a user fixes that by hand: start a tunnel, copy its address, change `ws://` to `wss://`,
 paste it into `--csms-url`, remember to stop the tunnel (`docs/tunnel.md`). That is the first wall a
 developer hits on a laptop, before seeing any result. This adds one flag that does those steps.
@@ -57,7 +57,7 @@ developer hits on a laptop, before seeing any result. This adds one flag that do
 - Flow in `run`: validate, then start the tunnel, then rewrite the URL, then run the suite, then stop the
   tunnel in a `finally` block that also runs on Ctrl-C.
 - Validation before anything starts: `--csms-url` must be `ws://` with a loopback or private host, using the
-  same "local host" rule the default adapter already uses. A public URL gives "no tunnel needed"; `wss://` to
+  same "local host" rule the SimItNow adapter already uses. A public URL gives "no tunnel needed"; `wss://` to
   a local host gives a message that says the tunnel supports plain `ws://` targets only.
 - Start: run `cloudflared tunnel --url http://<host>:<port>` in its own session (as `_hooks.py` does), read its
   output until the public `https://...` address appears (30 s limit), then build the URL for the suite:
@@ -69,7 +69,7 @@ developer hits on a laptop, before seeing any result. This adds one flag that do
 - Errors (all exit 2, one line): program not found (name the program and point to `docs/tunnel.md`); no address
   within the time limit (include the last lines of its output); a closed target port is not checked by the helper;
   the simulator's own connect error reports it.
-- The default adapter's "points at this machine" message gains the words "or run with --tunnel".
+- The SimItNow adapter's "points at this machine" message gains the words "or run with --tunnel".
 - Docs: `docs/tunnel.md` leads with `--tunnel`, keeps the manual steps as the fallback and as the answer for
   Docker and the Action; `README.md` line about local CSMS mentions the flag.
 - Tests: a fake tunnel program (a small script put first on `PATH`) prints an address then waits, so the unit
