@@ -60,9 +60,7 @@ def local_target(csms_url: str) -> str:
     """
     parts = _parse(csms_url)
     if parts.scheme not in ("ws", "wss"):
-        raise SetupError(
-            "--tunnel needs a ws:// CSMS URL, for example ws://localhost:9000/ocpp."
-        )
+        raise SetupError("--tunnel needs a ws:// CSMS URL, for example ws://localhost:9000/ocpp.")
     if parts.username is not None or parts.password is not None:
         raise SetupError(
             "The CSMS URL has a user name or password in it. Remove it and pass the password "

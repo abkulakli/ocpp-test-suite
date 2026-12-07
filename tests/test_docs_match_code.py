@@ -72,7 +72,9 @@ def test_every_ocpp_test_command_in_the_tunnel_guide_parses():
 
 
 def test_the_readme_points_to_the_tunnel_flag():
-    section = README.split("## Your CSMS must be reachable from the internet")[1].split("## Results")[0]
+    section = README.split("## Your CSMS must be reachable from the internet")[1].split(
+        "## Results"
+    )[0]
     assert "--tunnel" in section
 
 

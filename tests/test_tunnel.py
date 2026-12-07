@@ -194,8 +194,9 @@ def test_exited_early_is_true_after_the_program_dies_mid_run(fake_tunnel):
 
 def test_invalid_target_fails_before_the_program_is_started(fake_tunnel):
     fake_tunnel.install("normal")
-    with pytest.raises(SetupError, match="no tunnel needed"), open_tunnel(
-        "ws://csms.example.test/ocpp"
+    with (
+        pytest.raises(SetupError, match="no tunnel needed"),
+        open_tunnel("ws://csms.example.test/ocpp"),
     ):
         pass
     assert not fake_tunnel.started

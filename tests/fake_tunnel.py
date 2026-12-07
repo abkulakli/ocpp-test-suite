@@ -80,4 +80,3 @@ def fake_tunnel(tmp_path, monkeypatch) -> FakeTunnel:
     directory = tmp_path / "tunnel-bin"
     directory.mkdir()
     return FakeTunnel(directory, monkeypatch)
-
