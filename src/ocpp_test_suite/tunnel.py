@@ -9,10 +9,32 @@ This module opens no OCPP connection. It starts a program, the way a trigger hoo
 
 from __future__ import annotations
 
+import contextlib
+import os
+import re
+import shutil
+import signal
+import subprocess
+import tempfile
+import threading
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from types import FrameType
 from urllib.parse import SplitResult, urlsplit
 
 from ocpp_test_suite._hosts import is_local_host
 from ocpp_test_suite.adapters import SetupError
+
+TUNNEL_PROGRAM = "cloudflared"
+#: Seconds to wait for the program to print its public address.
+START_TIMEOUT = 30.0
+#: Extra arguments for the program, after ``tunnel --url <target>``.
+EXTRA_ARGS: tuple[str, ...] = ()
+
+_ADDRESS = re.compile(r"https://[A-Za-z0-9-]+\.trycloudflare\.com")
+_OUTPUT_TAIL = 300
+_POLL = 0.05
 
 
 def _parse(csms_url: str) -> SplitResult:
@@ -69,3 +91,91 @@ def public_url(address: str, csms_url: str) -> str:
     parts = urlsplit(csms_url)
     query = f"?{parts.query}" if parts.query else ""
     return f"wss://{host}{parts.path}{query}"
+
+
+@dataclass(frozen=True)
+class Tunnel:
+    """A running tunnel: the URL the simulator should use, and whether the program is gone."""
+
+    url: str
+    _process: subprocess.Popen = field(repr=False, compare=False)
+
+    def exited_early(self) -> bool:
+        return self._process.poll() is not None
+
+
+def _tail(handle) -> str:
+    """The last of the program's output on one line, for an error message."""
+    handle.seek(0)
+    text = handle.read().decode("utf-8", errors="replace")
+    lines = [" ".join(line.split()) for line in text.splitlines() if line.strip()]
+    return " | ".join(lines)[-_OUTPUT_TAIL:]
+
+
+def _wait_for_address(process: subprocess.Popen, output, program: str, timeout: float) -> str:
+    deadline = time.monotonic() + timeout
+    while True:
+        output.seek(0)
+        found = _ADDRESS.search(output.read().decode("utf-8", errors="replace"))
+        if found:
+            return found.group(0)
+        if process.poll() is not None:
+            raise SetupError(
+                f"{program} stopped with exit code {process.returncode} before it gave a "
+                f"public address: {_tail(output) or '(no output)'}"
+            )
+        if time.monotonic() >= deadline:
+            raise SetupError(
+                f"{program} gave no address within {timeout:g} seconds: "
+                f"{_tail(output) or '(no output)'}"
+            )
+        time.sleep(_POLL)
+
+
+def _kill(process: subprocess.Popen) -> None:
+    # The program runs in its own session, so anything it started goes down with it.
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
+
+
+def _raise_exit_on_sigterm(signum: int, frame: FrameType | None) -> None:
+    raise SystemExit(128 + signum)
+
+
+@contextlib.contextmanager
+def open_tunnel(
+    csms_url: str, *, program: str = TUNNEL_PROGRAM, timeout: float = START_TIMEOUT
+) -> Iterator[Tunnel]:
+    """Start the tunnel program for ``csms_url``, yield the public URL, stop the program.
+
+    The program is stopped when the body ends, raises, is interrupted, or the process gets
+    SIGTERM. Every problem is a :class:`SetupError`.
+    """
+    target = local_target(csms_url)
+    if shutil.which(program) is None:
+        raise SetupError(
+            f"--tunnel needs {program} on your PATH, and it was not found. Install it, or open "
+            "a tunnel by hand (see docs/tunnel.md)."
+        )
+    with tempfile.TemporaryFile() as output:
+        try:
+            process = subprocess.Popen(
+                [program, "tunnel", "--url", target, *EXTRA_ARGS],
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=output,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            raise SetupError(f"{program} could not be started: {exc}") from exc
+        previous = None
+        if threading.current_thread() is threading.main_thread():
+            previous = signal.signal(signal.SIGTERM, _raise_exit_on_sigterm)
+        try:
+            address = _wait_for_address(process, output, program, timeout)
+            yield Tunnel(public_url(address, csms_url), process)
+        finally:
+            if previous is not None:
+                signal.signal(signal.SIGTERM, previous)
+            _kill(process)

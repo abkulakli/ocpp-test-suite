@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import os
+import signal
+import subprocess
+import sys
+import time
+
 import pytest
+from fake_tunnel import process_alive
 
 from ocpp_test_suite.adapters import SetupError
-from ocpp_test_suite.tunnel import local_target, public_url
+from ocpp_test_suite.tunnel import local_target, open_tunnel, public_url
 
 ADDRESS = "https://quiet-demo-1234.trycloudflare.com"
 
@@ -81,3 +88,98 @@ def test_public_url_ignores_a_trailing_slash_on_the_address():
     assert public_url(ADDRESS + "/", "ws://localhost:9000/ocpp") == (
         "wss://quiet-demo-1234.trycloudflare.com/ocpp"
     )
+
+
+# --- running and stopping the program -------------------------------------------------------
+
+CSMS = "ws://localhost:9000/ocpp"
+
+
+def test_open_tunnel_yields_public_url_and_stops_the_program(fake_tunnel):
+    fake_tunnel.install("normal")
+    with open_tunnel(CSMS) as tunnel:
+        assert tunnel.url == "wss://quiet-demo-1234.trycloudflare.com/ocpp"
+        assert process_alive(fake_tunnel.pid)
+        assert tunnel.exited_early() is False
+    assert not process_alive(fake_tunnel.pid)
+
+
+def test_program_is_stopped_when_the_body_raises(fake_tunnel):
+    fake_tunnel.install("normal")
+    with pytest.raises(RuntimeError, match="boom"), open_tunnel(CSMS):
+        raise RuntimeError("boom")
+    assert not process_alive(fake_tunnel.pid)
+
+
+def test_program_is_stopped_on_sigterm(fake_tunnel):
+    fake_tunnel.install("normal")
+    code = (
+        "import time\n"
+        "from ocpp_test_suite.tunnel import open_tunnel\n"
+        f"with open_tunnel({CSMS!r}):\n"
+        "    print('ready', flush=True)\n"
+        "    time.sleep(60)\n"
+    )
+    proc = subprocess.Popen(
+        [sys.executable, "-c", code], stdout=subprocess.PIPE, env=os.environ.copy(), text=True
+    )
+    try:
+        assert proc.stdout.readline().strip() == "ready"
+        pid = fake_tunnel.pid
+        assert process_alive(pid)
+        proc.send_signal(signal.SIGTERM)
+        proc.wait(timeout=5)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    assert not process_alive(pid)
+
+
+def test_missing_program_names_it_and_the_guide(monkeypatch):
+    with pytest.raises(SetupError) as info, open_tunnel(CSMS, program="no-such-tunnel-xyz"):
+        pass
+    assert "no-such-tunnel-xyz" in info.value.message
+    assert "docs/tunnel.md" in info.value.message
+
+
+def test_no_address_in_time_reports_the_wait_and_stops_the_program(fake_tunnel):
+    fake_tunnel.install("silent")
+    with pytest.raises(SetupError) as info, open_tunnel(CSMS, timeout=0.5):
+        pass
+    assert "no address" in info.value.message
+    assert "0.5" in info.value.message
+    assert not process_alive(fake_tunnel.pid)
+
+
+def test_program_that_exits_at_once_reports_its_output(fake_tunnel):
+    fake_tunnel.install("exits")
+    with pytest.raises(SetupError) as info, open_tunnel(CSMS):
+        pass
+    assert "bind failed" in info.value.message
+    assert "\n" not in info.value.message
+
+
+def test_late_address_is_accepted_within_the_limit(fake_tunnel):
+    fake_tunnel.install("late")
+    with open_tunnel(CSMS, timeout=10) as tunnel:
+        assert tunnel.url.startswith("wss://quiet-demo-1234.trycloudflare.com")
+
+
+def test_exited_early_is_true_after_the_program_dies_mid_run(fake_tunnel):
+    fake_tunnel.install("normal")
+    with open_tunnel(CSMS) as tunnel:
+        os.kill(fake_tunnel.pid, signal.SIGKILL)
+        deadline = time.monotonic() + 5
+        while not tunnel.exited_early() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert tunnel.exited_early() is True
+
+
+def test_invalid_target_fails_before_the_program_is_started(fake_tunnel):
+    fake_tunnel.install("normal")
+    with pytest.raises(SetupError, match="no tunnel needed"), open_tunnel(
+        "ws://csms.example.test/ocpp"
+    ):
+        pass
+    assert not fake_tunnel.started
