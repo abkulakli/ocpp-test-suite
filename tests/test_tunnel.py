@@ -40,6 +40,11 @@ def test_public_target_is_refused():
     assert "csms.example.test" in info.value.message
 
 
+def test_public_tls_target_is_told_no_tunnel_is_needed():
+    with pytest.raises(SetupError, match="no tunnel needed"):
+        local_target("wss://csms.example.test/ocpp")
+
+
 def test_tls_target_is_refused():
     with pytest.raises(SetupError) as info:
         local_target("wss://localhost:9443/ocpp")
@@ -134,6 +139,17 @@ def test_program_is_stopped_on_sigterm(fake_tunnel):
             proc.kill()
             proc.wait()
     assert not process_alive(pid)
+
+
+def test_the_default_wait_is_read_when_the_tunnel_opens(fake_tunnel, monkeypatch):
+    from ocpp_test_suite import tunnel as tunnel_module
+
+    fake_tunnel.install("silent")
+    monkeypatch.setattr(tunnel_module, "START_TIMEOUT", 0.3)
+    started = time.monotonic()
+    with pytest.raises(SetupError, match="0.3 seconds"), open_tunnel(CSMS):
+        pass
+    assert time.monotonic() - started < 5
 
 
 def test_missing_program_names_it_and_the_guide(monkeypatch):

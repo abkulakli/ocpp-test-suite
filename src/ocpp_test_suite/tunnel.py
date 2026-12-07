@@ -59,12 +59,7 @@ def local_target(csms_url: str) -> str:
     stays missing, which the tunnel program reads as port 80.
     """
     parts = _parse(csms_url)
-    if parts.scheme == "wss":
-        raise SetupError(
-            "--tunnel supports plain ws:// targets only. Your CSMS URL uses wss://, so open "
-            "a tunnel by hand (see docs/tunnel.md)."
-        )
-    if parts.scheme != "ws":
+    if parts.scheme not in ("ws", "wss"):
         raise SetupError(
             "--tunnel needs a ws:// CSMS URL, for example ws://localhost:9000/ocpp."
         )
@@ -78,6 +73,11 @@ def local_target(csms_url: str) -> str:
         raise SetupError(
             f"The CSMS at {host} is not on this machine or a private network, so no tunnel "
             "needed: run without --tunnel."
+        )
+    if parts.scheme == "wss":
+        raise SetupError(
+            "--tunnel supports plain ws:// targets only. Your CSMS URL uses wss://, so open "
+            "a tunnel by hand (see docs/tunnel.md)."
         )
     shown = f"[{host}]" if ":" in host else host
     return f"http://{shown}" + (f":{parts.port}" if parts.port is not None else "")
@@ -145,13 +145,15 @@ def _raise_exit_on_sigterm(signum: int, frame: FrameType | None) -> None:
 
 @contextlib.contextmanager
 def open_tunnel(
-    csms_url: str, *, program: str = TUNNEL_PROGRAM, timeout: float = START_TIMEOUT
+    csms_url: str, *, program: str = TUNNEL_PROGRAM, timeout: float | None = None
 ) -> Iterator[Tunnel]:
     """Start the tunnel program for ``csms_url``, yield the public URL, stop the program.
 
     The program is stopped when the body ends, raises, is interrupted, or the process gets
-    SIGTERM. Every problem is a :class:`SetupError`.
+    SIGTERM. Every problem is a :class:`SetupError`. ``timeout`` defaults to
+    :data:`START_TIMEOUT`, read when the tunnel opens.
     """
+    wait = START_TIMEOUT if timeout is None else timeout
     target = local_target(csms_url)
     if shutil.which(program) is None:
         raise SetupError(
@@ -173,7 +175,7 @@ def open_tunnel(
         if threading.current_thread() is threading.main_thread():
             previous = signal.signal(signal.SIGTERM, _raise_exit_on_sigterm)
         try:
-            address = _wait_for_address(process, output, program, timeout)
+            address = _wait_for_address(process, output, program, wait)
             yield Tunnel(public_url(address, csms_url), process)
         finally:
             if previous is not None:
