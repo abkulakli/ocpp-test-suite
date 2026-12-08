@@ -57,7 +57,13 @@ Without a profile file, scenarios that need an identifier token or a way to star
 
 ## Reaching your CSMS
 
-The simulator opens the connection to your CSMS, so the CSMS has to be reachable from wherever the simulator runs. SimItNow runs in the cloud, so with its adapter that means reachable from the internet: a CSMS on `localhost` or a private network address is out of reach, and the run stops with a setup error that says so. For local development, put a tunnel in front of your CSMS. [docs/tunnel.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/tunnel.md) shows how. A simulator that runs on your own machine or network has no such limit.
+The simulator opens the connection to your CSMS, so the CSMS has to be reachable from wherever the simulator runs. SimItNow runs in the cloud, so with its adapter that means reachable from the internet: a CSMS on `localhost` or a private network address is out of reach, and the run stops with a setup error that says so. For local development, let the suite open a temporary tunnel for you. With `cloudflared` installed, add `--tunnel` and give the local address of your CSMS:
+
+```bash
+ocpp-test run --tunnel --csms-url ws://localhost:9000/ocpp --cp-id TEST01 --ocpp 1.6
+```
+
+The tunnel makes your CSMS reachable from the internet until the command ends. [docs/tunnel.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/tunnel.md) has the details, and the manual steps for Docker, the GitHub Action and `wss://` addresses. A simulator that runs on your own machine or network has no such limit.
 
 ## Results and exit codes
 

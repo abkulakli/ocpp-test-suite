@@ -52,6 +52,30 @@ def test_every_ocpp_test_command_in_the_readme_parses():
         _accepts(command[1:])
 
 
+TUNNEL_GUIDE = (REPO / "docs" / "tunnel.md").read_text(encoding="utf-8")
+
+
+def test_the_tunnel_guide_leads_with_the_flag():
+    assert "ocpp-test run --tunnel" in TUNNEL_GUIDE
+    assert TUNNEL_GUIDE.index("ocpp-test run --tunnel") < TUNNEL_GUIDE.index(
+        "Using a tunnel by hand"
+    )
+    text = " ".join(TUNNEL_GUIDE.split())
+    assert "The Docker image and the GitHub Action do not have the flag" in text
+
+
+def test_every_ocpp_test_command_in_the_tunnel_guide_parses():
+    commands = [c for c in _bash_commands(TUNNEL_GUIDE) if c[0] == "ocpp-test"]
+    assert len(commands) >= 2  # the flag example and the by-hand example
+    for command in commands:
+        _accepts(command[1:])
+
+
+def test_the_readme_points_to_the_tunnel_flag():
+    section = README.split("## Reaching your CSMS")[1].split("## Results")[0]
+    assert "--tunnel" in section
+
+
 def test_the_pip_quickstart_names_the_real_flags_and_a_known_version():
     pip_block = README.split("### pip")[1].split("### Docker")[0]
     run = next(c for c in _bash_commands(pip_block) if c[:2] == ["ocpp-test", "run"])

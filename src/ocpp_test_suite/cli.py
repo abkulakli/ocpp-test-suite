@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import dataclasses
 import os
 import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import click
 
 from ocpp_test_suite import __version__, adapters, runner
 from ocpp_test_suite import coverage as coverage_matrix
+from ocpp_test_suite import tunnel as tunnel_module
 from ocpp_test_suite.adapters import SetupError, StationSpec
 from ocpp_test_suite.profile import load_profile
 from ocpp_test_suite.report import html as html_report
@@ -100,6 +104,11 @@ def _prepare_report_paths(*paths: Path | None) -> None:
 @click.option("--junit", "junit_path", type=click.Path(dir_okay=False, path_type=Path))
 @click.option("--html", "html_path", type=click.Path(dir_okay=False, path_type=Path))
 @click.option("--no-color", is_flag=True, help="Plain terminal output.")
+@click.option(
+    "--tunnel",
+    is_flag=True,
+    help="Open a temporary public tunnel to a CSMS on this machine for the run.",
+)
 def run_command(
     csms_url: str,
     cp_id: str,
@@ -115,6 +124,7 @@ def run_command(
     junit_path: Path | None,
     html_path: Path | None,
     no_color: bool,
+    tunnel: bool,
 ) -> None:
     """Run the matching scenarios against a central system."""
     profile = load_profile(profile_path)
@@ -125,20 +135,48 @@ def run_command(
             f"0 scenarios matched: no scenarios for OCPP {version} match the given "
             "--select and --tag filters (see 'ocpp-test list')."
         )
-    spec = StationSpec(
-        csms_url=csms_url,
-        cp_id=cp_id,
-        ocpp=version,
-        password=password or None,
-        security_profile=profile.security_profile
-        if security_profile is None
-        else int(security_profile),
-        station=dict(profile.station),
-    )
     _prepare_report_paths(junit_path, html_path)
+    if tunnel:
+        tunnel_module.local_target(csms_url)  # refuse a bad target before anything is opened
+        ready = getattr(adapter, "check_ready", None)  # optional: fail fast, e.g. no API key
+        if callable(ready):
+            ready()
     started_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     started = time.monotonic()
-    outcome = asyncio.run(runner.run_suite(adapter, spec, profile, scenarios, lenient))
+    with contextlib.ExitStack() as stack:
+        run_url = csms_url
+        opened = None
+        if tunnel:
+            opened = stack.enter_context(tunnel_module.open_tunnel(csms_url))
+            run_url = opened.url
+            click.echo(
+                f"Tunnel open: {urlsplit(opened.url).netloc} -> "
+                f"{tunnel_module.local_target(csms_url)}. Your CSMS is reachable from the "
+                "internet until this command ends.",
+                err=True,
+            )
+        spec = StationSpec(
+            csms_url=run_url,
+            cp_id=cp_id,
+            ocpp=version,
+            password=password or None,
+            security_profile=profile.security_profile
+            if security_profile is None
+            else int(security_profile),
+            station=dict(profile.station),
+        )
+        outcome = asyncio.run(runner.run_suite(adapter, spec, profile, scenarios, lenient))
+        if run_url != csms_url and outcome.setup_error:
+            # The adapter's messages name the address it was given; show the one the user typed.
+            outcome = dataclasses.replace(
+                outcome, setup_error=outcome.setup_error.replace(run_url, csms_url)
+            )
+        if opened is not None and opened.exited_early():
+            click.echo(
+                "Warning: the tunnel program stopped during the run; later failures may come "
+                "from that.",
+                err=True,
+            )
     meta = RunMeta(
         tool_version=__version__,
         ocpp=version,

@@ -223,6 +223,7 @@ def test_private_urls_flagged(url):
     assert message is not None
     assert url in message
     assert "tunnel" in message
+    assert "--tunnel" in message
 
 
 @pytest.mark.parametrize(
@@ -1239,3 +1240,14 @@ async def test_error_text_without_a_key_is_passed_through(api):
     api.delete(STATION).respond(500, json={"error": "boom"})
     with pytest.raises(AdapterSetupError, match="boom"):
         await SimItNowAdapter().close_station("CP-1")
+
+
+def test_check_ready_reports_a_missing_key_without_any_request(api):
+    route = api.route().mock(return_value=httpx.Response(200, json={}))
+    with pytest.raises(AdapterSetupError, match="SIMITNOW_API_KEY"):
+        make(api_key="").check_ready()
+    assert not route.called
+
+
+def test_check_ready_passes_with_a_key():
+    assert make().check_ready() is None

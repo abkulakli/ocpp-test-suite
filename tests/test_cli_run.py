@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 from fake_adapter import PLANS_URL, CsmsBehavior, FakeAdapter
+from fake_tunnel import ADDRESS, process_alive
 
 from ocpp_test_suite import adapters, runner
 from ocpp_test_suite.adapters import AdapterSetupError, StationSpec
@@ -553,3 +554,158 @@ def test_color_needs_a_terminal_and_no_no_color_flag(
     result, _ = cli(*args, *(["--no-color"] if no_color else []))
     assert result.exit_code == 0, result.output
     assert [c for _, c in seen_by_report] == [color]
+
+
+# --- --tunnel -------------------------------------------------------------------------------
+
+LOCAL_CSMS = "ws://localhost:9000/ocpp"
+TUNNEL_HOST = ADDRESS.removeprefix("https://")
+
+
+def tunnel_args(scen: Path, *extra: str, csms: str = LOCAL_CSMS) -> list[str]:
+    args = run_args(scen, "--tunnel", *extra)
+    args[args.index(CSMS)] = csms
+    return args
+
+
+def test_tunnel_runs_against_the_public_url(cli, mine, fake_tunnel):
+    fake_tunnel.install("normal")
+    result, adapter = cli(*tunnel_args(mine))
+    assert result.exit_code == 0, result.output
+    assert {spec.csms_url for spec in adapter.specs} == {f"wss://{TUNNEL_HOST}/ocpp"}
+    assert not process_alive(fake_tunnel.pid)
+
+
+def test_report_shows_the_typed_url_not_the_tunnel_address(cli, mine, fake_tunnel, tmp_path):
+    fake_tunnel.install("normal")
+    junit = tmp_path / "tunnel.xml"
+    result, _ = cli(*tunnel_args(mine, "--junit", str(junit)))
+    assert result.exit_code == 0, result.output
+    assert LOCAL_CSMS in result.stdout
+    assert "trycloudflare" not in result.stdout
+    assert "trycloudflare" not in junit.read_text()
+
+
+def test_notice_goes_to_stderr_with_the_exposure_reminder(cli, mine, fake_tunnel):
+    fake_tunnel.install("normal")
+    result, _ = cli(*tunnel_args(mine))
+    assert "reachable from the internet" in result.stderr
+    assert TUNNEL_HOST in result.stderr
+    assert "reachable from the internet" not in result.stdout
+
+
+def test_tunnel_with_a_public_url_exits_2_without_starting_anything(cli, mine, fake_tunnel):
+    fake_tunnel.install("normal")
+    result, adapter = cli(*tunnel_args(mine, csms="wss://csms.example.test/ocpp"))
+    assert result.exit_code == 2
+    assert "no tunnel needed" in result.output
+    assert not fake_tunnel.started and adapter.open_attempts == 0
+
+
+def test_tunnel_with_a_tls_local_url_exits_2(cli, mine, fake_tunnel):
+    fake_tunnel.install("normal")
+    result, _ = cli(*tunnel_args(mine, csms="wss://localhost:9443/ocpp"))
+    assert result.exit_code == 2
+    assert "ws://" in result.output and not fake_tunnel.started
+
+
+@pytest.mark.parametrize("problem", ["no_match", "bad_profile", "bad_report_path", "bad_simulator"])
+def test_doomed_runs_do_not_start_a_tunnel(cli, mine, fake_tunnel, tmp_path, problem):
+    fake_tunnel.install("normal")
+    extra: list[str] = []
+    if problem == "no_match":
+        extra = ["--select", "no_such_thing"]
+    elif problem == "bad_profile":
+        extra = ["--profile", str(tmp_path / "nope.yaml")]
+    elif problem == "bad_report_path":
+        blocker = tmp_path / "blocker"
+        blocker.write_text("a file, not a directory")
+        extra = ["--junit", str(blocker / "j.xml")]
+    else:
+        extra = ["--simulator", "nosuch"]
+    args = tunnel_args(mine, *extra)
+    result, _ = cli(*args)
+    assert result.exit_code == 2, result.output
+    assert not fake_tunnel.started
+
+
+def test_tunnel_failure_is_a_setup_error(cli, mine, fake_tunnel, monkeypatch):
+    from ocpp_test_suite import tunnel as tunnel_module
+
+    fake_tunnel.install("silent")
+    monkeypatch.setattr(tunnel_module, "START_TIMEOUT", 0.3)
+    result, adapter = cli(*tunnel_args(mine))
+    assert result.exit_code == 2
+    assert "Setup error:" in result.output and "no address within 0.3 seconds" in result.output
+    assert "Traceback" not in result.output and adapter.open_attempts == 0
+    assert not process_alive(fake_tunnel.pid)
+
+
+def test_missing_tunnel_program_is_a_setup_error(cli, mine, monkeypatch):
+    monkeypatch.setenv("PATH", "/nonexistent-dir")
+    result, _ = cli(*tunnel_args(mine))
+    assert result.exit_code == 2
+    assert "cloudflared" in result.output and "docs/tunnel.md" in result.output
+
+
+def test_warning_when_the_tunnel_program_stops_during_the_run(cli, mine, fake_tunnel, monkeypatch):
+    import os
+    import signal
+    import time
+
+    fake_tunnel.install("normal")
+    adapter_class_open = FakeAdapter.open_station
+
+    async def kill_tunnel_then_open(self, spec):
+        os.kill(fake_tunnel.pid, signal.SIGKILL)
+        time.sleep(0.3)  # let the kill land before the run ends and the CLI looks
+        return await adapter_class_open(self, spec)
+
+    monkeypatch.setattr(FakeAdapter, "open_station", kill_tunnel_then_open)
+    result, _ = cli(*tunnel_args(mine, "--select", "a_first"))
+    assert "tunnel program stopped during the run" in result.stderr
+
+
+def test_run_without_the_flag_starts_no_program_and_keeps_the_typed_url(cli, mine, fake_tunnel):
+    fake_tunnel.install("normal")
+    result, adapter = cli(*run_args(mine))
+    assert result.exit_code == 0, result.output
+    assert {spec.csms_url for spec in adapter.specs} == {CSMS}
+    assert not fake_tunnel.started
+
+
+def test_setup_error_text_shows_the_typed_url_not_the_tunnel_address(
+    cli, mine, fake_tunnel, tmp_path
+):
+    fake_tunnel.install("normal")
+    junit = tmp_path / "setup-error.xml"
+    html = tmp_path / "setup-error.html"
+    result, _ = cli(
+        *tunnel_args(mine, "--junit", str(junit), "--html", str(html)),
+        behavior=CsmsBehavior(reachable=False),
+    )
+    assert result.exit_code == 2, result.output
+    assert f"could not reach the CSMS at {LOCAL_CSMS}" in result.stdout
+    for text in (result.stdout, junit.read_text(), html.read_text()):
+        assert "trycloudflare" not in text
+
+
+def test_adapter_readiness_is_checked_before_the_tunnel_opens(cli, mine, fake_tunnel, monkeypatch):
+    fake_tunnel.install("normal")
+
+    def not_ready(self):
+        raise AdapterSetupError("SIMITNOW_API_KEY is not set.")
+
+    monkeypatch.setattr(FakeAdapter, "check_ready", not_ready, raising=False)
+    result, adapter = cli(*tunnel_args(mine))
+    assert result.exit_code == 2
+    assert "SIMITNOW_API_KEY is not set" in result.output
+    assert not fake_tunnel.started and adapter.open_attempts == 0
+
+
+def test_readiness_is_not_checked_on_a_run_without_the_flag(cli, mine, monkeypatch):
+    calls = []
+    monkeypatch.setattr(FakeAdapter, "check_ready", lambda self: calls.append(1), raising=False)
+    result, _ = cli(*run_args(mine, "--select", "a_first"))
+    assert result.exit_code == 0, result.output
+    assert calls == []
