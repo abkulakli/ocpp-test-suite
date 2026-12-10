@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from dataclasses import replace
 
 import httpx
@@ -837,6 +838,21 @@ async def test_timestamp_forms_a_server_may_send_all_become_unix_seconds(api, st
     handle = await open_ready(adapter, api, [opened(ts=stamp)])
     (event,) = await adapter.frames(handle, 0)
     assert event.at == pytest.approx(expected, abs=1e-5)
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="Python 3.10 cannot read these forms")
+@pytest.mark.parametrize(
+    "stamp", ["2026-11-29T10:13Z", "20261129T101320Z", "2026-11-29T10:13:20+02:00:00"]
+)
+async def test_timestamp_forms_only_newer_pythons_read_keep_working_there(api, stamp):
+    """The Z and fraction fix must not narrow what Python 3.11+ already accepted."""
+    import time
+
+    adapter = make()
+    before = time.time()
+    handle = await open_ready(adapter, api, [opened(ts=stamp)])
+    (event,) = await adapter.frames(handle, 0)
+    assert event.at < before - 3600, "a 2026 stamp is read, not replaced by the current time"
 
 
 async def test_timestamp_without_a_zone_is_utc(api):
