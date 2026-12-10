@@ -91,3 +91,42 @@ def test_given_the_source_when_scanned_then_it_imports_nothing_newer_than_the_fl
             if isinstance(node, ast.Attribute) and node.attr == "UTC":
                 offenders.append(f"{path.relative_to(REPO)}:{node.lineno}")
     assert offenders == []
+
+
+def test_given_the_uv_example_when_read_then_it_names_a_python_the_ci_matrix_runs():
+    match = re.search(r"uv tool install --python (\d+\.\d+) ocpp-test-suite", _pip_section())
+    assert match, "the README shows the full uv command with a version"
+    tested = {str(v) for v in CI["jobs"]["test"]["strategy"]["matrix"]["python-version"]}
+    assert match.group(1) in tested
+
+
+def test_given_a_machine_without_pipx_or_uv_when_reading_the_readme_then_it_says_how_to_get_them():
+    section = _pip_section()
+    assert "sudo apt install pipx" in section
+    assert "https://docs.astral.sh/uv/" in section
+
+
+def test_given_the_source_when_scanned_then_it_uses_no_standard_library_newer_than_the_floor():
+    """Names added after Python 3.10, seen in src/ and tools/; CI on 3.10 is the real guard."""
+    newer_modules = {"tomllib"}
+    newer_names = {"StrEnum", "Self", "ExceptionGroup", "BaseExceptionGroup", "TaskGroup"}
+    newer_asyncio = {"timeout", "TaskGroup", "Runner"}
+    offenders = []
+    for path in sorted(p for d in ("src", "tools") for p in (REPO / d).rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            where = f"{path.relative_to(REPO)}:{getattr(node, 'lineno', 0)}"
+            if isinstance(node, ast.Import) and any(a.name in newer_modules for a in node.names):
+                offenders.append(where)
+            if isinstance(node, ast.ImportFrom):
+                if node.module in newer_modules or any(a.name in newer_names for a in node.names):
+                    offenders.append(where)
+            if isinstance(node, ast.Name) and node.id in newer_names:
+                offenders.append(where)
+            if (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "asyncio"
+                and node.attr in newer_asyncio
+            ):
+                offenders.append(where)
+    assert offenders == []

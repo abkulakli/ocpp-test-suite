@@ -28,6 +28,8 @@ pipx install ocpp-test-suite
 uv tool install ocpp-test-suite
 ```
 
+Neither tool installed? On Debian and Ubuntu, `sudo apt install pipx` gets you pipx. For uv, follow the [uv install guide](https://docs.astral.sh/uv/).
+
 Then run it:
 
 ```bash
