@@ -27,7 +27,7 @@ import os
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -264,7 +264,7 @@ class FakeStation:
         return self.adapter.clock()
 
     def _iso(self) -> str:
-        stamp = datetime.fromtimestamp(self._now(), tz=UTC)
+        stamp = datetime.fromtimestamp(self._now(), tz=timezone.utc)
         return stamp.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
     def _push(self, direction, text, delay=0.0, event=None, detail=None, stamp_offset=0.0) -> None:

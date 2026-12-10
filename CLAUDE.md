@@ -37,7 +37,7 @@ be plugged in through the `ocpp_test_suite.adapters` entry-point group.
 - **Everything is written in English:** code, comments, docs, commit messages and scenario
   descriptions.
 - **Public repo.** Do not commit secrets, credentials, private URLs or customer data.
-- **Python >= 3.11**, src layout (`src/ocpp_test_suite/`), Apache-2.0 license.
+- **Python >= 3.10** (the oldest long-term-support system Python; `tests/test_install_guidance.py` pins the floor, the classifiers and the CI matrix to each other, so change them together), src layout (`src/ocpp_test_suite/`), Apache-2.0 license.
 - **Test-first.** Write a failing test, watch it fail, then implement. CI requires 80%
   branch-aware coverage.
 

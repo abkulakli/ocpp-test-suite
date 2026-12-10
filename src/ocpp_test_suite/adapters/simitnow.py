@@ -13,9 +13,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import re
 import time
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -98,13 +99,37 @@ def _body(response: httpx.Response) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+_ISO_MOMENT = re.compile(
+    r"(?P<head>\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})"
+    r"(?:[.,](?P<fraction>\d+))?"
+    r"(?P<zone>Z|[+-]\d{2}(?::?\d{2})?)?"
+)
+
+
 def _unix_seconds(value: object) -> float:
+    """An ISO 8601 timestamp as Unix seconds; the current time when it cannot be read.
+
+    Python 3.10's ``datetime.fromisoformat`` rejects a ``Z`` suffix and any fraction that is
+    not 3 or 6 digits long, so the text is put into a form every supported version reads.
+    """
+    match = _ISO_MOMENT.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
+        return time.time()
+    text = match["head"]
+    if match["fraction"]:
+        text += "." + match["fraction"][:6].ljust(6, "0")
+    zone = match["zone"]
+    if zone == "Z":
+        zone = "+00:00"
+    elif zone:
+        digits = zone[1:].replace(":", "")
+        zone = f"{zone[0]}{digits[:2]}:{digits[2:] or '00'}"
     try:
-        moment = datetime.fromisoformat(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+        moment = datetime.fromisoformat(text + (zone or ""))
+    except ValueError:
         return time.time()
     if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
+        moment = moment.replace(tzinfo=timezone.utc)
     return moment.timestamp()
 
 

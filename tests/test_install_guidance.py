@@ -10,10 +10,14 @@ from __future__ import annotations
 
 import ast
 import re
-import tomllib
 from pathlib import Path
 
 import yaml
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    import tomli as tomllib
 
 REPO = Path(__file__).resolve().parents[1]
 README = (REPO / "README.md").read_text(encoding="utf-8")
@@ -66,7 +70,8 @@ def test_given_a_long_term_support_system_python_when_installing_then_the_floor_
 def test_given_the_classifiers_when_read_then_they_start_at_the_floor_and_have_no_gap():
     versions = sorted(_classifier_versions(), key=_minor)
     assert versions[0] == _floor()
-    assert [_minor(v) for v in versions] == list(range(_minor(versions[0]), _minor(versions[-1]) + 1))
+    minors = [_minor(v) for v in versions]
+    assert minors == list(range(minors[0], minors[-1] + 1))
 
 
 def test_given_the_classifiers_when_read_then_ci_runs_every_listed_python():
@@ -77,7 +82,7 @@ def test_given_the_classifiers_when_read_then_ci_runs_every_listed_python():
 def test_given_the_source_when_scanned_then_it_imports_nothing_newer_than_the_floor():
     """``datetime.UTC`` arrived in Python 3.11; ``timezone.utc`` works on the floor."""
     offenders = []
-    for path in sorted((REPO / "src").rglob("*.py")):
+    for path in sorted(p for d in ("src", "tests", "tools") for p in (REPO / d).rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module == "datetime":

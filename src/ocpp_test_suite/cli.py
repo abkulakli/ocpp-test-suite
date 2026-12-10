@@ -8,7 +8,7 @@ import dataclasses
 import os
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -141,7 +141,7 @@ def run_command(
         ready = getattr(adapter, "check_ready", None)  # optional: fail fast, e.g. no API key
         if callable(ready):
             ready()
-    started_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     started = time.monotonic()
     with contextlib.ExitStack() as stack:
         run_url = csms_url

@@ -63,7 +63,7 @@ async def run_hook(name: str, command: str, env: dict[str, str], timeout: float)
             return HookOutcome(name, None, "", timeout, error=str(exc))
         try:
             await asyncio.wait_for(proc.wait(), timeout)
-        except TimeoutError:
+        except asyncio.TimeoutError:  # a different class from TimeoutError before Python 3.11
             _kill(proc)
             await proc.wait()
             return HookOutcome(name, None, "", timeout, timed_out=True)

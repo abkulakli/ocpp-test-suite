@@ -2,7 +2,6 @@
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -329,7 +328,6 @@ def test_hook_script_writes_one_json_line(tmp_path):
     line = json.loads((tmp_path / "TEST01.jsonl").read_text())
     assert line["action"] == "Reset" and line["param"] == "Hard"
     assert line["id_token"] == "T" and line["evse_id"] == "2"
-    assert sys.version_info >= (3, 11)
 
 
 async def test_new_station_with_same_cp_id_does_not_replay_old_hook_commands(tmp_path):
