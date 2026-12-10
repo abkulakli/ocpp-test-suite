@@ -38,6 +38,17 @@ be plugged in through the `ocpp_test_suite.adapters` entry-point group.
   descriptions.
 - **Public repo.** Do not commit secrets, credentials, private URLs or customer data.
 - **Python >= 3.10** (the oldest long-term-support system Python; `tests/test_install_guidance.py` pins the floor, the classifiers and the CI matrix to each other, so change them together), src layout (`src/ocpp_test_suite/`), Apache-2.0 license.
+- **Check what the oldest supported Python does, not only the newest.** Run the whole suite on 3.10
+  before claiming support (`uv venv --python 3.10`). Two differences bit before 3.11:
+  `asyncio.wait_for` raises `asyncio.TimeoutError`, a different class from the built-in
+  `TimeoutError` (catch `asyncio.TimeoutError`), and `datetime.fromisoformat` rejects a trailing
+  `Z` and fractions that are not 3 or 6 digits (`adapters/simitnow.py` `_unix_seconds` reads the
+  standard library first and a loose reader second). `tomllib` and `datetime.UTC` do not exist on
+  3.10 either.
+- **The README describes `main`, PyPI serves the last release.** A command or option that is new
+  since the last tag (the `--tunnel` flag) fails for a user who installs from PyPI until the next
+  release. Before editing install or quickstart text, install the published package into a clean
+  environment (`uv venv v && uv pip install -p v ocpp-test-suite`) and run the commands as written.
 - **Test-first.** Write a failing test, watch it fail, then implement. CI requires 80%
   branch-aware coverage.
 
