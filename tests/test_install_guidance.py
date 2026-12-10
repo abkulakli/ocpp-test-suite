@@ -1,0 +1,88 @@
+"""The install guidance works on a machine that is not the maintainer's.
+
+A user who follows the README must not meet an install error that the README never mentioned:
+an older system Python, or a distribution that refuses a plain ``pip install`` into its own
+Python. These specs pin the Python floor, the isolated install routes and the CI matrix to
+each other, so a README that promises a version is a version CI actually runs.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+import tomllib
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parents[1]
+README = (REPO / "README.md").read_text(encoding="utf-8")
+PYPROJECT = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
+CI = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+
+
+def _floor() -> str:
+    """The lowest Python version, as ``3.10``, that ``requires-python`` allows."""
+    match = re.fullmatch(r">=\s*(\d+\.\d+)", PYPROJECT["project"]["requires-python"].strip())
+    assert match, "requires-python is a plain '>=X.Y' floor"
+    return match.group(1)
+
+
+def _pip_section() -> str:
+    quickstart = README.split("## Quickstart")[1].split("\n## ")[0]
+    return quickstart.split("### pip")[1].split("\n### ")[0]
+
+
+def _classifier_versions() -> list[str]:
+    prefix = "Programming Language :: Python :: "
+    found = [c.removeprefix(prefix) for c in PYPROJECT["project"]["classifiers"]]
+    return [v for v in found if re.fullmatch(r"\d+\.\d+", v)]
+
+
+def _minor(version: str) -> int:
+    return int(version.split(".")[1])
+
+
+def test_given_the_readme_when_a_user_installs_with_pip_then_the_python_floor_is_stated():
+    assert f"Python {_floor()} or newer" in _pip_section()
+
+
+def test_given_a_distribution_that_blocks_pip_when_reading_the_readme_then_isolated_routes_exist():
+    section = _pip_section()
+    assert "pipx install ocpp-test-suite" in section
+    assert "uv tool install ocpp-test-suite" in section
+    assert "externally-managed-environment" in section
+
+
+def test_given_an_older_system_python_when_reading_the_readme_then_uv_can_fetch_one():
+    assert "uv tool install --python" in _pip_section()
+
+
+def test_given_a_long_term_support_system_python_when_installing_then_the_floor_admits_it():
+    """Ubuntu 22.04 ships Python 3.10; a floor above it turns the README command into an error."""
+    assert _floor() == "3.10"
+
+
+def test_given_the_classifiers_when_read_then_they_start_at_the_floor_and_have_no_gap():
+    versions = sorted(_classifier_versions(), key=_minor)
+    assert versions[0] == _floor()
+    assert [_minor(v) for v in versions] == list(range(_minor(versions[0]), _minor(versions[-1]) + 1))
+
+
+def test_given_the_classifiers_when_read_then_ci_runs_every_listed_python():
+    tested = {str(v) for v in CI["jobs"]["test"]["strategy"]["matrix"]["python-version"]}
+    assert set(_classifier_versions()) == tested
+
+
+def test_given_the_source_when_scanned_then_it_imports_nothing_newer_than_the_floor():
+    """``datetime.UTC`` arrived in Python 3.11; ``timezone.utc`` works on the floor."""
+    offenders = []
+    for path in sorted((REPO / "src").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module == "datetime":
+                if any(alias.name == "UTC" for alias in node.names):
+                    offenders.append(f"{path.relative_to(REPO)}:{node.lineno}")
+            if isinstance(node, ast.Attribute) and node.attr == "UTC":
+                offenders.append(f"{path.relative_to(REPO)}:{node.lineno}")
+    assert offenders == []
