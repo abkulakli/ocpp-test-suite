@@ -9,7 +9,6 @@ from __future__ import annotations
 import importlib
 import re
 import shlex
-import tomllib
 from dataclasses import fields
 from pathlib import Path
 
@@ -20,6 +19,11 @@ from ocpp_test_suite import adapters
 from ocpp_test_suite.adapters.simitnow import PLANS_URL
 from ocpp_test_suite.cli import main
 from ocpp_test_suite.profile import Profile
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    import tomli as tomllib
 
 REPO = Path(__file__).resolve().parents[1]
 README = (REPO / "README.md").read_text(encoding="utf-8")
@@ -175,8 +179,8 @@ def test_ci_and_release_run_lint_and_the_coverage_matrix_check():
 def test_ci_tests_the_oldest_and_the_newest_python_the_package_supports():
     workflow = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())
     versions = workflow["jobs"]["test"]["strategy"]["matrix"]["python-version"]
-    assert PROJECT["project"]["requires-python"] == ">=3.11"
-    assert "3.11" in versions and "3.13" in versions
+    assert PROJECT["project"]["requires-python"] == ">=3.10"
+    assert "3.10" in versions and "3.14" in versions
 
 
 # -- entry points ---------------------------------------------------------------------------------

@@ -9,7 +9,7 @@ python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 ```
 
-Python 3.11 or newer.
+Python 3.10 or newer.
 
 ## Checks
 
@@ -19,7 +19,7 @@ Python 3.11 or newer.
 .venv/bin/pytest --cov=ocpp_test_suite --cov-branch --cov-fail-under=80
 ```
 
-CI runs the same three on Python 3.11 and 3.13. The tests use a fake adapter (`tests/fake_adapter.py`), so they need no network and no API key.
+CI runs the same three on Python 3.10 to 3.14. The tests use a fake adapter (`tests/fake_adapter.py`), so they need no network and no API key.
 
 Write the test first: a failing test, then the change that makes it pass.
 

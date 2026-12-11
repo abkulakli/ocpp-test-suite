@@ -20,10 +20,26 @@ Then pick one of three routes.
 
 ### pip
 
+It needs Python 3.10 or newer (`python3 --version` shows yours). Install it into its own environment so it never touches your system Python:
+
 ```bash
-pip install ocpp-test-suite
+pipx install ocpp-test-suite
+# or, with uv:
+uv tool install ocpp-test-suite
+```
+
+Neither tool installed? On Debian and Ubuntu, `sudo apt install pipx` gets you pipx. For uv, follow the [uv install guide](https://docs.astral.sh/uv/).
+
+Then run it:
+
+```bash
 ocpp-test run --csms-url wss://csms.example.com/ocpp --cp-id TEST01 --ocpp 1.6
 ```
+
+Two install errors have a quick fix:
+
+- `externally-managed-environment`: your distribution reserves its Python for its own tools, as recent Debian and Ubuntu do. Use `pipx` or `uv tool` as above, or install into a virtual environment: `python3 -m venv .venv && .venv/bin/pip install ocpp-test-suite`, then run `.venv/bin/ocpp-test`.
+- `No matching distribution found`: your Python is older than 3.10. Let uv download a newer one for the tool: `uv tool install --python 3.12 ocpp-test-suite`.
 
 Use `--ocpp 2.0.1` for OCPP 2.0.1. Give the URL of your CSMS endpoint without the charge point id; the station adds its own id when it connects.
 

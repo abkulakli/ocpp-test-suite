@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from dataclasses import replace
 
 import httpx
@@ -820,6 +821,40 @@ async def test_timestamp_becomes_unix_seconds(api):
     assert event.at == pytest.approx(1795947200.5)
 
 
+@pytest.mark.parametrize(
+    ("stamp", "expected"),
+    [
+        ("2026-11-29T10:13:20.5Z", 1795947200.5),
+        ("2026-11-29T10:13:20.123456789Z", 1795947200.123456),
+        ("2026-11-29T10:13:20Z", 1795947200.0),
+        ("2026-11-29T10:13:20+00:00", 1795947200.0),
+        ("2026-11-29T12:13:20+02:00", 1795947200.0),
+        ("2026-11-29T12:13:20.250+0200", 1795947200.25),
+    ],
+)
+async def test_timestamp_forms_a_server_may_send_all_become_unix_seconds(api, stamp, expected):
+    """Python 3.10 reads fewer ISO forms than 3.11, so the adapter must not lean on the stdlib."""
+    adapter = make()
+    handle = await open_ready(adapter, api, [opened(ts=stamp)])
+    (event,) = await adapter.frames(handle, 0)
+    assert event.at == pytest.approx(expected, abs=1e-5)
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="Python 3.10 cannot read these forms")
+@pytest.mark.parametrize(
+    "stamp", ["2026-11-29T10:13Z", "20261129T101320Z", "2026-11-29T10:13:20+02:00:00"]
+)
+async def test_timestamp_forms_only_newer_pythons_read_keep_working_there(api, stamp):
+    """The Z and fraction fix must not narrow what Python 3.11+ already accepted."""
+    import time
+
+    adapter = make()
+    before = time.time()
+    handle = await open_ready(adapter, api, [opened(ts=stamp)])
+    (event,) = await adapter.frames(handle, 0)
+    assert event.at < before - 3600, "a 2026 stamp is read, not replaced by the current time"
+
+
 async def test_timestamp_without_a_zone_is_utc(api):
     adapter = make()
     handle = await open_ready(adapter, api, [opened(ts="2026-11-29T10:13:20")])
@@ -827,7 +862,7 @@ async def test_timestamp_without_a_zone_is_utc(api):
     assert event.at == pytest.approx(1795947200.0)
 
 
-@pytest.mark.parametrize("bad", [None, "yesterday", 12])
+@pytest.mark.parametrize("bad", [None, "yesterday", 12, "2026-13-45T10:13:20Z"])
 async def test_unusable_timestamp_falls_back_to_now(api, bad):
     import time
 
