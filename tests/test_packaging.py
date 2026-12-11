@@ -140,6 +140,18 @@ def test_a_tag_that_differs_from_the_package_version_stops_the_release(tmp_path)
     assert code != 0 and "floating" not in values
 
 
+def test_the_package_version_comes_from_the_one_line_the_release_tag_is_checked_against():
+    """Hatch reads the wheel version from ``__init__.py``, the line the release tag must match.
+
+    This pins the wiring only; the release workflow's own check is exercised above.
+    """
+    assert "version" in PROJECT["project"]["dynamic"]
+    assert "version" not in PROJECT["project"]
+    path = PROJECT["tool"]["hatch"]["version"]["path"]
+    assert path == "src/ocpp_test_suite/__init__.py"
+    assert path in "\n".join(step.get("run", "") for step in RELEASE["jobs"]["check"]["steps"])
+
+
 # -- the Dockerfile, read without its comments ----
 
 

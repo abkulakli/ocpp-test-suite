@@ -130,3 +130,11 @@ def test_given_the_source_when_scanned_then_it_uses_no_standard_library_newer_th
             ):
                 offenders.append(where)
     assert offenders == []
+
+
+def test_given_a_tool_install_when_the_command_is_not_found_then_the_readme_fixes_the_path():
+    """pipx and uv put ``ocpp-test`` in a directory that a fresh shell may not search yet."""
+    section = _pip_section()
+    assert "pipx ensurepath" in section
+    assert "uv tool update-shell" in section
+    assert section.index("ensurepath") < section.index("ocpp-test run")
