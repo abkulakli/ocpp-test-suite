@@ -59,7 +59,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # set up
 .venv/bin/pytest -v                                           # tests
 .venv/bin/pytest --cov=ocpp_test_suite --cov-branch --cov-fail-under=80
 .venv/bin/ruff check .                                        # lint
-.venv/bin/ocpp-test --version                                 # prints "ocpp-test 0.1.0"
+.venv/bin/ocpp-test --version                                 # prints "ocpp-test 0.2.0"
 ```
 
 ## Layout
