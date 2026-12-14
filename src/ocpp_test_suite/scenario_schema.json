@@ -54,7 +54,8 @@
           ]
         },
         "close_is_warn": { "type": "boolean" },
-        "no_answer_is_warn": { "type": "boolean" }
+        "no_answer_is_warn": { "type": "boolean" },
+        "no_answer_is_ok": { "type": "boolean" }
       }
     },
     "step_send": {

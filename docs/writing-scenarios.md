@@ -89,7 +89,7 @@ Sends text exactly as written, for negative checks. The CSMS is expected to answ
     close_is_warn: true
 ```
 
-`no_answer_is_warn: true` makes silence a warning rather than a failure, for the cases where the specification leaves the behaviour open.
+`no_answer_is_warn: true` makes silence a warning rather than a failure, for the cases where the specification leaves the behaviour open. `no_answer_is_ok: true` makes silence the right answer, for a frame a CSMS should ignore, such as a CallResult for a call it never made. Keep `within` short when you use it, because the step waits the whole time to be sure nothing comes back. A CallError or a closed connection still counts as the CSMS answering.
 
 ### set_reply
 

@@ -84,6 +84,9 @@ class CsmsBehavior:
     reachable: bool = True
     #: Tokens the CSMS accepts; every other token is answered Invalid.
     valid_tokens: tuple[str, ...] = DEFAULT_VALID_TOKENS
+    #: What the CSMS does with a CallResult for a call it never made: "ignore" (correct) or
+    #: "close" (it drops the connection).
+    unsolicited_result_reply: str = "ignore"
     #: Echo credentials into the frame log the way a careless simulator might (password in
     #: the connection URL and in CallError descriptions, API key in an authorization detail
     #: and in CallError descriptions).
@@ -112,6 +115,7 @@ def encode_error(uid: str, code: str, description: str = "", details: dict | Non
 # --- payload tables ------------------------------------------------------------------
 
 _COMPONENT = {"name": "OCPPCommCtrlr"}
+_DATA_TRANSFER_CALL = {"vendorId": "org.example.ocpp-test-suite", "messageId": "Ping", "data": "x"}
 _VARIABLE = {"name": "HeartbeatInterval"}
 
 #: Station-initiated actions the fake CSMS knows, per OCPP version key.
@@ -191,6 +195,19 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
                 "requestedMessage": param or "StatusNotification",
                 "connectorId": connector,
             },
+            "ChangeAvailability": {"connectorId": connector, "type": param or "Operative"},
+            "ClearCache": {},
+            "UnlockConnector": {"connectorId": connector},
+            "DataTransfer": _DATA_TRANSFER_CALL,
+            "GetLocalListVersion": {},
+            "ReserveNow": {
+                "connectorId": connector,
+                "expiryDate": "2030-01-01T00:00:00.000Z",
+                "idTag": token,
+                "reservationId": 1,
+            },
+            "GetCompositeSchedule": {"connectorId": connector, "duration": 3600},
+            "GetDiagnostics": {"location": "ftp://upload.example.invalid/diagnostics"},
         }
     else:
         payloads = {
@@ -210,6 +227,21 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
             "TriggerMessage": {
                 "requestedMessage": param or "StatusNotification",
                 "evse": {"id": evse, "connectorId": connector},
+            },
+            "ChangeAvailability": {
+                "operationalStatus": param or "Operative",
+                "evse": {"id": evse, "connectorId": connector},
+            },
+            "ClearCache": {},
+            "UnlockConnector": {"evseId": evse, "connectorId": connector},
+            "DataTransfer": _DATA_TRANSFER_CALL,
+            "GetLocalListVersion": {},
+            "GetBaseReport": {"requestId": 1, "reportBase": "SummaryInventory"},
+            "GetCompositeSchedule": {"duration": 3600, "evseId": evse},
+            "GetLog": {
+                "logType": "DiagnosticsLog",
+                "requestId": 1,
+                "log": {"remoteLocation": "ftp://upload.example.invalid/logs"},
             },
         }
     if action not in payloads:
@@ -454,6 +486,8 @@ class FakeStation:
             msg = None
         if isinstance(msg, list) and msg and msg[0] in (3, 4):
             self.emit("to_csms", text)  # the station answering a CSMS call: no CSMS reply
+            if self.behavior.unsolicited_result_reply == "close":
+                self.close(1002, "unexpected CallResult")
             return
         is_call = (
             isinstance(msg, list)

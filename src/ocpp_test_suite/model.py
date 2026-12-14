@@ -19,7 +19,8 @@ class Expect:
     codes that count as the right answer (any of them). ``close_is_warn`` makes a CSMS that
     closes the socket instead of answering a ``warn`` rather than a ``fail``.
     ``no_answer_is_warn`` does the same for a raw frame the CSMS never answers (a ``fail``
-    otherwise).
+    otherwise). ``no_answer_is_ok`` says silence is the right answer to a raw frame, as for
+    a CallResult nobody asked for: the step passes without a warning.
     """
 
     within: float | None = None
@@ -27,6 +28,7 @@ class Expect:
     call_error: tuple[str, ...] | None = None
     close_is_warn: bool = False
     no_answer_is_warn: bool = False
+    no_answer_is_ok: bool = False
 
 
 @dataclass(frozen=True)

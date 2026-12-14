@@ -44,6 +44,10 @@ HTTP_TIMEOUT = 30.0
 
 _DIRECTIONS = {"sent": "to_csms", "received": "from_csms"}
 
+#: A refused WebSocket upgrade with one of these statuses can be a moment's refusal: a CSMS that
+#: still counts the station id as connected answers 401, a busy one 429 or 503.
+_TEMPORARY_REFUSAL = re.compile(r"HTTP (401|403|429|503)\b")
+
 
 class _Unreachable(AdapterSetupError):
     """The API could not be reached at all (no HTTP answer), so a create may have gone through."""
@@ -168,6 +172,14 @@ def _convert(record: object) -> tuple[str, str, str | None, dict | None] | None:
             code = record.get("code") if event == "closed" else None
             return "event", "", "closed", {"code": code, "reason": record.get("reason")}
     return None
+
+
+class _HandshakeRefused(AdapterSetupError):
+    """The CSMS refused the WebSocket upgrade with a status that can be temporary.
+
+    Some central systems still count a station id as connected for a moment after it closed,
+    and refuse the next connection with the same id.
+    """
 
 
 class SimItNowAdapter:
@@ -349,6 +361,20 @@ class SimItNowAdapter:
                 "Security profile 3 needs a client certificate, which this adapter cannot "
                 "send. Use security profile 0, 1 or 2."
             )
+        # A refused upgrade is retried only for an id this adapter closed itself a moment ago:
+        # the CSMS may not have noticed yet. A first refusal is a real answer (wrong password,
+        # unknown id) and stops the run at once.
+        retry_until = time.monotonic() + self._settle_timeout
+        retry = spec.cp_id in self._released
+        while True:
+            try:
+                return await self._create_and_connect(spec)
+            except _HandshakeRefused:
+                if not retry or time.monotonic() >= retry_until:
+                    raise
+                await asyncio.sleep(max(self._poll_interval, 0.2))
+
+    async def _create_and_connect(self, spec: StationSpec) -> str:
         # The API appends the charge point id to the CSMS URL itself, so the URL goes as given.
         body: dict = {"csmsUrl": spec.csms_url, "protocol": f"ocpp{spec.ocpp}", "frameLog": True}
         if spec.password:
@@ -397,7 +423,8 @@ class SimItNowAdapter:
                     return
                 if frame.event == "closed" and (verb == "connect" or detail.get("code") is None):
                     reason = detail.get("reason") or "no reason given"
-                    raise AdapterSetupError(
+                    refusal = verb == "connect" and _TEMPORARY_REFUSAL.search(str(reason))
+                    raise (_HandshakeRefused if refusal else AdapterSetupError)(
                         f"The simulator could not {verb} to your CSMS at {csms_url}: "
                         f"{self._scrub(str(reason))}. {hint}"
                     )
