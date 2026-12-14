@@ -43,6 +43,36 @@ case "$hook" in
   trigger_status_notification)
     path=configuration/triggerMessage
     body=$(printf '{"requestedMessage":"StatusNotification","evse":{"id":%s,"connectorId":%s}}' "$evse" "$connector") ;;
+  change_availability_inoperative)
+    path=configuration/changeAvailability
+    body=$(printf '{"operationalStatus":"Inoperative","evse":{"id":%s,"connectorId":%s}}' "$evse" "$connector") ;;
+  change_availability_operative)
+    path=configuration/changeAvailability
+    body=$(printf '{"operationalStatus":"Operative","evse":{"id":%s,"connectorId":%s}}' "$evse" "$connector") ;;
+  clear_cache)
+    path=evdriver/clearCache
+    body='{}' ;;
+  unlock_connector)
+    path=evdriver/unlockConnector
+    body=$(printf '{"evseId":%s,"connectorId":%s}' "$evse" "$connector") ;;
+  data_transfer)
+    path=configuration/dataTransfer
+    body='{"vendorId":"org.example.ocpp-test-suite","messageId":"Ping","data":"hello"}' ;;
+  get_local_list_version)
+    path=evdriver/getLocalListVersion
+    body='{}' ;;
+  trigger_heartbeat)
+    path=configuration/triggerMessage
+    body='{"requestedMessage":"Heartbeat"}' ;;
+  get_base_report)
+    path=reporting/getBaseReport
+    body=$(printf '{"requestId":%s,"reportBase":"SummaryInventory"}' "$(date +%s)") ;;
+  get_composite_schedule)
+    path=smartcharging/getCompositeSchedule
+    body=$(printf '{"duration":3600,"evseId":%s}' "$evse") ;;
+  get_log)
+    path=reporting/getLog
+    body=$(printf '{"logType":"DiagnosticsLog","requestId":%s,"log":{"remoteLocation":"ftp://upload.example.invalid/logs"}}' "$(date +%s)") ;;
   *)
     echo "citrineos.sh: unknown hook '$hook'" >&2
     exit 2 ;;

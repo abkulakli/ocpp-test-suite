@@ -1,0 +1,28 @@
+id: v16.core.change_availability
+title: The central system can take a connector out of service and back
+ocpp: "1.6"
+spec_refs: ["1.6:5.2"]
+summary: After the trigger hooks run, the central system sends ChangeAvailability for the connector, first as Inoperative and then as Operative, and the station's answers are checked against the schema.
+tags: [core, remote, availability]
+requires: [hooks.change_availability_inoperative, hooks.change_availability_operative]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ChangeAvailability
+    reply:
+      status: Accepted
+  - trigger: change_availability_inoperative
+  - await: ChangeAvailability
+    within: 30s
+    match:
+      connectorId: "{{profile.connector_id}}"
+      type: Inoperative
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Unavailable, timestamp: "{{now}}"}
+  - trigger: change_availability_operative
+  - await: ChangeAvailability
+    within: 30s
+    match:
+      connectorId: "{{profile.connector_id}}"
+      type: Operative
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}

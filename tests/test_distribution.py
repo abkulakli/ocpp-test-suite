@@ -113,8 +113,11 @@ def test_no_prose_file_carries_a_marketing_link():
 
 
 def test_no_prose_file_calls_one_simulator_the_default():
-    found = [str(p) for p in NEUTRAL_FILES
-             if "default simulator" in p.read_text(encoding="utf-8").lower()]
+    found = [
+        str(p)
+        for p in NEUTRAL_FILES
+        if "default simulator" in p.read_text(encoding="utf-8").lower()
+    ]
     assert found == []
 
 

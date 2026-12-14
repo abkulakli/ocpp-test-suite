@@ -1,0 +1,17 @@
+id: v16.core.data_transfer_unknown_vendor
+title: A data transfer for an unknown vendor gets a defined answer
+ocpp: "1.6"
+spec_refs: ["1.6:4.3"]
+summary: The central system answers a DataTransfer from a vendor it does not know with a normal response whose status is one of the values the message defines.
+tags: [core, data_transfer]
+steps:
+  - include: _fragments/boot.yaml
+  - send: DataTransfer
+    payload:
+      vendorId: org.example.ocpp-test-suite
+      messageId: Ping
+      data: hello
+    expect:
+      match:
+        status:
+          $any_of: [Accepted, Rejected, UnknownMessageId, UnknownVendorId]

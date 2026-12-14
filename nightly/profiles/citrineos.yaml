@@ -28,3 +28,13 @@ hooks:
   get_variables: nightly/hooks/citrineos.sh get_variables
   set_variables: nightly/hooks/citrineos.sh set_variables
   trigger_status_notification: nightly/hooks/citrineos.sh trigger_status_notification
+  change_availability_inoperative: nightly/hooks/citrineos.sh change_availability_inoperative
+  change_availability_operative: nightly/hooks/citrineos.sh change_availability_operative
+  clear_cache: nightly/hooks/citrineos.sh clear_cache
+  unlock_connector: nightly/hooks/citrineos.sh unlock_connector
+  data_transfer: nightly/hooks/citrineos.sh data_transfer
+  get_local_list_version: nightly/hooks/citrineos.sh get_local_list_version
+  trigger_heartbeat: nightly/hooks/citrineos.sh trigger_heartbeat
+  get_base_report: nightly/hooks/citrineos.sh get_base_report
+  get_composite_schedule: nightly/hooks/citrineos.sh get_composite_schedule
+  get_log: nightly/hooks/citrineos.sh get_log

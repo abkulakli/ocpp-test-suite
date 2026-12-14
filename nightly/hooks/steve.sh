@@ -40,6 +40,37 @@ case "$hook" in
   trigger_status_notification)
     op=TriggerMessage
     body=$(printf '{"chargeBoxIdList":["%s"],"triggerMessage":"StatusNotification","connectorId":%s}' "$cp" "$connector") ;;
+  change_availability_inoperative)
+    op=ChangeAvailability
+    body=$(printf '{"chargeBoxIdList":["%s"],"availType":"Inoperative","connectorId":%s}' "$cp" "$connector") ;;
+  change_availability_operative)
+    op=ChangeAvailability
+    body=$(printf '{"chargeBoxIdList":["%s"],"availType":"Operative","connectorId":%s}' "$cp" "$connector") ;;
+  clear_cache)
+    op=ClearCache
+    body=$(printf '{"chargeBoxIdList":["%s"]}' "$cp") ;;
+  unlock_connector)
+    op=UnlockConnector
+    body=$(printf '{"chargeBoxIdList":["%s"],"connectorId":%s}' "$cp" "$connector") ;;
+  data_transfer)
+    op=DataTransfer
+    body=$(printf '{"chargeBoxIdList":["%s"],"vendorId":"org.example.ocpp-test-suite","messageId":"Ping","data":"hello"}' "$cp") ;;
+  get_local_list_version)
+    op=GetLocalListVersion
+    body=$(printf '{"chargeBoxIdList":["%s"]}' "$cp") ;;
+  trigger_heartbeat)
+    op=TriggerMessage
+    body=$(printf '{"chargeBoxIdList":["%s"],"triggerMessage":"Heartbeat"}' "$cp") ;;
+  reserve_now)
+    op=ReserveNow
+    expiry=$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%S.000Z)
+    body=$(printf '{"chargeBoxIdList":["%s"],"connectorId":%s,"expiry":"%s","idTag":"%s"}' "$cp" "$connector" "$expiry" "${OCPP_ID_TOKEN:?no id token}") ;;
+  get_composite_schedule)
+    op=GetCompositeSchedule
+    body=$(printf '{"chargeBoxIdList":["%s"],"connectorId":%s,"durationInSeconds":3600}' "$cp" "$connector") ;;
+  get_diagnostics)
+    op=GetDiagnostics
+    body=$(printf '{"chargeBoxIdList":["%s"],"location":"ftp://upload.example.invalid/diagnostics"}' "$cp") ;;
   *)
     echo "steve.sh: unknown hook '$hook'" >&2
     exit 2 ;;

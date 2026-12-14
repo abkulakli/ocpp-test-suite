@@ -1,0 +1,19 @@
+id: v201.availability.meter_values_outside_transaction
+title: Meter values outside a transaction are acknowledged
+ocpp: "2.0.1"
+spec_refs: [J01]
+summary: A MeterValues message for an EVSE with no transaction gets a normal, schema-valid response.
+tags: [availability, metering]
+steps:
+  - include: _fragments/boot.yaml
+  - send: MeterValues
+    payload:
+      evseId: "{{profile.evse_id}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 120
+              context: Sample.Clock
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh

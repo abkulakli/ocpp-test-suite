@@ -1,0 +1,17 @@
+id: v16.core.unlock_connector
+title: The central system can unlock a connector
+ocpp: "1.6"
+spec_refs: ["1.6:5.18"]
+summary: After the trigger hook runs, the central system sends UnlockConnector for the connector and the station's answer is checked against the schema.
+tags: [core, remote]
+requires: [hooks.unlock_connector]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: UnlockConnector
+    reply:
+      status: Unlocked
+  - trigger: unlock_connector
+  - await: UnlockConnector
+    within: 30s
+    match:
+      connectorId: "{{profile.connector_id}}"

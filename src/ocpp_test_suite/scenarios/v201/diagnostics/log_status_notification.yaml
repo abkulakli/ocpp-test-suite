@@ -1,0 +1,11 @@
+id: v201.diagnostics.log_status_notification
+title: A log upload status report is acknowledged
+ocpp: "2.0.1"
+spec_refs: [N01]
+summary: The central system answers a LogStatusNotification with a normal, schema-valid response.
+tags: [diagnostics]
+steps:
+  - include: _fragments/boot.yaml
+  - send: LogStatusNotification
+    payload:
+      status: Idle

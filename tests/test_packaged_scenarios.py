@@ -20,18 +20,37 @@ V16_IDS = {
     "v16.core.authorize_invalid",
     "v16.core.authorize_valid",
     "v16.core.boot_accepted",
+    "v16.core.change_availability",
     "v16.core.change_configuration",
+    "v16.core.clear_cache",
+    "v16.core.data_transfer_from_csms",
+    "v16.core.data_transfer_unknown_vendor",
+    "v16.core.diagnostics_status_notification",
+    "v16.core.firmware_status_notification",
+    "v16.core.get_composite_schedule",
     "v16.core.get_configuration",
+    "v16.core.get_diagnostics",
+    "v16.core.get_local_list_version",
     "v16.core.heartbeat",
+    "v16.core.meter_values_outside_transaction",
     "v16.core.remote_start",
     "v16.core.remote_stop",
+    "v16.core.reserve_now",
     "v16.core.reset_hard",
     "v16.core.reset_soft",
+    "v16.core.start_transaction_invalid_tag",
     "v16.core.status_notification",
+    "v16.core.status_notification_cycle",
+    "v16.core.status_notification_fault",
+    "v16.core.stop_transaction_minimal",
     "v16.core.transaction_full",
+    "v16.core.unlock_connector",
+    "v16.remote_trigger.trigger_heartbeat",
     "v16.remote_trigger.trigger_status_notification",
     "v16.rpc.malformed_frame",
     "v16.rpc.unknown_action",
+    "v16.rpc.unknown_message_type",
+    "v16.rpc.unsolicited_call_result",
 }
 
 #: The hook names the profile documents for OCPP 1.6 (keys of ``hooks:`` in ocpp-test.yaml).
@@ -43,6 +62,16 @@ V16_HOOKS = {
     "get_configuration",
     "change_configuration",
     "trigger_status_notification",
+    "change_availability_inoperative",
+    "change_availability_operative",
+    "clear_cache",
+    "unlock_connector",
+    "data_transfer",
+    "get_local_list_version",
+    "trigger_heartbeat",
+    "reserve_now",
+    "get_composite_schedule",
+    "get_diagnostics",
 }
 
 PROFILE_KEYS = {"id_token.valid", "id_token.invalid"} | {f"hooks.{name}" for name in V16_HOOKS}
@@ -61,9 +90,9 @@ def covered_refs() -> set[str]:
     return set(doc["requirements"])
 
 
-def test_there_are_exactly_the_sixteen_v16_scenarios(v16):
+def test_the_packaged_v16_scenarios_are_exactly_the_documented_ones(v16):
     ids = [s.id for s in v16]
-    assert len(ids) == len(set(ids)) == 16
+    assert len(ids) == len(set(ids)) == 35
     assert set(ids) == V16_IDS
 
 
@@ -96,6 +125,11 @@ def test_requires_and_hooks_use_documented_names(v16):
                 assert f"hooks.{step.hook}" in s.requires, (s.id, step.hook)
 
 
+def test_every_documented_v16_hook_is_used(v16):
+    used = {step.hook for s in v16 for step in s.steps if isinstance(step, Trigger)}
+    assert used == V16_HOOKS
+
+
 def test_every_hook_scenario_sets_a_reply_triggers_then_awaits(v16):
     for s in v16:
         kinds = [type(step) for step in s.steps]
@@ -122,7 +156,12 @@ def test_summaries_are_one_sentence_and_free_of_forbidden_words(v16):
 
 def test_negative_rpc_scenarios_use_raw_frames(v16):
     by_id = {s.id: s for s in v16}
-    for name in ("unknown_action", "malformed_frame"):
+    for name in (
+        "unknown_action",
+        "malformed_frame",
+        "unknown_message_type",
+        "unsolicited_call_result",
+    ):
         steps = by_id[f"v16.rpc.{name}"].steps
         assert any(isinstance(step, SendRaw) for step in steps), name
 
@@ -159,20 +198,39 @@ def test_remote_start_does_not_pin_the_identifier(v16):
 V201_IDS = {
     "v201.authorization.authorize_invalid",
     "v201.authorization.authorize_valid",
+    "v201.authorization.clear_cache",
+    "v201.authorization.get_local_list_version",
     "v201.availability.heartbeat",
+    "v201.availability.meter_values_outside_transaction",
     "v201.availability.status_notification",
+    "v201.availability.status_notification_cycle",
     "v201.connection.reconnect_reboot",
+    "v201.diagnostics.firmware_status_notification",
+    "v201.diagnostics.get_log",
+    "v201.diagnostics.log_status_notification",
     "v201.provisioning.boot_accepted",
+    "v201.provisioning.change_availability",
+    "v201.provisioning.data_transfer_from_csms",
+    "v201.provisioning.data_transfer_unknown_vendor",
+    "v201.provisioning.get_base_report",
+    "v201.provisioning.get_composite_schedule",
     "v201.provisioning.get_variables",
     "v201.provisioning.reset_on_idle",
     "v201.provisioning.reset_with_transaction",
     "v201.provisioning.set_variables",
     "v201.remote_control.request_start",
     "v201.remote_control.request_stop",
+    "v201.remote_control.trigger_heartbeat",
     "v201.remote_control.trigger_status_notification",
+    "v201.remote_control.unlock_connector",
     "v201.rpc.malformed_frame",
     "v201.rpc.unknown_action",
+    "v201.rpc.unknown_message_type",
+    "v201.rpc.unsolicited_call_result",
+    "v201.security.security_event_notification",
     "v201.transactions.transaction_full",
+    "v201.transactions.transaction_invalid_token",
+    "v201.transactions.transaction_meter_values",
 }
 
 #: The hook names the profile documents for OCPP 2.0.1.
@@ -184,6 +242,16 @@ V201_HOOKS = {
     "get_variables",
     "set_variables",
     "trigger_status_notification",
+    "change_availability_inoperative",
+    "change_availability_operative",
+    "clear_cache",
+    "unlock_connector",
+    "data_transfer",
+    "get_local_list_version",
+    "trigger_heartbeat",
+    "get_base_report",
+    "get_composite_schedule",
+    "get_log",
 }
 
 PROFILE_KEYS_V201 = {"id_token.valid", "id_token.invalid"} | {f"hooks.{n}" for n in V201_HOOKS}
@@ -200,6 +268,14 @@ WIRE_ONLY_V201 = {
     "unknown_action",
     "malformed_frame",
     "reconnect_reboot",
+    "status_notification_cycle",
+    "meter_values_outside_transaction",
+    "data_transfer_unknown_vendor",
+    "security_event_notification",
+    "log_status_notification",
+    "firmware_status_notification",
+    "unsolicited_call_result",
+    "unknown_message_type",
 }
 
 
@@ -226,9 +302,9 @@ def covered_refs_v201() -> set[str]:
     return set(doc["requirements"])
 
 
-def test_there_are_exactly_the_sixteen_v201_scenarios(v201):
+def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 16
+    assert len(ids) == len(set(ids)) == 35
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
@@ -250,7 +326,13 @@ def test_v201_refs_have_the_use_case_form(v201):
     for s in v201:
         for ref in s.spec_refs:
             assert REF_V201.match(ref), (s.id, ref)
-        assert any(re.fullmatch(r"[A-Z]\d{2}|FR\.\d{2}", ref) for ref in s.spec_refs), s.id
+        # A scenario about the RPC framing alone may cite only the OCPP-J sections it checks.
+        framing_only = s.id.startswith("v201.rpc.") and all(
+            ref.startswith("OCPP-J:") for ref in s.spec_refs
+        )
+        assert framing_only or any(
+            re.fullmatch(r"[A-Z]\d{2}|FR\.\d{2}", ref) for ref in s.spec_refs
+        ), s.id
 
 
 def test_v201_requires_and_hooks_use_documented_names(v201):
@@ -328,7 +410,12 @@ def test_v201_boot_fragment_registers_with_a_setup_boot_then_reports_the_connect
 
 
 def test_v201_negative_rpc_scenarios_use_raw_frames(v201):
-    for name in ("unknown_action", "malformed_frame"):
+    for name in (
+        "unknown_action",
+        "malformed_frame",
+        "unknown_message_type",
+        "unsolicited_call_result",
+    ):
         steps = by_id(v201, f"v201.rpc.{name}").steps
         assert any(isinstance(step, SendRaw) for step in steps), name
 

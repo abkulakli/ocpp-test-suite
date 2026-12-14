@@ -1,0 +1,15 @@
+id: v16.core.get_local_list_version
+title: The central system can read the station's local list version
+ocpp: "1.6"
+spec_refs: ["1.6:5.10"]
+summary: After the trigger hook runs, the central system sends GetLocalListVersion and the station's answer is checked against the schema.
+tags: [core, remote, local_list]
+requires: [hooks.get_local_list_version]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetLocalListVersion
+    reply:
+      listVersion: 0
+  - trigger: get_local_list_version
+  - await: GetLocalListVersion
+    within: 30s

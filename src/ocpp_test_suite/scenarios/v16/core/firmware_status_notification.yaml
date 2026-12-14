@@ -1,0 +1,11 @@
+id: v16.core.firmware_status_notification
+title: A firmware status report is acknowledged
+ocpp: "1.6"
+spec_refs: ["1.6:4.5"]
+summary: The central system answers a FirmwareStatusNotification with a normal, schema-valid response.
+tags: [core, firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - send: FirmwareStatusNotification
+    payload:
+      status: Idle

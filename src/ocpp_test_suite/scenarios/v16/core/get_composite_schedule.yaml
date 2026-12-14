@@ -1,0 +1,17 @@
+id: v16.core.get_composite_schedule
+title: The central system can ask for the composite charging schedule
+ocpp: "1.6"
+spec_refs: ["1.6:5.7"]
+summary: After the trigger hook runs, the central system sends GetCompositeSchedule for the connector and the station's answer is checked against the schema.
+tags: [core, remote, smart_charging]
+requires: [hooks.get_composite_schedule]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetCompositeSchedule
+    reply:
+      status: Rejected
+  - trigger: get_composite_schedule
+  - await: GetCompositeSchedule
+    within: 30s
+    match:
+      connectorId: "{{profile.connector_id}}"

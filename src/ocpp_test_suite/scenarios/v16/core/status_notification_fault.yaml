@@ -1,0 +1,19 @@
+id: v16.core.status_notification_fault
+title: A connector fault report is acknowledged
+ocpp: "1.6"
+spec_refs: ["1.6:4.9"]
+summary: The central system acknowledges a StatusNotification that reports a fault with an error code and vendor details, and one that clears it.
+tags: [core, status]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      errorCode: GroundFailure
+      status: Faulted
+      info: Ground fault detected
+      vendorId: org.example.ocpp-test-suite
+      vendorErrorCode: E42
+      timestamp: "{{now}}"
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}

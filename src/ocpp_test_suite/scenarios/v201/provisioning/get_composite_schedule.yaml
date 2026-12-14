@@ -1,0 +1,17 @@
+id: v201.provisioning.get_composite_schedule
+title: The central system can ask for the composite charging schedule
+ocpp: "2.0.1"
+spec_refs: [K08]
+summary: After the trigger hook runs, the central system sends GetCompositeSchedule for the EVSE and the station's answer is checked against the schema.
+tags: [provisioning, remote, smart_charging]
+requires: [hooks.get_composite_schedule]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetCompositeSchedule
+    reply:
+      status: Rejected
+  - trigger: get_composite_schedule
+  - await: GetCompositeSchedule
+    within: 30s
+    match:
+      evseId: "{{profile.evse_id}}"

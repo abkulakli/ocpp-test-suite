@@ -6,7 +6,7 @@ import html
 import re
 import shlex
 
-from common import FOOTER_URL, HOOKS_DIR, RunResult
+from common import FOOTER_URL, HOOKS_DIR, SCENARIO_COUNT, RunResult
 from fake_adapter import CsmsBehavior
 
 #: Scenarios that need nothing but the wire: no token, no hook.
@@ -43,7 +43,7 @@ def check_all_core_pass(run, version: str) -> None:
     r: RunResult = run(version, html=True)
     assert r.exit_code == 0, r.describe()
     cases = r.cases()
-    assert len(cases) == 16, sorted(cases)
+    assert len(cases) == SCENARIO_COUNT[version], sorted(cases)
     assert {c["status"] for c in cases.values()} == {"pass"}, cases
     suite = r.suite()
     assert suite.get("failures") == "0" and suite.get("errors", "0") == "0"
@@ -53,7 +53,8 @@ def check_all_core_pass(run, version: str) -> None:
     ids = list(cases)
     assert ids == sorted(ids), "JUnit order must follow the sorted scenario ids"
     adapter = r.adapter
-    assert len(adapter.opened) == 16 and len(adapter.closed) == 16, (
+    count = SCENARIO_COUNT[version]
+    assert len(adapter.opened) == count and len(adapter.closed) == count, (
         adapter.opened,
         adapter.closed,
     )
@@ -111,7 +112,7 @@ def check_failing_hook(run, version: str) -> None:
 
 def check_invalid_payload(run, version: str) -> None:
     behavior = CsmsBehavior(invalid_heartbeat_payload=True)
-    strict = run(version, behavior, select=("heartbeat",), html=True)
+    strict = run(version, behavior, select=(".heartbeat",), html=True)
     assert strict.exit_code == 1, strict.describe()
     case = strict.by_name("heartbeat")
     assert case["status"] == "fail"
@@ -123,20 +124,20 @@ def check_invalid_payload(run, version: str) -> None:
     assert ref.search(case["reason"]), case["reason"]
     page = html.unescape(strict.html_text)
     assert frame in page and ref.search(page)
-    lenient = run(version, behavior, select=("heartbeat",), extra=("--lenient",))
+    lenient = run(version, behavior, select=(".heartbeat",), extra=("--lenient",))
     assert lenient.exit_code == 0, lenient.describe()
     assert lenient.by_name("heartbeat")["status"] == "warn"
 
 
 def check_station_closed_after_failure(run, version: str) -> None:
-    r = run(version, CsmsBehavior(invalid_heartbeat_payload=True), select=("heartbeat",))
+    r = run(version, CsmsBehavior(invalid_heartbeat_payload=True), select=(".heartbeat",))
     assert r.exit_code == 1, r.describe()
     assert len(r.adapter.opened) == 1 and len(r.adapter.closed) == 1
     assert r.adapter.open_now == set()
 
 
 def check_station_closed_after_setup_error(run, version: str) -> None:
-    r = run(version, CsmsBehavior(boot_status="Rejected"), select=("heartbeat",))
+    r = run(version, CsmsBehavior(boot_status="Rejected"), select=(".heartbeat",))
     r.assert_setup_error("Rejected")
     assert len(r.adapter.opened) == 1 and len(r.adapter.closed) == 1
     assert r.adapter.open_now == set()

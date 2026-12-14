@@ -25,7 +25,7 @@ from checks import (
     check_unknown_action_wrong_code,
     check_unsolicited_call,
 )
-from common import CP_ID, CSMS_URL, FOOTER_URL
+from common import CP_ID, CSMS_URL, FOOTER_URL, SCENARIO_COUNT
 from fake_adapter import PLANS_URL, CsmsBehavior
 
 V = "v16"
@@ -52,7 +52,7 @@ def test_unsolicited_csms_call_does_not_break_matching(run):
 
 def test_log_lag_does_not_fail_step(run):
     # Review Focus 5: the log trails the event by a second, the step must still pass.
-    r = run(V, CsmsBehavior(log_lag_s=1.0), select=("heartbeat",))
+    r = run(V, CsmsBehavior(log_lag_s=1.0), select=(".heartbeat",))
     assert r.exit_code == 0, r.describe()
     assert r.by_name("heartbeat")["status"] == "pass"
 
@@ -97,7 +97,7 @@ def test_invalid_token_fails_authorize_valid_and_passes_authorize_invalid(run):
 
 
 def test_silent_csms_fails_naming_action_and_timeout(run):
-    r = run(V, CsmsBehavior(no_reply_to="Heartbeat"), select=("heartbeat",))
+    r = run(V, CsmsBehavior(no_reply_to="Heartbeat"), select=(".heartbeat",))
     assert r.exit_code == 1, r.describe()
     case = r.by_name("heartbeat")
     assert case["status"] == "fail", case
@@ -106,7 +106,7 @@ def test_silent_csms_fails_naming_action_and_timeout(run):
 
 def test_reply_stamped_after_the_deadline_is_reported_as_late(run):
     behavior = CsmsBehavior(reply_stamp_late_s=60.0, late_reply_to="Heartbeat")
-    r = run(V, behavior, select=("heartbeat",))
+    r = run(V, behavior, select=(".heartbeat",))
     assert r.exit_code == 1, r.describe()
     case = r.by_name("heartbeat")
     assert case["status"] == "fail" and "late by" in case["reason"], case
@@ -121,14 +121,14 @@ def test_boot_rejected_is_setup_error(run):
 
 
 def test_boot_pending_then_accepted_passes(run):
-    r = run(V, CsmsBehavior(boot_pending_times=1), select=("heartbeat",))
+    r = run(V, CsmsBehavior(boot_pending_times=1), select=(".heartbeat",))
     assert r.exit_code == 0, r.describe()
     assert r.by_name("heartbeat")["status"] == "pass"
     assert r.adapter.calls("BootNotification") == 2
 
 
 def test_boot_pending_forever_is_setup_error_after_three_resends(run):
-    r = run(V, CsmsBehavior(boot_status="Pending"), select=("heartbeat",))
+    r = run(V, CsmsBehavior(boot_status="Pending"), select=(".heartbeat",))
     r.assert_setup_error(CP_ID, "Pending")
     assert r.adapter.calls("BootNotification") == 4  # the first call and three resends
 
@@ -137,7 +137,7 @@ def test_expected_boot_status_rejected_passes_when_the_csms_rejects(run):
     r = run(
         V,
         CsmsBehavior(boot_status="Rejected"),
-        select=("heartbeat",),
+        select=(".heartbeat",),
         profile_overrides={"expected_boot_status": "Rejected"},
     )
     assert r.exit_code == 0, r.describe()
@@ -158,7 +158,9 @@ def test_local_url_flagged_before_any_call(run, monkeypatch):
     monkeypatch.setenv("SIMITNOW_API_KEY", API_KEY)
     with respx.mock(assert_all_called=False, assert_all_mocked=False) as router:
         any_call = router.route().mock(return_value=httpx.Response(200, json={}))
-        r = run(V, simulator="simitnow", csms_url="ws://localhost:9000/ocpp", select=("heartbeat",))
+        r = run(
+            V, simulator="simitnow", csms_url="ws://localhost:9000/ocpp", select=(".heartbeat",)
+        )
     assert not any_call.called, "an HTTP request was made before the URL check"
     r.assert_setup_error("ws://localhost:9000/ocpp", "tunnel")
 
@@ -167,7 +169,7 @@ def test_missing_api_key_is_setup_error(run, monkeypatch):
     monkeypatch.delenv("SIMITNOW_API_KEY", raising=False)
     with respx.mock(assert_all_called=False, assert_all_mocked=False) as router:
         any_call = router.route().mock(return_value=httpx.Response(200, json={}))
-        r = run(V, simulator=None, select=("heartbeat",))  # no flag: SimItNow is the default
+        r = run(V, simulator=None, select=(".heartbeat",))  # no flag: SimItNow is the default
     assert not any_call.called, "an HTTP request was made without an API key"
     r.assert_setup_error("SIMITNOW_API_KEY")
 
@@ -210,9 +212,9 @@ def test_quota_exceeded_between_scenarios(run):
     r.assert_setup_error(PLANS_URL)
     assert r.output.count(PLANS_URL) == 1, r.output
     cases = r.cases()
-    assert len(cases) == 16, sorted(cases)
+    assert len(cases) == SCENARIO_COUNT[V], sorted(cases)
     statuses = [cases[i]["status"] for i in cases]  # JUnit order is the run order
-    assert statuses == ["pass"] * 3 + ["skipped"] * 13, statuses
+    assert statuses == ["pass"] * 3 + ["skipped"] * (SCENARIO_COUNT[V] - 3), statuses
     assert all("quota" in c["reason"].lower() for c in cases.values() if c["status"] == "skipped")
     assert len(r.adapter.opened) == 3, "no station may be opened after the quota error"
     assert r.adapter.open_attempts == 4
@@ -223,18 +225,19 @@ def test_quota_exceeded_on_the_very_first_call(run):
     r.assert_setup_error(PLANS_URL)
     assert r.output.count(PLANS_URL) == 1, r.output
     cases = r.cases()
-    assert len(cases) == 16 and {c["status"] for c in cases.values()} == {"skipped"}
+    assert len(cases) == SCENARIO_COUNT[V]
+    assert {c["status"] for c in cases.values()} == {"skipped"}
     assert r.adapter.opened == []
 
 
 def test_quota_exceeded_in_the_middle_of_a_scenario(run):
-    pair = ("core.heartbeat", "core.status_notification")
+    pair = ("core.heartbeat", "core.transaction_full")
     total = run(V, select=pair).adapter.frame_count  # frames the two scenarios record
     r = run(V, CsmsBehavior(quota_after_frames=total - 2), select=pair)
     r.assert_setup_error(PLANS_URL)
     assert r.output.count(PLANS_URL) == 1, r.output
     assert r.by_name("heartbeat")["status"] == "pass"
-    assert r.by_name("status_notification")["status"] == "skipped"
+    assert r.by_name("transaction_full")["status"] == "skipped"
     assert r.adapter.open_now == set()
 
 
@@ -304,7 +307,7 @@ def test_partial_profile_skips_only_the_scenario_missing_its_hook(run):
 
 
 def test_password_and_security_profile_reach_the_adapter(run):
-    r = run(V, select=("heartbeat",), extra=("--password", PASSWORD, "--security-profile", "1"))
+    r = run(V, select=(".heartbeat",), extra=("--password", PASSWORD, "--security-profile", "1"))
     assert r.exit_code == 0, r.describe()
     spec = r.adapter.specs[0]
     assert (spec.csms_url, spec.cp_id, spec.ocpp) == (CSMS_URL, CP_ID, "1.6")
@@ -314,14 +317,14 @@ def test_password_and_security_profile_reach_the_adapter(run):
 
 def test_password_from_the_environment_reaches_the_adapter(run, monkeypatch):
     monkeypatch.setenv("OCPP_TEST_PASSWORD", PASSWORD)
-    r = run(V, select=("heartbeat",))
+    r = run(V, select=(".heartbeat",))
     assert r.exit_code == 0, r.describe()
     assert r.adapter.specs[0].password == PASSWORD
 
 
 def test_no_password_and_open_connection_by_default(run, monkeypatch):
     monkeypatch.delenv("OCPP_TEST_PASSWORD", raising=False)
-    r = run(V, select=("heartbeat",))
+    r = run(V, select=(".heartbeat",))
     assert r.exit_code == 0, r.describe()
     assert r.adapter.specs[0].password is None and r.adapter.specs[0].security_profile == 0
 
@@ -346,11 +349,11 @@ def test_secrets_never_printed(run, monkeypatch):
 
 def test_credentials_in_the_csms_url_are_never_echoed(run):
     url = f"wss://alice:{URL_PASSWORD}@csms.example.test/ocpp"
-    r = run(V, CsmsBehavior(invalid_heartbeat_payload=True), select=("heartbeat",), csms_url=url)
+    r = run(V, CsmsBehavior(invalid_heartbeat_payload=True), select=(".heartbeat",), csms_url=url)
     r2 = run(
         V,
         CsmsBehavior(invalid_heartbeat_payload=True),
-        select=("heartbeat",),
+        select=(".heartbeat",),
         csms_url=url,
         html=True,
     )
@@ -373,7 +376,7 @@ def test_junit_has_no_simitnow_text(run):
 
 
 def test_footer_appears_once_and_html_is_self_contained(run):
-    r = run(V, html=True, select=("heartbeat",))
+    r = run(V, html=True, select=(".heartbeat",))
     assert r.exit_code == 0, r.describe()
     assert r.output.count(FOOTER_URL) == 1, r.output
     page = r.html_text

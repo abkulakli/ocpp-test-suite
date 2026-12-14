@@ -1,0 +1,18 @@
+id: v16.core.meter_values_outside_transaction
+title: Meter values outside a transaction are acknowledged
+ocpp: "1.6"
+spec_refs: ["1.6:4.7"]
+summary: A MeterValues message that names a connector but no transaction gets a normal, schema-valid response.
+tags: [core, metering]
+steps:
+  - include: _fragments/boot.yaml
+  - send: MeterValues
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: "120"
+              context: Sample.Clock
+              measurand: Energy.Active.Import.Register
+              unit: Wh

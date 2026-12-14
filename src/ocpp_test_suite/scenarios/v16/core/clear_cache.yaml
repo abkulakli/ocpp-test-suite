@@ -1,0 +1,15 @@
+id: v16.core.clear_cache
+title: The central system can clear the station's authorization cache
+ocpp: "1.6"
+spec_refs: ["1.6:5.4"]
+summary: After the trigger hook runs, the central system sends ClearCache and the station's answer is checked against the schema.
+tags: [core, remote]
+requires: [hooks.clear_cache]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ClearCache
+    reply:
+      status: Accepted
+  - trigger: clear_cache
+  - await: ClearCache
+    within: 30s

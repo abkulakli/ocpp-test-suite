@@ -82,6 +82,16 @@ OCPP 1.6:
 | `get_configuration` | GetConfiguration |
 | `change_configuration` | ChangeConfiguration |
 | `trigger_status_notification` | TriggerMessage asking for a StatusNotification |
+| `trigger_heartbeat` | TriggerMessage asking for a Heartbeat |
+| `change_availability_inoperative` | ChangeAvailability of the connector with type `Inoperative` |
+| `change_availability_operative` | ChangeAvailability of the connector with type `Operative` |
+| `clear_cache` | ClearCache |
+| `unlock_connector` | UnlockConnector for the connector |
+| `data_transfer` | DataTransfer to the station |
+| `get_local_list_version` | GetLocalListVersion |
+| `reserve_now` | ReserveNow for the connector and `OCPP_ID_TOKEN` |
+| `get_composite_schedule` | GetCompositeSchedule for the connector |
+| `get_diagnostics` | GetDiagnostics with an upload location |
 
 OCPP 2.0.1:
 
@@ -94,6 +104,16 @@ OCPP 2.0.1:
 | `get_variables` | GetVariables |
 | `set_variables` | SetVariables |
 | `trigger_status_notification` | TriggerMessage asking for a StatusNotification |
+| `trigger_heartbeat` | TriggerMessage asking for a Heartbeat |
+| `change_availability_inoperative` | ChangeAvailability of the EVSE with operational status `Inoperative` |
+| `change_availability_operative` | ChangeAvailability of the EVSE with operational status `Operative` |
+| `clear_cache` | ClearCache |
+| `unlock_connector` | UnlockConnector for the EVSE connector |
+| `data_transfer` | DataTransfer to the station |
+| `get_local_list_version` | GetLocalListVersion |
+| `get_base_report` | GetBaseReport |
+| `get_composite_schedule` | GetCompositeSchedule for the EVSE |
+| `get_log` | GetLog with an upload location |
 
 The two OCPP 2.0.1 reset hooks may send either reset type. The OCPP 1.6 reset hooks send the type their name says.
 

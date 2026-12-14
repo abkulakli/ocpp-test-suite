@@ -10,7 +10,11 @@ An adapter is a class with a `name`, a no-argument constructor and these methods
 
 ```python
 from ocpp_test_suite.adapters import (
-    Adapter, AdapterSetupError, Frame, QuotaExceeded, StationSpec,
+    Adapter,
+    AdapterSetupError,
+    Frame,
+    QuotaExceeded,
+    StationSpec,
 )
 
 
