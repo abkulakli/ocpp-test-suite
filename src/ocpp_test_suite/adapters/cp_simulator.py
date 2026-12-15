@@ -54,8 +54,12 @@ _FRAME_LINE = re.compile(r"^(Sent|Received):\s*(?P<text>.*)$", re.DOTALL)
 _OPENED = re.compile(r"\b(connected|opened)\b", re.IGNORECASE)
 _CLOSED = re.compile(r"\bclosed?\b", re.IGNORECASE)
 _CODE = re.compile(r"\bcode[:= ]+(\d+)", re.IGNORECASE)
-_ALREADY_THERE = re.compile(r"exist|already|duplicate|conflict", re.IGNORECASE)
+_ALREADY_THERE = re.compile(r"already exist|duplicate|conflict", re.IGNORECASE)
 _REASON = re.compile(r"\breason[:= ]+([^,]*)", re.IGNORECASE)
+
+
+class _Unreachable(AdapterSetupError):
+    """No HTTP answer at all, so a request may have reached the daemon anyway."""
 
 
 class _ToolError(AdapterSetupError):
@@ -66,8 +70,14 @@ def _check_url(url: str) -> None:
     try:
         parts = urlsplit(url)
         valid = parts.scheme in ("http", "https") and bool(parts.hostname)
+        has_credentials = bool(parts.username or parts.password)
     except ValueError:
-        valid = False
+        valid, has_credentials = False, False
+    if has_credentials:
+        raise AdapterSetupError(
+            f"The ocpp-cp-simulator URL in {URL_ENV} must not carry a user name or password. "
+            f"Set {USER_ENV} and {PASSWORD_ENV} instead."
+        )
     if not valid:
         raise AdapterSetupError(
             f"The ocpp-cp-simulator URL {url!r} is not valid. Check {URL_ENV}: it must start "
@@ -203,11 +213,11 @@ class CpSimulatorAdapter:
         except httpx.HTTPError as exc:
             problem, name = "network", type(exc).__name__
         if problem == "timeout":
-            raise AdapterSetupError(
+            raise _Unreachable(
                 f"The ocpp-cp-simulator at {self._base_url} timed out ({name}). Try again."
             )
         if problem == "network":
-            raise AdapterSetupError(
+            raise _Unreachable(
                 f"Cannot reach the ocpp-cp-simulator at {self._base_url} ({name}). Start the "
                 f"daemon, and check {URL_ENV} if you set it."
             )
@@ -220,6 +230,10 @@ class CpSimulatorAdapter:
             raise AdapterSetupError(
                 f"The ocpp-cp-simulator at {self._base_url} has no MCP endpoint (HTTP 404). "
                 "Start a daemon version that serves POST /mcp."
+            )
+        if response.status_code >= 400:
+            raise AdapterSetupError(
+                f"The ocpp-cp-simulator at {self._base_url} answered HTTP {response.status_code}."
             )
         return response
 
@@ -278,7 +292,7 @@ class CpSimulatorAdapter:
         with contextlib.suppress(AdapterSetupError):
             await self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
-    async def _tool(self, name: str, **arguments: Any) -> Any:
+    async def _tool(self, name: str, *, strict: bool = False, **arguments: Any) -> Any:
         """Call one tool and return its decoded JSON result."""
         await self._initialize()
         result = await self._rpc("tools/call", {"name": name, "arguments": arguments})
@@ -293,6 +307,11 @@ class CpSimulatorAdapter:
         try:
             return json.loads(text) if text else {}
         except ValueError:
+            if strict:
+                raise AdapterSetupError(
+                    f"The ocpp-cp-simulator answered {name} in a form this adapter does not "
+                    "understand."
+                ) from None
             return {}
 
     # --- open and close ---------------------------------------------------------------
@@ -328,6 +347,10 @@ class CpSimulatorAdapter:
             self._secrets.add(spec.password)
         try:
             await self._tool("cp_create", **body)
+        except _Unreachable:
+            # The create may have gone through before the answer was lost: take it back.
+            await asyncio.shield(self._delete_quietly(spec.cp_id))
+            raise
         except _ToolError as exc:
             if _ALREADY_THERE.search(exc.message):
                 raise AdapterSetupError(
@@ -487,7 +510,9 @@ class CpSimulatorAdapter:
     async def _refresh(self, station: _Station) -> None:
         """Read the newest log entries and cache the ones not seen before."""
         async with station.lock:
-            result = await self._tool("get_logs", cpId=station.cp_id, limit=LOG_WINDOW, order="asc")
+            result = await self._tool(
+                "get_logs", strict=True, cpId=station.cp_id, limit=LOG_WINDOW, order="asc"
+            )
             if isinstance(result, dict):
                 result = result.get("logs") or result.get("entries") or []
             entries = result if isinstance(result, list) else []

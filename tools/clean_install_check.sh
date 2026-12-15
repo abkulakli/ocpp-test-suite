@@ -5,8 +5,9 @@
 #   tools/clean_install_check.sh [wheel]
 #
 # With no argument the wheel is built from this checkout (needs `uv` or the `build` package).
-# The check never opens a network connection to a simulator or a CSMS: the runs it makes stop
-# at setup, before anything is sent. It exits 1 on the first expectation that fails.
+# Building the wheel and installing it need the network for packaging tools. The runs it makes
+# never reach a simulator or a CSMS: they stop at setup, before anything is sent (one aims at
+# a closed local port on purpose). It exits 1 on the first expectation that fails.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)

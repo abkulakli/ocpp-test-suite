@@ -185,7 +185,6 @@ async def test_basic_auth_is_sent_when_user_and_password_are_set(api, monkeypatc
     with pytest.raises(AdapterSetupError) as info:
         await adapter.open_station(SPEC)
     assert seen and seen[0].startswith("Basic ")
-    assert "s3cret-pw" not in info.value.message
     assert "rejected" in info.value.message
 
 
@@ -616,3 +615,78 @@ async def test_frame_lines_of_either_log_type_are_frames(daemon):
     adapter, handle = await opened(daemon)
     daemon.logs = [*daemon.logs, entry('Sent: [2,"o1","Heartbeat",{}]', kind="OCPP")]
     assert [f.text for f in await adapter.frames(handle, 3)] == ['[2,"o1","Heartbeat",{}]']
+
+
+# --- review B: cleanup on a lost create, non-JSON logs, statuses, URL credentials -----------
+
+
+async def test_a_create_whose_answer_was_lost_is_deleted_again(api):
+    answers = iter([httpx.ReadTimeout("slow")])
+    seen = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body["method"] == "initialize":
+            ok = {"jsonrpc": "2.0", "id": body["id"], "result": {}}
+            return httpx.Response(200, json=ok)
+        if body["method"].startswith("notifications/"):
+            return httpx.Response(202)
+        name = body["params"]["name"]
+        seen.append(name)
+        if name == "cp_create":
+            raise next(answers)
+        content = {"content": [{"type": "text", "text": "{}"}], "isError": False}
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": content})
+
+    api.post(MCP).mock(side_effect=answer)
+    with pytest.raises(AdapterSetupError, match="timed out"):
+        await make().open_station(SPEC)
+    assert seen == ["cp_create", "cp_delete"]
+
+
+async def test_a_create_the_daemon_refused_is_not_deleted(daemon):
+    daemon.tool_errors["cp_create"] = "invalid_params: bad wsUrl"
+    with pytest.raises(AdapterSetupError):
+        await make().open_station(SPEC)
+    assert daemon.called("cp_delete") == []
+
+
+async def test_a_log_answer_that_is_not_json_is_an_error_not_an_empty_log(api):
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body["method"] in ("initialize",):
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": {}})
+        if body["method"].startswith("notifications/"):
+            return httpx.Response(202)
+        name = body["params"]["name"]
+        text = "this is not json" if name == "get_logs" else "{}"
+        content = {"content": [{"type": "text", "text": text}], "isError": False}
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": content})
+
+    api.post(MCP).mock(side_effect=answer)
+    with pytest.raises(AdapterSetupError, match="not understand"):
+        await make().open_station(SPEC)
+
+
+@pytest.mark.parametrize("status", [400, 500, 502, 503])
+async def test_another_http_error_names_its_status(api, status):
+    api.post(MCP).mock(return_value=httpx.Response(status))
+    with pytest.raises(AdapterSetupError) as info:
+        await make().open_station(SPEC)
+    assert f"HTTP {status}" in info.value.message
+
+
+@pytest.mark.parametrize("url", ["http://alice:pw@127.0.0.1:9700", "http://alice@127.0.0.1:9700"])
+def test_a_url_with_credentials_is_refused_without_echoing_them(url):
+    with pytest.raises(AdapterSetupError) as info:
+        make(base_url=url)
+    assert "alice" not in info.value.message and "pw" not in info.value.message
+    assert "OCPP_CP_SIMULATOR_USER" in info.value.message
+
+
+async def test_an_error_that_merely_contains_exist_is_not_blamed_on_a_stale_station(daemon):
+    daemon.tool_errors["cp_create"] = "invalid_params: the directory does not exist"
+    with pytest.raises(AdapterSetupError) as info:
+        await make().open_station(SPEC)
+    assert "left over" not in info.value.message

@@ -6,7 +6,7 @@ Guidance for Claude Code when working in this repository.
 
 `ocpp-test-suite` is an open-source Python CLI (`ocpp-test`) that runs YAML OCPP test
 scenarios. The suite does not simulate a charge point itself: it drives an external
-simulator through adapters. SimItNow is the default simulator adapter and ocpp-cp-simulator is the local one; other
+simulator through adapters. SimItNow is the adapter `ocpp-test` uses unless told otherwise and ocpp-cp-simulator is the local one; other
 simulators can be plugged in through the `ocpp_test_suite.adapters` entry-point group.
 
 ## Global Constraints
