@@ -6,7 +6,7 @@ The suite does not simulate a charge point itself. It tells a simulator what to 
 
 The suite works with any simulator that has an adapter. An adapter is a small Python class, and [the guide](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) shows how to write one. One adapter ships with the suite today, for the hosted SimItNow simulator, and `ocpp-test` uses it unless `--simulator` names another.
 
-Today there are 16 scenarios per OCPP version: registration, heartbeat, status notifications, authorization, a full transaction, remote start and stop, reset, configuration (1.6) and variables (2.0.1), trigger message, an unknown action, a malformed frame, and a reconnect. `ocpp-test list --ocpp 1.6` shows them all.
+Today there are 35 scenarios per OCPP version: registration, heartbeat, status notifications (including every connector state and a fault), authorization, valid and invalid transactions, meter values, remote start and stop, reset, unlock, availability, reservations (1.6), configuration (1.6) and variables (2.0.1), data transfer in both directions, diagnostics and firmware status, trigger message, and protocol-level cases: an unknown action, an unknown message type, an unsolicited answer, a malformed frame, and a reconnect. `ocpp-test list --ocpp 1.6` shows them all.
 
 ## Quickstart
 

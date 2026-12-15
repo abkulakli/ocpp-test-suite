@@ -54,6 +54,7 @@ ocpp-test = "ocpp_test_suite.cli:main"
 
 [project.entry-points."ocpp_test_suite.adapters"]
 simitnow = "ocpp_test_suite.adapters.simitnow:SimItNowAdapter"
+ocpp-cp-simulator = "ocpp_test_suite.adapters.cp_simulator:CpSimulatorAdapter"
 
 [tool.hatch.version]
 path = "src/ocpp_test_suite/__init__.py"

@@ -16,12 +16,12 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from urllib.parse import quote, urlsplit
 
 import httpx
 
 from ocpp_test_suite._hosts import is_local_url
+from ocpp_test_suite._iso import unix_seconds
 from ocpp_test_suite.adapters import (
     ALL_CAPABILITIES,
     AdapterSetupError,
@@ -101,52 +101,6 @@ def _body(response: httpx.Response) -> dict:
     except ValueError:
         return {}
     return data if isinstance(data, dict) else {}
-
-
-_ISO_MOMENT = re.compile(
-    r"(?P<head>\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})"
-    r"(?:[.,](?P<fraction>\d+))?"
-    r"(?P<zone>Z|[+-]\d{2}(?::?\d{2})?)?"
-)
-
-
-def _unix_seconds(value: object) -> float:
-    """An ISO 8601 timestamp as Unix seconds; the current time when it cannot be read.
-
-    The standard library reads it first, so every form the running Python accepts keeps
-    working. Python 3.10's ``datetime.fromisoformat`` rejects a ``Z`` suffix and any fraction
-    that is not 3 or 6 digits long, so when it fails the text is put into a form 3.10 reads.
-    """
-    if not isinstance(value, str):
-        return time.time()
-    try:
-        moment = datetime.fromisoformat(value)
-    except ValueError:
-        moment = _read_iso_loosely(value)
-    if moment is None:
-        return time.time()
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=timezone.utc)
-    return moment.timestamp()
-
-
-def _read_iso_loosely(text: str) -> datetime | None:
-    match = _ISO_MOMENT.fullmatch(text)
-    if match is None:
-        return None
-    clean = match["head"]
-    if match["fraction"]:
-        clean += "." + match["fraction"][:6].ljust(6, "0")
-    zone = match["zone"]
-    if zone == "Z":
-        zone = "+00:00"
-    elif zone:
-        digits = zone[1:].replace(":", "")
-        zone = f"{zone[0]}{digits[:2]}:{digits[2:] or '00'}"
-    try:
-        return datetime.fromisoformat(clean + (zone or ""))
-    except ValueError:
-        return None
 
 
 def _convert(record: object) -> tuple[str, str, str | None, dict | None] | None:
@@ -553,7 +507,7 @@ class SimItNowAdapter:
                 for record in body.get("frames") or []:
                     converted = _convert(record)
                     if converted is not None:
-                        at = _unix_seconds(record.get("timestamp"))
+                        at = unix_seconds(record.get("timestamp"))
                         self._append(station, at, *converted)
                 cursor = body.get("nextCursor")
                 moved = isinstance(cursor, str) and cursor != station.cursor

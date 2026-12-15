@@ -1,0 +1,479 @@
+"""The ocpp-cp-simulator adapter, driven against a mocked control endpoint (no real network).
+
+The mock speaks the simulator's MCP endpoint: JSON-RPC 2.0 over ``POST /mcp``, a tool call
+answered with one text content item that holds the tool's JSON result.
+"""
+
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+import respx
+
+from ocpp_test_suite import adapters
+from ocpp_test_suite.adapters import (
+    ALL_CAPABILITIES,
+    Adapter,
+    AdapterSetupError,
+    StationSpec,
+)
+from ocpp_test_suite.adapters.cp_simulator import CpSimulatorAdapter
+
+BASE = "http://127.0.0.1:9700"
+MCP = f"{BASE}/mcp"
+CSMS = "ws://csms.internal:8080/ocpp"
+SPEC = StationSpec(
+    csms_url=CSMS,
+    cp_id="CP-1",
+    ocpp="1.6",
+    password=None,
+    security_profile=0,
+    station={"vendor": "V", "model": "M", "serial": "S"},
+)
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch):
+    for name in ("OCPP_CP_SIMULATOR_URL", "OCPP_CP_SIMULATOR_USER", "OCPP_CP_SIMULATOR_PASSWORD"):
+        monkeypatch.delenv(name, raising=False)
+
+
+class Daemon:
+    """A fake control endpoint: records every tool call and answers from ``results``."""
+
+    def __init__(self, router):
+        self.calls: list[tuple[str, dict]] = []
+        self.results: dict[str, object] = {}
+        self.logs: list[dict] = []
+        self.tool_errors: dict[str, str] = {}
+        self.rpc_methods: list[str] = []
+        self.sse = False
+        self.after: dict[str, list[dict]] = {}
+        router.post(MCP).mock(side_effect=self._answer)
+
+    def _reply(self, request, payload: dict) -> httpx.Response:
+        if self.sse:
+            body = f"event: message\ndata: {json.dumps(payload)}\n\n"
+            return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
+        return httpx.Response(200, json=payload)
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        self.rpc_methods.append(body["method"])
+        if body["method"] == "initialize":
+            result = {"serverInfo": {"name": "ocpp-cp-simulator"}, "capabilities": {}}
+            return self._reply(request, {"jsonrpc": "2.0", "id": body["id"], "result": result})
+        if body["method"].startswith("notifications/"):
+            return httpx.Response(202)
+        name, args = body["params"]["name"], body["params"]["arguments"]
+        self.calls.append((name, args))
+        self.logs.extend(self.after.get(name, []))
+        if name in self.tool_errors:
+            content = {"content": [{"type": "text", "text": self.tool_errors[name]}]}
+            content["isError"] = True
+            return self._reply(request, {"jsonrpc": "2.0", "id": body["id"], "result": content})
+        if name == "get_logs":
+            result: object = self.logs
+        else:
+            result = self.results.get(name, {})
+        text = json.dumps(result)
+        content = {"content": [{"type": "text", "text": text}], "isError": False}
+        return self._reply(request, {"jsonrpc": "2.0", "id": body["id"], "result": content})
+
+    def called(self, name: str) -> list[dict]:
+        return [args for tool, args in self.calls if tool == name]
+
+
+@pytest.fixture
+def api():
+    with respx.mock(assert_all_called=False) as router:
+        yield router
+
+
+@pytest.fixture
+def daemon(api):
+    return Daemon(api)
+
+
+def entry(message, kind="OCPP", ts="2026-12-15T10:00:00.000Z", level=1):
+    return {"timestamp": ts, "level": level, "type": kind, "message": message}
+
+
+def make(**kwargs) -> CpSimulatorAdapter:
+    kwargs.setdefault("poll_interval", 0)
+    kwargs.setdefault("connect_timeout", 1)
+    return CpSimulatorAdapter(**kwargs)
+
+
+def connected_log() -> list[dict]:
+    return [
+        entry("WebSocket connected to ws://csms.internal:8080/ocpp/CP-1", "WebSocket"),
+        entry('Sent: [2,"b1","BootNotification",{}]'),
+        entry('Received: [3,"b1",{"status":"Accepted"}]'),
+    ]
+
+
+# --- contract ----------------------------------------------------------------------------
+
+
+def test_the_adapter_satisfies_the_contract_and_declares_every_capability():
+    adapter = make()
+    assert isinstance(adapter, Adapter)
+    assert adapter.name == "ocpp-cp-simulator"
+    assert adapter.capabilities() == ALL_CAPABILITIES
+
+
+def test_the_adapter_is_registered_under_its_entry_point_name():
+    assert "ocpp-cp-simulator" in adapters.installed_adapter_names()
+    assert isinstance(adapters.load_adapter("ocpp-cp-simulator"), CpSimulatorAdapter)
+
+
+# --- configuration -----------------------------------------------------------------------
+
+
+async def test_the_default_endpoint_is_the_local_daemon(daemon):
+    daemon.logs = connected_log()
+    adapter = make()
+    await adapter.open_station(SPEC)
+    assert daemon.calls[0][0] == "cp_create"
+
+
+async def test_the_url_comes_from_the_environment(api, monkeypatch):
+    monkeypatch.setenv("OCPP_CP_SIMULATOR_URL", "http://sim.internal:9999/")
+    router = api.post("http://sim.internal:9999/mcp").mock(
+        return_value=httpx.Response(
+            200,
+            json={"jsonrpc": "2.0", "id": 1, "result": {"content": [], "isError": False}},
+        )
+    )
+    adapter = make(connect_timeout=0.05)
+    with pytest.raises(AdapterSetupError):
+        await adapter.open_station(SPEC)
+    assert router.called
+
+
+@pytest.mark.parametrize("url", ["", "ftp://x", "not a url", "http://"])
+def test_a_bad_url_is_a_setup_error(url):
+    with pytest.raises(AdapterSetupError, match="OCPP_CP_SIMULATOR_URL"):
+        make(base_url=url or "nothing")
+
+
+async def test_basic_auth_is_sent_when_user_and_password_are_set(api, monkeypatch):
+    monkeypatch.setenv("OCPP_CP_SIMULATOR_USER", "alice")
+    monkeypatch.setenv("OCPP_CP_SIMULATOR_PASSWORD", "s3cret-pw")
+    seen = []
+
+    def answer(request):
+        seen.append(request.headers.get("authorization"))
+        return httpx.Response(401)
+
+    api.post(MCP).mock(side_effect=answer)
+    adapter = make()
+    with pytest.raises(AdapterSetupError) as info:
+        await adapter.open_station(SPEC)
+    assert seen and seen[0].startswith("Basic ")
+    assert "s3cret-pw" not in info.value.message
+    assert "rejected" in info.value.message
+
+
+# --- opening -----------------------------------------------------------------------------
+
+
+async def test_open_creates_and_connects_the_station(daemon):
+    daemon.logs = connected_log()
+    handle = await make().open_station(SPEC)
+    assert handle == "CP-1"
+    create = daemon.called("cp_create")[0]
+    assert create["cpId"] == "CP-1"
+    assert create["wsUrl"] == CSMS
+    assert create["ocppVersion"] == "OCPP-1.6J"
+    assert create["vendor"] == "V" and create["model"] == "M"
+    assert daemon.called("cp_connect") == [{"cpId": "CP-1"}]
+    assert daemon.rpc_methods[0] == "initialize"
+
+
+async def test_open_maps_the_ocpp_version(daemon):
+    daemon.logs = connected_log()
+    await make().open_station(StationSpec(CSMS, "CP-2", "2.0.1", None, 0, {}))
+    assert daemon.called("cp_create")[0]["ocppVersion"] == "OCPP-2.0.1"
+
+
+async def test_a_password_becomes_basic_auth_of_the_station(daemon):
+    daemon.logs = connected_log()
+    spec = StationSpec(CSMS, "CP-1", "1.6", "pw", 1, {})
+    await make().open_station(spec)
+    assert daemon.called("cp_create")[0]["basicAuth"] == {"username": "CP-1", "password": "pw"}
+
+
+async def test_security_profile_3_is_refused_before_any_request(daemon):
+    spec = StationSpec(CSMS, "CP-1", "1.6", None, 3, {})
+    with pytest.raises(AdapterSetupError, match="[Cc]ertificate"):
+        await make().open_station(spec)
+    assert daemon.calls == []
+
+
+async def test_open_fails_when_the_csms_closes_before_any_answer(daemon):
+    daemon.logs = [entry("WebSocket closed: code 1006 reason connection refused", "WebSocket")]
+    with pytest.raises(AdapterSetupError, match="CSMS"):
+        await make().open_station(SPEC)
+    assert daemon.called("cp_delete") == [{"cpId": "CP-1", "stopTransactions": False}]
+
+
+async def test_open_times_out_when_nothing_happens(daemon):
+    daemon.logs = []
+    with pytest.raises(AdapterSetupError, match="did not connect"):
+        await make(connect_timeout=0.05).open_station(SPEC)
+    assert daemon.called("cp_delete")
+
+
+async def test_a_tool_error_on_create_names_the_reason(daemon):
+    daemon.tool_errors["cp_create"] = "invalid_params: wsUrl is not a WebSocket URL"
+    with pytest.raises(AdapterSetupError, match="wsUrl is not a WebSocket URL"):
+        await make().open_station(SPEC)
+
+
+async def test_an_unreachable_daemon_is_a_setup_error_with_the_url(api):
+    api.post(MCP).mock(side_effect=httpx.ConnectError("refused"))
+    with pytest.raises(AdapterSetupError) as info:
+        await make().open_station(SPEC)
+    assert BASE in info.value.message
+    assert "OCPP_CP_SIMULATOR_URL" in info.value.message
+
+
+async def test_a_daemon_without_mcp_is_explained(api):
+    api.post(MCP).mock(return_value=httpx.Response(404))
+    with pytest.raises(AdapterSetupError, match="MCP"):
+        await make().open_station(SPEC)
+
+
+async def test_a_timeout_is_a_setup_error(api):
+    api.post(MCP).mock(side_effect=httpx.ReadTimeout("slow"))
+    with pytest.raises(AdapterSetupError, match="timed out"):
+        await make().open_station(SPEC)
+
+
+async def test_a_json_rpc_error_is_a_setup_error(api):
+    api.post(MCP).mock(
+        return_value=httpx.Response(
+            200, json={"jsonrpc": "2.0", "id": 1, "error": {"code": -32601, "message": "no"}}
+        )
+    )
+    with pytest.raises(AdapterSetupError, match="no"):
+        await make().open_station(SPEC)
+
+
+async def test_a_server_sent_event_answer_is_read(daemon):
+    daemon.sse = True
+    daemon.logs = connected_log()
+    assert await make().open_station(SPEC) == "CP-1"
+
+
+async def test_a_non_json_answer_is_a_setup_error(api):
+    api.post(MCP).mock(return_value=httpx.Response(200, text="<html>nope</html>"))
+    with pytest.raises(AdapterSetupError, match="not understand"):
+        await make().open_station(SPEC)
+
+
+# --- sending -----------------------------------------------------------------------------
+
+
+async def opened(daemon, **kwargs):
+    daemon.logs = connected_log()
+    adapter = make(**kwargs)
+    return adapter, await adapter.open_station(SPEC)
+
+
+async def test_send_sends_the_payload_as_given_without_applying_the_answer(daemon):
+    adapter, handle = await opened(daemon)
+    daemon.results["send_ocpp_call"] = {"kind": "callResult", "messageId": "m-1", "payload": {}}
+    message_id = await adapter.send(handle, "Heartbeat", {"x": 1})
+    assert message_id == "m-1"
+    assert daemon.called("send_ocpp_call") == [
+        {
+            "cpId": "CP-1",
+            "action": "Heartbeat",
+            "payload": {"x": 1},
+            "skipValidation": True,
+            "applyResponse": False,
+        }
+    ]
+
+
+async def test_send_without_a_message_id_is_a_setup_error(daemon):
+    adapter, handle = await opened(daemon)
+    daemon.results["send_ocpp_call"] = {"kind": "callResult"}
+    with pytest.raises(AdapterSetupError, match="message id"):
+        await adapter.send(handle, "Heartbeat", {})
+
+
+async def test_send_that_the_daemon_refuses_names_the_reason(daemon):
+    adapter, handle = await opened(daemon)
+    daemon.tool_errors["send_ocpp_call"] = "invalid_params: station has not booted"
+    with pytest.raises(AdapterSetupError, match="has not booted"):
+        await adapter.send(handle, "Heartbeat", {})
+
+
+async def test_send_raw_writes_the_text_and_does_not_wait_for_an_answer(daemon):
+    adapter, handle = await opened(daemon)
+    await adapter.send_raw(handle, "[2,")
+    assert daemon.called("send_raw_frame") == [
+        {"cpId": "CP-1", "frame": "[2,", "waitMs": 0, "collectMs": 0}
+    ]
+
+
+async def test_an_unknown_handle_is_a_setup_error(daemon):
+    with pytest.raises(AdapterSetupError, match="No open station"):
+        await make().send("nope", "Heartbeat", {})
+
+
+# --- replies -----------------------------------------------------------------------------
+
+
+async def test_set_reply_with_a_result_arms_a_persistent_call_result(daemon):
+    adapter, handle = await opened(daemon)
+    await adapter.set_reply(handle, "Reset", {"status": "Rejected"})
+    assert daemon.called("set_response_override") == [
+        {
+            "cpId": "CP-1",
+            "action": "Reset",
+            "mode": "callResult",
+            "payload": {"status": "Rejected"},
+            "persistent": True,
+        }
+    ]
+
+
+async def test_set_reply_with_a_call_error_arms_a_persistent_call_error(daemon):
+    adapter, handle = await opened(daemon)
+    await adapter.set_reply(handle, "Reset", None, "NotSupported")
+    assert daemon.called("set_response_override") == [
+        {
+            "cpId": "CP-1",
+            "action": "Reset",
+            "mode": "callError",
+            "errorCode": "NotSupported",
+            "errorDescription": "",
+            "errorDetails": {},
+            "persistent": True,
+        }
+    ]
+
+
+async def test_set_reply_with_nothing_restores_the_default(daemon):
+    adapter, handle = await opened(daemon)
+    await adapter.set_reply(handle, "Reset", None, None)
+    assert daemon.called("clear_response_overrides") == [{"cpId": "CP-1", "action": "Reset"}]
+
+
+# --- network control ---------------------------------------------------------------------
+
+
+async def test_disconnect_asks_the_daemon_to_disconnect(daemon):
+    adapter, handle = await opened(daemon)
+    await adapter.disconnect(handle)
+    assert daemon.called("cp_disconnect") == [{"cpId": "CP-1", "stopTransactions": False}]
+
+
+async def test_reconnect_connects_and_waits_for_the_next_connection(daemon):
+    adapter, handle = await opened(daemon)
+    await adapter.disconnect(handle)
+    daemon.after["cp_connect"] = [
+        entry("WebSocket closed: code 1000 reason normal", "WebSocket"),
+        entry("WebSocket connected to ws://csms.internal:8080/ocpp/CP-1", "WebSocket"),
+    ]
+    await adapter.reconnect(handle)
+    assert len(daemon.called("cp_connect")) == 2
+
+
+async def test_reconnect_that_never_comes_back_is_a_setup_error(daemon):
+    adapter, handle = await opened(daemon, connect_timeout=0.05)
+    with pytest.raises(AdapterSetupError, match="did not reconnect"):
+        await adapter.reconnect(handle)
+
+
+async def test_close_station_deletes_it_and_forgets_the_handle(daemon):
+    adapter, handle = await opened(daemon)
+    await adapter.close_station(handle)
+    assert daemon.called("cp_delete") == [{"cpId": "CP-1", "stopTransactions": False}]
+    with pytest.raises(AdapterSetupError, match="No open station"):
+        await adapter.send(handle, "Heartbeat", {})
+
+
+async def test_close_station_tolerates_a_station_that_is_already_gone(daemon):
+    adapter, handle = await opened(daemon)
+    daemon.tool_errors["cp_delete"] = "not_found: no such charge point"
+    await adapter.close_station(handle)
+
+
+# --- frames ------------------------------------------------------------------------------
+
+
+async def test_frames_become_directed_frames_and_events_in_order(daemon):
+    adapter, handle = await opened(daemon)
+    got = await adapter.frames(handle, 0)
+    assert [(f.seq, f.direction, f.event) for f in got] == [
+        (1, "event", "connected"),
+        (2, "to_csms", None),
+        (3, "from_csms", None),
+    ]
+    assert got[1].text == '[2,"b1","BootNotification",{}]'
+    assert got[2].text == '[3,"b1",{"status":"Accepted"}]'
+
+
+async def test_frames_after_a_sequence_number_returns_only_newer_ones(daemon):
+    adapter, handle = await opened(daemon)
+    assert [f.seq for f in await adapter.frames(handle, 2)] == [3]
+
+
+async def test_a_new_poll_adds_only_new_entries(daemon):
+    adapter, handle = await opened(daemon)
+    await adapter.frames(handle, 0)
+    daemon.logs = [*daemon.logs, entry('Sent: [2,"h1","Heartbeat",{}]', ts="2026-12-15T10:00:01Z")]
+    got = await adapter.frames(handle, 3)
+    assert [(f.seq, f.text) for f in got] == [(4, '[2,"h1","Heartbeat",{}]')]
+    assert await adapter.frames(handle, 4) == []
+
+
+async def test_a_log_that_scrolled_past_the_window_is_marked_with_a_gap(daemon):
+    adapter, handle = await opened(daemon)
+    await adapter.frames(handle, 0)
+    daemon.logs = [entry('Sent: [2,"z","Heartbeat",{}]'), entry('Received: [3,"z",{}]')]
+    got = await adapter.frames(handle, 3)
+    assert [(f.direction, f.event) for f in got] == [
+        ("event", "gap"),
+        ("to_csms", None),
+        ("from_csms", None),
+    ]
+
+
+async def test_a_close_is_an_event_with_its_code_and_reason(daemon):
+    adapter, handle = await opened(daemon)
+    daemon.logs = [*daemon.logs, entry("WebSocket closed: code 1011 reason boom", "WebSocket")]
+    got = await adapter.frames(handle, 3)
+    assert got[0].event == "closed"
+    assert got[0].detail == {"code": 1011, "reason": "boom"}
+
+
+async def test_other_log_lines_are_not_frames(daemon):
+    adapter, handle = await opened(daemon)
+    daemon.logs = [
+        *daemon.logs,
+        entry("Heartbeat timer started", "Heartbeat"),
+        entry("Connector 1 status Available", "Status"),
+        entry("Sending BootNotification", "OCPP"),
+    ]
+    assert await adapter.frames(handle, 3) == []
+
+
+async def test_a_timestamp_becomes_unix_seconds(daemon):
+    adapter, handle = await opened(daemon)
+    got = await adapter.frames(handle, 0)
+    assert got[0].at == pytest.approx(1797328800.0)
+
+
+async def test_an_entry_without_a_readable_shape_is_skipped(daemon):
+    adapter, handle = await opened(daemon)
+    daemon.logs = [*daemon.logs, "junk", {"message": 5}, {"type": "OCPP", "message": None}]
+    assert await adapter.frames(handle, 3) == []

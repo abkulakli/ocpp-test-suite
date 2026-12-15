@@ -1,0 +1,496 @@
+"""Adapter for the open-source ``ocpp-cp-simulator`` daemon (Apache-2.0, run on your own machine).
+
+The daemon keeps each charge point on its side and exposes a control endpoint, ``POST /mcp``,
+that speaks JSON-RPC 2.0 (the Model Context Protocol). This adapter creates a station with a
+tool call, drives it with further tool calls and reads the station's log back as the suite's
+:class:`~ocpp_test_suite.adapters.Frame` list. It never opens an OCPP connection itself.
+
+Nothing leaves your machine: the daemon runs next to your central system, so the CSMS can be
+on ``localhost`` or a private network and no account, key or tunnel is needed.
+
+Configuration, all from the environment (or constructor arguments):
+
+* ``OCPP_CP_SIMULATOR_URL``: the daemon, default ``http://127.0.0.1:9700``.
+* ``OCPP_CP_SIMULATOR_USER`` and ``OCPP_CP_SIMULATOR_PASSWORD``: HTTP Basic credentials, only
+  when the daemon was started with them. They are sent in a request header and never put into
+  an error message.
+
+The control endpoint can create stations and send traffic, so keep it on a loopback or private
+interface and never expose it to the internet.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import contextlib
+import json
+import os
+import re
+import time
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urlsplit
+
+import httpx
+
+from ocpp_test_suite._iso import unix_seconds
+from ocpp_test_suite.adapters import ALL_CAPABILITIES, AdapterSetupError, Frame, StationSpec
+
+DEFAULT_BASE_URL = "http://127.0.0.1:9700"
+URL_ENV = "OCPP_CP_SIMULATOR_URL"
+USER_ENV = "OCPP_CP_SIMULATOR_USER"
+PASSWORD_ENV = "OCPP_CP_SIMULATOR_PASSWORD"
+
+#: Seconds a request may take. A call waits for the CSMS's answer, which the daemon bounds itself.
+HTTP_TIMEOUT = 40.0
+#: Most recent log entries read per poll; the daemon returns the newest ones.
+LOG_WINDOW = 1000
+#: Entries compared to find where the previous poll ended inside the new one.
+_ANCHOR = 5
+
+_VERSIONS = {"1.6": "OCPP-1.6J", "2.0.1": "OCPP-2.0.1"}
+_FRAME_LINE = re.compile(r"^(Sent|Received):\s*(?P<text>.*)$", re.DOTALL)
+_OPENED = re.compile(r"\b(connected|opened)\b", re.IGNORECASE)
+_CLOSED = re.compile(r"\bclosed?\b", re.IGNORECASE)
+_CODE = re.compile(r"\bcode[:= ]+(\d+)", re.IGNORECASE)
+_REASON = re.compile(r"\breason[:= ]+(.*)$", re.IGNORECASE | re.DOTALL)
+
+
+class _ToolError(AdapterSetupError):
+    """The daemon answered a tool call with an error result."""
+
+
+def _check_url(url: str) -> None:
+    try:
+        parts = urlsplit(url)
+        valid = parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        valid = False
+    if not valid:
+        raise AdapterSetupError(
+            f"The ocpp-cp-simulator URL {url!r} is not valid. Check {URL_ENV}: it must start "
+            "with http:// (or https://) and name a host."
+        )
+
+
+@dataclass
+class _Station:
+    cp_id: str
+    csms_url: str = ""
+    #: Every log entry seen so far, as a comparable key, so the next poll can find its start.
+    seen: list[str] = field(default_factory=list)
+    frames: list[Frame] = field(default_factory=list)
+    last_seq: int = 0
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+def _entry_key(entry: object) -> str:
+    try:
+        return json.dumps(entry, sort_keys=True)
+    except (TypeError, ValueError):
+        return repr(entry)
+
+
+def _convert(entry: object) -> tuple[str, str, str | None, dict | None] | None:
+    """One log entry as ``(direction, text, event, detail)``, or ``None`` to skip it."""
+    if not isinstance(entry, dict):
+        return None
+    message, kind = entry.get("message"), entry.get("type")
+    if not isinstance(message, str):
+        return None
+    if kind == "OCPP":
+        match = _FRAME_LINE.match(message)
+        if match is None:
+            return None
+        direction = "to_csms" if match.group(1) == "Sent" else "from_csms"
+        return direction, match["text"], None, None
+    if kind == "WebSocket":
+        if _CLOSED.search(message):
+            code, reason = _CODE.search(message), _REASON.search(message)
+            detail = {
+                "code": int(code.group(1)) if code else None,
+                "reason": reason.group(1).strip() if reason else None,
+            }
+            return "event", "", "closed", detail
+        if _OPENED.search(message):
+            return "event", "", "connected", {"url": None, "subprotocol": None}
+    return None
+
+
+class CpSimulatorAdapter:
+    """Adapter for the ocpp-cp-simulator daemon. Every capability is supported."""
+
+    name = "ocpp-cp-simulator"
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        http: httpx.AsyncClient | None = None,
+        *,
+        poll_interval: float = 0.25,
+        connect_timeout: float = 20.0,
+    ) -> None:
+        """Build the adapter.
+
+        ``base_url`` defaults to ``OCPP_CP_SIMULATOR_URL`` and then to the local daemon.
+        ``http`` is an optional client to use instead of a private one. ``poll_interval`` and
+        ``connect_timeout`` (seconds) control how a connection is awaited.
+        """
+        chosen = base_url or os.environ.get(URL_ENV) or DEFAULT_BASE_URL
+        _check_url(chosen)
+        self._base_url = chosen.rstrip("/")
+        user, password = os.environ.get(USER_ENV), os.environ.get(PASSWORD_ENV)
+        self._secret = password or ""
+        self._auth: str | None = None
+        if user and password:
+            token = base64.b64encode(f"{user}:{password}".encode()).decode("ascii")
+            self._auth = f"Basic {token}"
+        self._http = http
+        self._owned: httpx.AsyncClient | None = None
+        self._poll_interval = poll_interval
+        self._connect_timeout = connect_timeout
+        self._stations: dict[str, _Station] = {}
+        self._initialized = False
+        self._session: str | None = None
+        self._next_id = 0
+
+    def capabilities(self) -> frozenset[str]:
+        return ALL_CAPABILITIES
+
+    # --- plumbing ---------------------------------------------------------------------
+
+    def _scrub(self, text: str) -> str:
+        return text.replace(self._secret, "***") if self._secret else text
+
+    def _client(self) -> httpx.AsyncClient:
+        if self._http is not None:
+            return self._http
+        if self._owned is None:
+            self._owned = httpx.AsyncClient(timeout=HTTP_TIMEOUT)
+        return self._owned
+
+    async def _release_client(self) -> None:
+        if not self._stations and self._owned is not None:
+            client, self._owned = self._owned, None
+            await client.aclose()
+
+    def _station(self, handle: str) -> _Station:
+        station = self._stations.get(handle)
+        if station is None:
+            raise AdapterSetupError(f"No open station {handle!r} on the ocpp-cp-simulator adapter.")
+        return station
+
+    async def _post(self, body: dict) -> httpx.Response:
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        }
+        if self._auth:
+            headers["Authorization"] = self._auth
+        if self._session:
+            headers["Mcp-Session-Id"] = self._session
+        problem = ""
+        name = ""
+        try:
+            response = await self._client().post(
+                self._base_url + "/mcp", content=json.dumps(body), headers=headers
+            )
+        except httpx.TimeoutException as exc:
+            problem, name = "timeout", type(exc).__name__
+        except httpx.HTTPError as exc:
+            problem, name = "network", type(exc).__name__
+        if problem == "timeout":
+            raise AdapterSetupError(
+                f"The ocpp-cp-simulator at {self._base_url} timed out ({name}). Try again."
+            )
+        if problem == "network":
+            raise AdapterSetupError(
+                f"Cannot reach the ocpp-cp-simulator at {self._base_url} ({name}). Start the "
+                f"daemon, and check {URL_ENV} if you set it."
+            )
+        if response.status_code in (401, 403):
+            raise AdapterSetupError(
+                f"The ocpp-cp-simulator at {self._base_url} rejected the credentials. Check "
+                f"{USER_ENV} and {PASSWORD_ENV}."
+            )
+        if response.status_code == 404:
+            raise AdapterSetupError(
+                f"The ocpp-cp-simulator at {self._base_url} has no MCP endpoint (HTTP 404). "
+                "Start a daemon version that serves POST /mcp."
+            )
+        return response
+
+    @staticmethod
+    def _read(response: httpx.Response) -> dict:
+        """The JSON-RPC message in a plain JSON or a server-sent-event body."""
+        text = response.text
+        message: object = None
+        if "text/event-stream" in response.headers.get("content-type", ""):
+            for line in text.splitlines():
+                if line.startswith("data:"):
+                    with contextlib.suppress(ValueError):
+                        message = json.loads(line[5:].strip())
+        else:
+            with contextlib.suppress(ValueError):
+                message = json.loads(text)
+        if not isinstance(message, dict):
+            raise AdapterSetupError(
+                "The ocpp-cp-simulator answered in a form this adapter does not understand."
+            )
+        return message
+
+    async def _rpc(self, method: str, params: dict | None = None) -> dict:
+        self._next_id += 1
+        body: dict = {"jsonrpc": "2.0", "id": self._next_id, "method": method}
+        if params is not None:
+            body["params"] = params
+        response = await self._post(body)
+        if response.status_code == 202:
+            return {}
+        session = response.headers.get("mcp-session-id")
+        if session:
+            self._session = session
+        message = self._read(response)
+        error = message.get("error")
+        if isinstance(error, dict):
+            raise AdapterSetupError(
+                f"The ocpp-cp-simulator refused {method}: {self._scrub(str(error.get('message')))}"
+            )
+        result = message.get("result")
+        return result if isinstance(result, dict) else {}
+
+    async def _initialize(self) -> None:
+        if self._initialized:
+            return
+        await self._rpc(
+            "initialize",
+            {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "ocpp-test-suite", "version": "1"},
+            },
+        )
+        self._initialized = True
+        # A notification has no answer; a daemon that does not know it is not a problem.
+        with contextlib.suppress(AdapterSetupError):
+            await self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    async def _tool(self, name: str, **arguments: Any) -> Any:
+        """Call one tool and return its decoded JSON result."""
+        await self._initialize()
+        result = await self._rpc("tools/call", {"name": name, "arguments": arguments})
+        texts = [
+            item.get("text")
+            for item in result.get("content") or []
+            if isinstance(item, dict) and isinstance(item.get("text"), str)
+        ]
+        text = texts[0] if texts else ""
+        if result.get("isError"):
+            raise _ToolError(f"The ocpp-cp-simulator could not run {name}: {self._scrub(text)}")
+        try:
+            return json.loads(text) if text else {}
+        except ValueError:
+            return {}
+
+    # --- open and close ---------------------------------------------------------------
+
+    def check_ready(self) -> None:
+        """Nothing to check up front: the daemon is reached when the first station opens."""
+
+    async def open_station(self, spec: StationSpec) -> str:
+        try:
+            return await self._open(spec)
+        except BaseException:
+            await asyncio.shield(self._release_client())
+            raise
+
+    async def _open(self, spec: StationSpec) -> str:
+        if spec.security_profile == 3:
+            raise AdapterSetupError(
+                "Security profile 3 needs a client certificate, which this adapter cannot "
+                "send. Use security profile 0, 1 or 2."
+            )
+        body: dict = {
+            "cpId": spec.cp_id,
+            "wsUrl": spec.csms_url,
+            "ocppVersion": _VERSIONS.get(spec.ocpp, f"OCPP-{spec.ocpp}"),
+            "connectors": 1,
+        }
+        if spec.station.get("vendor"):
+            body["vendor"] = spec.station["vendor"]
+        if spec.station.get("model"):
+            body["model"] = spec.station["model"]
+        if spec.password:
+            body["basicAuth"] = {"username": spec.cp_id, "password": spec.password}
+        await self._tool("cp_create", **body)
+        station = self._stations[spec.cp_id] = _Station(spec.cp_id, spec.csms_url)
+        try:
+            await self._tool("cp_connect", cpId=spec.cp_id)
+            await self._await_connection(station, 0, "connect")
+        except BaseException:
+            await asyncio.shield(self._delete_quietly(spec.cp_id))
+            raise
+        return spec.cp_id
+
+    async def _await_connection(self, station: _Station, scanned: int, verb: str) -> None:
+        """Poll the log until a ``connected`` event follows position ``scanned``.
+
+        Opening fails on any ``closed`` event. After a reconnect, a ``closed`` event that carries
+        a code belongs to the connection that was dropped on purpose and is skipped.
+        """
+        deadline = time.monotonic() + self._connect_timeout
+        while True:
+            await self._refresh(station)
+            for frame in station.frames[scanned:]:
+                if frame.event == "connected":
+                    return
+                if frame.event == "closed" and (
+                    verb == "connect" or not (frame.detail or {}).get("code")
+                ):
+                    reason = (frame.detail or {}).get("reason") or "no reason given"
+                    raise AdapterSetupError(
+                        f"The CSMS at {station.csms_url} closed the connection of station "
+                        f"{station.cp_id} ({reason}). Check the URL, the station id and the "
+                        "password."
+                    )
+            if time.monotonic() >= deadline:
+                what = "connect" if verb == "connect" else "reconnect"
+                raise AdapterSetupError(
+                    f"Station {station.cp_id} did not {what} to {station.csms_url} within "
+                    f"{self._connect_timeout:g} seconds."
+                )
+            await asyncio.sleep(self._poll_interval)
+
+    async def _delete_quietly(self, cp_id: str) -> None:
+        with contextlib.suppress(Exception):
+            await self._tool("cp_delete", cpId=cp_id, stopTransactions=False)
+        self._stations.pop(cp_id, None)
+
+    async def close_station(self, handle: str) -> None:
+        self._station(handle)
+        try:
+            # A station that is already gone is not a problem when closing.
+            with contextlib.suppress(_ToolError):
+                await self._tool("cp_delete", cpId=handle, stopTransactions=False)
+        finally:
+            self._stations.pop(handle, None)
+            await self._release_client()
+
+    # --- sending ----------------------------------------------------------------------
+
+    async def send(self, handle: str, action: str, payload: dict) -> str:
+        self._station(handle)
+        outcome = await self._tool(
+            "send_ocpp_call",
+            cpId=handle,
+            action=action,
+            payload=payload,
+            skipValidation=True,
+            applyResponse=False,
+        )
+        message_id = outcome.get("messageId") if isinstance(outcome, dict) else None
+        if not isinstance(message_id, str):
+            raise AdapterSetupError(
+                "The ocpp-cp-simulator did not return a message id for the call."
+            )
+        return message_id
+
+    async def send_raw(self, handle: str, text: str) -> None:
+        self._station(handle)
+        # The reply is read from the log like every other frame, so nothing is awaited here.
+        await self._tool("send_raw_frame", cpId=handle, frame=text, waitMs=0, collectMs=0)
+
+    async def set_reply(
+        self, handle: str, action: str, reply: dict | None, call_error: str | None = None
+    ) -> None:
+        self._station(handle)
+        if reply is not None:
+            await self._tool(
+                "set_response_override",
+                cpId=handle,
+                action=action,
+                mode="callResult",
+                payload=reply,
+                persistent=True,
+            )
+        elif call_error is not None:
+            await self._tool(
+                "set_response_override",
+                cpId=handle,
+                action=action,
+                mode="callError",
+                errorCode=call_error,
+                errorDescription="",
+                errorDetails={},
+                persistent=True,
+            )
+        else:
+            await self._tool("clear_response_overrides", cpId=handle, action=action)
+
+    # --- network control --------------------------------------------------------------
+
+    async def disconnect(self, handle: str) -> None:
+        self._station(handle)
+        await self._tool("cp_disconnect", cpId=handle, stopTransactions=False)
+
+    async def reconnect(self, handle: str) -> None:
+        """Connect again and return once the CSMS connection is up."""
+        station = self._station(handle)
+        await self._refresh(station)
+        mark = len(station.frames)
+        await self._tool("cp_connect", cpId=handle)
+        await self._await_connection(station, mark, "reconnect")
+
+    # --- the log ----------------------------------------------------------------------
+
+    async def frames(self, handle: str, after_seq: int) -> list[Frame]:
+        station = self._station(handle)
+        await self._refresh(station)
+        return [f for f in station.frames if f.seq > after_seq]
+
+    async def _refresh(self, station: _Station) -> None:
+        """Read the newest log entries and cache the ones not seen before."""
+        async with station.lock:
+            result = await self._tool("get_logs", cpId=station.cp_id, limit=LOG_WINDOW, order="asc")
+            if isinstance(result, dict):
+                result = result.get("logs") or result.get("entries") or []
+            entries = result if isinstance(result, list) else []
+            keys = [_entry_key(e) for e in entries]
+            start, gap = self._first_new(station.seen, keys)
+            if gap:
+                self._append(station, time.time(), "event", "", "gap",
+                             {"reason": "log_window", "skipped": None})  # fmt: skip
+            for entry in entries[start:]:
+                converted = _convert(entry)
+                if converted is not None:
+                    at = unix_seconds(entry.get("timestamp"))  # type: ignore[union-attr]
+                    self._append(station, at, *converted)
+            station.seen.extend(keys[start:])
+            del station.seen[: -_ANCHOR * 4]
+
+    @staticmethod
+    def _first_new(seen: list[str], keys: list[str]) -> tuple[int, bool]:
+        """Index in ``keys`` where unseen entries start, and whether entries were missed."""
+        if not seen:
+            return 0, False
+        size = min(_ANCHOR, len(seen))
+        anchor = seen[-size:]
+        for end in range(len(keys), size - 1, -1):
+            if keys[end - size : end] == anchor:
+                return end, False
+        return 0, True
+
+    @staticmethod
+    def _append(
+        station: _Station,
+        at: float,
+        direction: str,
+        text: str,
+        event: str | None,
+        detail: dict | None,
+    ) -> None:
+        station.last_seq += 1
+        station.frames.append(
+            Frame(station.last_seq, at, direction, text, event, detail)  # type: ignore[arg-type]
+        )
