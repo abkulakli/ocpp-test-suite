@@ -50,6 +50,7 @@ class Daemon:
         self.tool_errors: dict[str, str] = {}
         self.rpc_methods: list[str] = []
         self.sse = False
+        self.wrap: str | None = None
         self.scenarios: list[dict] = [{"scenarioId": "essential-cp-behavior-c1", "active": False}]
         self.session: str | None = None
         self.session_seen: list[str | None] = []
@@ -84,7 +85,7 @@ class Daemon:
             content["isError"] = True
             return self._reply(request, {"jsonrpc": "2.0", "id": body["id"], "result": content})
         if name == "get_logs":
-            result: object = self.logs
+            result: object = {self.wrap: self.logs} if self.wrap else self.logs
         elif name == "call_method" and args["method"] == "list_scenarios":
             result = self.scenarios
         else:
@@ -690,3 +691,29 @@ async def test_an_error_that_merely_contains_exist_is_not_blamed_on_a_stale_stat
     with pytest.raises(AdapterSetupError) as info:
         await make().open_station(SPEC)
     assert "left over" not in info.value.message
+
+
+# --- the last conditions the pin run found without a red test ------------------------------
+
+
+async def test_the_private_client_is_kept_while_a_station_is_open_and_closed_after(daemon):
+    adapter, handle = await opened(daemon)
+    await adapter._release_client()
+    assert adapter._owned is not None, "a station is still open: the client must stay"
+    await adapter.close_station(handle)
+    assert adapter._owned is None
+
+
+@pytest.mark.parametrize("key", ["logs", "entries"])
+async def test_a_log_answer_wrapped_in_an_object_is_read(daemon, key):
+    adapter, handle = await opened(daemon)
+    daemon.logs = [*daemon.logs, entry('Sent: [2,"w1","Heartbeat",{}]')]
+    daemon.wrap = key
+    got = await adapter.frames(handle, 3)
+    assert [f.text for f in got] == ['[2,"w1","Heartbeat",{}]']
+
+
+async def test_a_close_with_no_reason_still_names_one(daemon):
+    daemon.logs = [entry("WebSocket closed: code=1006", "WebSocket")]
+    with pytest.raises(AdapterSetupError, match="no reason given"):
+        await make().open_station(SPEC)
