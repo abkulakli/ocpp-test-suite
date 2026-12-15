@@ -55,7 +55,7 @@ _OPENED = re.compile(r"\b(connected|opened)\b", re.IGNORECASE)
 _CLOSED = re.compile(r"\bclosed?\b", re.IGNORECASE)
 _CODE = re.compile(r"\bcode[:= ]+(\d+)", re.IGNORECASE)
 _ALREADY_THERE = re.compile(r"exist|already|duplicate|conflict", re.IGNORECASE)
-_REASON = re.compile(r"\breason[:= ]+(.*)$", re.IGNORECASE | re.DOTALL)
+_REASON = re.compile(r"\breason[:= ]+([^,]*)", re.IGNORECASE)
 
 
 class _ToolError(AdapterSetupError):
@@ -100,12 +100,11 @@ def _convert(entry: object) -> tuple[str, str, str | None, dict | None] | None:
     message, kind = entry.get("message"), entry.get("type")
     if not isinstance(message, str):
         return None
-    if kind == "OCPP":
+    if kind in ("OCPP", "WebSocket"):
         match = _FRAME_LINE.match(message)
-        if match is None:
-            return None
-        direction = "to_csms" if match.group(1) == "Sent" else "from_csms"
-        return direction, match["text"], None, None
+        if match is not None:
+            direction = "to_csms" if match.group(1) == "Sent" else "from_csms"
+            return direction, match["text"], None, None
     if kind == "WebSocket":
         if _CLOSED.search(message):
             code, reason = _CODE.search(message), _REASON.search(message)
@@ -338,12 +337,36 @@ class CpSimulatorAdapter:
             raise
         station = self._stations[spec.cp_id] = _Station(spec.cp_id, spec.csms_url)
         try:
+            await self._clear_default_scenarios(spec.cp_id)
             await self._tool("cp_connect", cpId=spec.cp_id)
             await self._await_connection(station, 0, "connect")
         except BaseException:
             await asyncio.shield(self._delete_quietly(spec.cp_id))
             raise
         return spec.cp_id
+
+    async def _clear_default_scenarios(self, cp_id: str) -> None:
+        """Remove the scenario the daemon seeds on every new station.
+
+        Left in place it starts when the boot is accepted and plugs a car in, starts and stops
+        transactions on its own, so its traffic would mix into every scenario's frame log.
+        """
+        try:
+            listed = await self._tool(
+                "call_method", cpId=cp_id, method="list_scenarios", params={"connector": 1}
+            )
+        except _ToolError:
+            return  # a daemon without the method has no seeded scenario to remove
+        for item in listed if isinstance(listed, list) else []:
+            scenario_id = item.get("scenarioId") if isinstance(item, dict) else None
+            if isinstance(scenario_id, str):
+                with contextlib.suppress(_ToolError):
+                    await self._tool(
+                        "call_method",
+                        cpId=cp_id,
+                        method="remove_scenario",
+                        params={"connector": 1, "scenarioId": scenario_id},
+                    )
 
     async def _await_connection(self, station: _Station, scanned: int, verb: str) -> None:
         """Poll the log until a ``connected`` event follows position ``scanned``.

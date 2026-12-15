@@ -50,6 +50,7 @@ class Daemon:
         self.tool_errors: dict[str, str] = {}
         self.rpc_methods: list[str] = []
         self.sse = False
+        self.scenarios: list[dict] = [{"scenarioId": "essential-cp-behavior-c1", "active": False}]
         self.session: str | None = None
         self.session_seen: list[str | None] = []
         self.after: dict[str, list[dict]] = {}
@@ -76,12 +77,16 @@ class Daemon:
         name, args = body["params"]["name"], body["params"]["arguments"]
         self.calls.append((name, args))
         self.logs.extend(self.after.get(name, []))
-        if name in self.tool_errors:
-            content = {"content": [{"type": "text", "text": self.tool_errors[name]}]}
+        key = f"{name}:{args.get('method')}" if name == "call_method" else name
+        key = key if key in self.tool_errors else name
+        if key in self.tool_errors:
+            content = {"content": [{"type": "text", "text": self.tool_errors[key]}]}
             content["isError"] = True
             return self._reply(request, {"jsonrpc": "2.0", "id": body["id"], "result": content})
         if name == "get_logs":
             result: object = self.logs
+        elif name == "call_method" and args["method"] == "list_scenarios":
+            result = self.scenarios
         else:
             result = self.results.get(name, {})
         text = json.dumps(result)
@@ -103,7 +108,7 @@ def daemon(api):
     return Daemon(api)
 
 
-def entry(message, kind="OCPP", ts="2026-12-15T10:00:00.000Z", level=1):
+def entry(message, kind="WebSocket", ts="2026-12-15T10:00:00.000Z", level=1):
     return {"timestamp": ts, "level": level, "type": kind, "message": message}
 
 
@@ -115,7 +120,7 @@ def make(**kwargs) -> CpSimulatorAdapter:
 
 def connected_log() -> list[dict]:
     return [
-        entry("WebSocket connected to ws://csms.internal:8080/ocpp/CP-1", "WebSocket"),
+        entry("WebSocket connected successfully", "WebSocket"),
         entry('Sent: [2,"b1","BootNotification",{}]'),
         entry('Received: [3,"b1",{"status":"Accepted"}]'),
     ]
@@ -221,7 +226,9 @@ async def test_security_profile_3_is_refused_before_any_request(daemon):
 
 
 async def test_open_fails_when_the_csms_closes_before_any_answer(daemon):
-    daemon.logs = [entry("WebSocket closed: code 1006 reason connection refused", "WebSocket")]
+    daemon.logs = [
+        entry("WebSocket closed: code=1006, reason=connection refused, wasClean=false", "WebSocket")
+    ]
     with pytest.raises(AdapterSetupError, match="CSMS"):
         await make().open_station(SPEC)
     assert daemon.called("cp_delete") == [{"cpId": "CP-1", "stopTransactions": False}]
@@ -386,8 +393,8 @@ async def test_reconnect_connects_and_waits_for_the_next_connection(daemon):
     adapter, handle = await opened(daemon)
     await adapter.disconnect(handle)
     daemon.after["cp_connect"] = [
-        entry("WebSocket closed: code 1000 reason normal", "WebSocket"),
-        entry("WebSocket connected to ws://csms.internal:8080/ocpp/CP-1", "WebSocket"),
+        entry("WebSocket closed: code=1000, reason=none, wasClean=true, cause=manual", "WebSocket"),
+        entry("WebSocket connected successfully", "WebSocket"),
     ]
     await adapter.reconnect(handle)
     assert len(daemon.called("cp_connect")) == 2
@@ -456,7 +463,10 @@ async def test_a_log_that_scrolled_past_the_window_is_marked_with_a_gap(daemon):
 
 async def test_a_close_is_an_event_with_its_code_and_reason(daemon):
     adapter, handle = await opened(daemon)
-    daemon.logs = [*daemon.logs, entry("WebSocket closed: code 1011 reason boom", "WebSocket")]
+    daemon.logs = [
+        *daemon.logs,
+        entry("WebSocket closed: code=1011, reason=boom, wasClean=false", "WebSocket"),
+    ]
     got = await adapter.frames(handle, 3)
     assert got[0].event == "closed"
     assert got[0].detail == {"code": 1011, "reason": "boom"}
@@ -519,7 +529,9 @@ async def test_a_station_left_from_an_earlier_run_is_explained(daemon):
 async def test_a_reconnect_attempt_the_csms_closed_without_a_code_fails(daemon):
     adapter, handle = await opened(daemon)
     await adapter.disconnect(handle)
-    daemon.after["cp_connect"] = [entry("WebSocket closed: reason handshake refused", "WebSocket")]
+    daemon.after["cp_connect"] = [
+        entry("WebSocket closed: reason=handshake refused, wasClean=false", "WebSocket")
+    ]
     with pytest.raises(AdapterSetupError, match="closed the connection"):
         await adapter.reconnect(handle)
 
@@ -557,3 +569,50 @@ async def test_the_session_id_is_echoed_and_initialize_is_sent_once(daemon):
     assert "notifications/initialized" in daemon.rpc_methods
     later = daemon.session_seen[daemon.rpc_methods.index("tools/call") :]
     assert later and all(seen == "sess-1" for seen in later)
+
+
+# --- what the real daemon does (checked against a running daemon) -------------------------
+
+
+async def test_the_scenario_the_daemon_seeds_is_removed_before_the_station_connects(daemon):
+    daemon.logs = connected_log()
+    await make().open_station(SPEC)
+    names = [(n, a.get("method")) for n, a in daemon.calls]
+    assert names.index(("call_method", "remove_scenario")) < names.index(("cp_connect", None))
+    removal = [a for n, a in daemon.calls if a.get("method") == "remove_scenario"][0]
+    assert removal["params"] == {"connector": 1, "scenarioId": "essential-cp-behavior-c1"}
+
+
+async def test_a_daemon_with_no_seeded_scenario_is_fine(daemon):
+    daemon.logs = connected_log()
+    daemon.scenarios = []
+    assert await make().open_station(SPEC) == "CP-1"
+    assert not [a for n, a in daemon.calls if a.get("method") == "remove_scenario"]
+
+
+async def test_a_scenario_that_cannot_be_removed_does_not_stop_the_open(daemon):
+    daemon.logs = connected_log()
+    daemon.tool_errors["call_method:remove_scenario"] = "invalid_params: nothing to remove"
+    assert await make().open_station(SPEC) == "CP-1"
+
+
+async def test_a_daemon_that_cannot_list_scenarios_is_fine(daemon):
+    daemon.logs = connected_log()
+    daemon.tool_errors["call_method:list_scenarios"] = "unknown_method: list_scenarios"
+    assert await make().open_station(SPEC) == "CP-1"
+
+
+async def test_the_close_reason_stops_at_the_next_field(daemon):
+    adapter, handle = await opened(daemon)
+    daemon.logs = [
+        *daemon.logs,
+        entry("WebSocket closed: code=1000, reason=none, wasClean=true, cause=manual"),
+    ]
+    got = await adapter.frames(handle, 3)
+    assert got[0].detail == {"code": 1000, "reason": "none"}
+
+
+async def test_frame_lines_of_either_log_type_are_frames(daemon):
+    adapter, handle = await opened(daemon)
+    daemon.logs = [*daemon.logs, entry('Sent: [2,"o1","Heartbeat",{}]', kind="OCPP")]
+    assert [f.text for f in await adapter.frames(handle, 3)] == ['[2,"o1","Heartbeat",{}]']

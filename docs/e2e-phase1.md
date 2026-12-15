@@ -103,6 +103,12 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 scenarios are not drivable
 | `v201.transactions.transaction_invalid_token` | - | pass |  |
 | `v201.transactions.transaction_meter_values` | - | pass |  |
 
+## The same OCPP 1.6 run through the local adapter
+
+The `ocpp-cp-simulator` adapter ran the 35 OCPP 1.6 scenarios against the same SteVe: 35 of 35
+pass, in 33 seconds, with the daemon image `ghcr.io/shiv3/ocpp-cp-simulator:latest` (version
+`acbecfa-dev`) on the same Docker network as SteVe. The OCPP 2.0.1 scenarios have no result through this adapter yet.
+
 ## Message count
 
 How to read the counts is in [nightly/README.md](../nightly/README.md#reading-the-message-count-of-a-full-run).
