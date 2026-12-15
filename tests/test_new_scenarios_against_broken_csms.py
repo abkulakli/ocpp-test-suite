@@ -191,6 +191,10 @@ WIRE_CASES = [
     ),
     ("2.0.1", "v201.rpc.unknown_message_type", CsmsBehavior(malformed_reply="wrong_code"), "fail"),
     ("2.0.1", "v201.rpc.unknown_message_type", CsmsBehavior(malformed_reply="close"), "warn"),
+    ("1.6", "v16.rpc.unsolicited_call_result", broken("Heartbeat", lambda r: GARBAGE), "fail"),
+    ("1.6", "v16.rpc.unknown_message_type", broken("Heartbeat", lambda r: GARBAGE), "fail"),
+    ("2.0.1", "v201.rpc.unsolicited_call_result", broken("Heartbeat", lambda r: GARBAGE), "fail"),
+    ("2.0.1", "v201.rpc.unknown_message_type", broken("Heartbeat", lambda r: GARBAGE), "fail"),
 ]
 
 
@@ -203,7 +207,7 @@ async def test_a_wire_scenario_goes_red_on_the_csms_it_is_about(ocpp, scenario_i
 
 
 @pytest.mark.parametrize("ocpp", ["1.6", "2.0.1"])
-async def test_a_csms_that_ignores_an_unsolicited_call_result_or_stays_silent_passes(ocpp):
+async def test_a_csms_that_stays_silent_on_an_unknown_message_type_passes(ocpp):
     for scenario_id, csms in {
         "1.6": [("v16.rpc.unknown_message_type", CsmsBehavior(malformed_reply="none"))],
         "2.0.1": [("v201.rpc.unknown_message_type", CsmsBehavior(malformed_reply="none"))],
@@ -265,3 +269,61 @@ async def test_a_hook_scenario_passes_when_the_csms_makes_the_call(ocpp, scenari
     adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
     result = await run_scenario(scenario, adapter, spec(ocpp), profile(**hooks), False, timing=FAST)
     assert result.status == "pass", (scenario_id, result.reason)
+
+
+#: The same command with the other value, so a hook that names the wrong thing is a real call.
+OTHER_PARAM = {
+    "Inoperative": "Operative",
+    "Operative": "Inoperative",
+    "Heartbeat": "StatusNotification",
+    "StatusNotification": "Heartbeat",
+    "Soft": "Hard",
+    "Hard": "Soft",
+    "OnIdle": "Immediate",
+    "Immediate": "OnIdle",
+}
+
+
+#: Scenarios whose match this mutation cannot reach: the reset scenarios accept both reset types
+#: on purpose, and the stop scenarios match a transaction id the scenario captured itself.
+NOT_REACHED_BY_THE_MUTATION = {
+    "v16.core.remote_stop",
+    "v201.remote_control.request_stop",
+    "v201.provisioning.reset_on_idle",
+    "v201.provisioning.reset_with_transaction",
+}
+
+
+def awaits_with_a_match(ocpp: str) -> list[str]:
+    return [
+        scenario_id
+        for scenario_id in hook_scenarios(ocpp)
+        if scenario_id not in NOT_REACHED_BY_THE_MUTATION
+        and any(isinstance(s, Await) and s.match for s in SCENARIOS[ocpp][scenario_id].steps)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("ocpp", "scenario_id"),
+    [(o, i) for o in ("1.6", "2.0.1") for i in awaits_with_a_match(o)],
+)
+async def test_a_hook_scenario_fails_when_the_csms_calls_with_the_wrong_target(
+    ocpp, scenario_id, tmp_path
+):
+    """Same call, other connector, EVSE and parameter: the scenario's match must not accept it."""
+    scenario = shrunk(SCENARIOS[ocpp][scenario_id])
+    version = "v16" if ocpp == "1.6" else "v201"
+    from acceptance.common import HOOKS
+
+    hooks = {}
+    for step in scenario.steps:
+        if type(step).__name__ == "Trigger":
+            action, param = HOOKS[version][step.hook]
+            hooks[step.hook] = (
+                f"FAKE_CSMS_QUEUE={shlex.quote(str(tmp_path))} OCPP_CONNECTOR_ID=99 "
+                f"OCPP_EVSE_ID=99 sh {shlex.quote(str(HOOK))} {action} "
+                f"{OTHER_PARAM.get(param, param)}"
+            ).strip()
+    adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
+    result = await run_scenario(scenario, adapter, spec(ocpp), profile(**hooks), False, timing=FAST)
+    assert result.status == "fail", (scenario_id, result.reason)

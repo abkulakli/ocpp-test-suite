@@ -69,6 +69,7 @@ Every check runs on that frame log, so a verdict reads the same as with any othe
   second registration, which central systems accept.
 - The frame log comes from the daemon's in-process log. Its timestamps are the daemon's, not the
   wire's, and the log window is the newest 1000 entries. A window that scrolled past is marked
-  with a gap, which the suite reports.
+  with a `gap` entry in the frame log. The suite does not act on it, so a scenario that needs a
+  frame the window lost fails on that frame.
 - Security profile 3 (a client certificate) is not supported by this adapter. Profiles 0, 1 and
   2 work, with the station id as the Basic Auth user.

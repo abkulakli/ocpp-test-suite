@@ -38,7 +38,7 @@ step "--version"
 
 step "the packaged scenarios are found, for both OCPP versions"
 for version in 1.6 2.0.1; do
-  count=$("$cli" list --ocpp "$version" | grep -c '^v')
+  count=$("$cli" list --ocpp "$version" | grep -c '^v' || true)
   [ "$count" -ge 30 ] || fail "list --ocpp $version shows only $count scenarios"
 done
 

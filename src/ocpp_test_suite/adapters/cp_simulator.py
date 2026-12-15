@@ -54,6 +54,7 @@ _FRAME_LINE = re.compile(r"^(Sent|Received):\s*(?P<text>.*)$", re.DOTALL)
 _OPENED = re.compile(r"\b(connected|opened)\b", re.IGNORECASE)
 _CLOSED = re.compile(r"\bclosed?\b", re.IGNORECASE)
 _CODE = re.compile(r"\bcode[:= ]+(\d+)", re.IGNORECASE)
+_ALREADY_THERE = re.compile(r"exist|already|duplicate|conflict", re.IGNORECASE)
 _REASON = re.compile(r"\breason[:= ]+(.*)$", re.IGNORECASE | re.DOTALL)
 
 
@@ -141,7 +142,7 @@ class CpSimulatorAdapter:
         _check_url(chosen)
         self._base_url = chosen.rstrip("/")
         user, password = os.environ.get(USER_ENV), os.environ.get(PASSWORD_ENV)
-        self._secret = password or ""
+        self._secrets: set[str] = {password} if password else set()
         self._auth: str | None = None
         if user and password:
             token = base64.b64encode(f"{user}:{password}".encode()).decode("ascii")
@@ -161,7 +162,9 @@ class CpSimulatorAdapter:
     # --- plumbing ---------------------------------------------------------------------
 
     def _scrub(self, text: str) -> str:
-        return text.replace(self._secret, "***") if self._secret else text
+        for secret in self._secrets:
+            text = text.replace(secret, "***")
+        return text
 
     def _client(self) -> httpx.AsyncClient:
         if self._http is not None:
@@ -323,7 +326,16 @@ class CpSimulatorAdapter:
             body["model"] = spec.station["model"]
         if spec.password:
             body["basicAuth"] = {"username": spec.cp_id, "password": spec.password}
-        await self._tool("cp_create", **body)
+            self._secrets.add(spec.password)
+        try:
+            await self._tool("cp_create", **body)
+        except _ToolError as exc:
+            if _ALREADY_THERE.search(exc.message):
+                raise AdapterSetupError(
+                    f"{exc.message} A station named {spec.cp_id} may be left over from an "
+                    "earlier interrupted run: delete it on the daemon or use another --cp-id."
+                ) from None
+            raise
         station = self._stations[spec.cp_id] = _Station(spec.cp_id, spec.csms_url)
         try:
             await self._tool("cp_connect", cpId=spec.cp_id)
@@ -472,7 +484,7 @@ class CpSimulatorAdapter:
     @staticmethod
     def _first_new(seen: list[str], keys: list[str]) -> tuple[int, bool]:
         """Index in ``keys`` where unseen entries start, and whether entries were missed."""
-        if not seen:
+        if not seen or not keys:
             return 0, False
         size = min(_ANCHOR, len(seen))
         anchor = seen[-size:]

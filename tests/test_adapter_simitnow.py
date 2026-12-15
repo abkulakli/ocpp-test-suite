@@ -1182,12 +1182,14 @@ async def _released_adapter(api, **kwargs):
     return adapter
 
 
-async def test_a_handshake_refusal_right_after_the_id_was_released_is_retried(api):
+@pytest.mark.parametrize("status", [401, 403, 429, 503])
+async def test_a_handshake_refusal_right_after_the_id_was_released_is_retried(api, status):
     adapter = await _released_adapter(api, settle_timeout=5)
     put = api.put(STATION)
     before = put.call_count
+    refused = REFUSED.replace("401", str(status))
     api.get(f"{STATION}/frames").mock(
-        side_effect=[page([failed(reason=REFUSED)]), page([opened()])]
+        side_effect=[page([failed(reason=refused)]), page([opened()])]
     )
     assert await adapter.open_station(SPEC) == "CP-1"
     assert put.call_count - before == 2
@@ -1197,8 +1199,11 @@ async def test_a_handshake_refusal_right_after_the_id_was_released_is_retried(ap
 async def test_the_retry_is_bounded_by_the_settle_timeout(api):
     adapter = await _released_adapter(api, settle_timeout=0.05, poll_interval=0.01)
     api.get(f"{STATION}/frames").mock(return_value=page([failed(reason=REFUSED)]))
+    put = api.put(STATION)
+    before = put.call_count
     with pytest.raises(AdapterSetupError, match="HTTP 401"):
         await adapter.open_station(SPEC)
+    assert put.call_count - before >= 2, "a refusal inside the settle window is retried first"
 
 
 async def test_a_first_refusal_is_not_retried(api):

@@ -50,18 +50,24 @@ class Daemon:
         self.tool_errors: dict[str, str] = {}
         self.rpc_methods: list[str] = []
         self.sse = False
+        self.session: str | None = None
+        self.session_seen: list[str | None] = []
         self.after: dict[str, list[dict]] = {}
         router.post(MCP).mock(side_effect=self._answer)
 
     def _reply(self, request, payload: dict) -> httpx.Response:
+        headers = {"mcp-session-id": self.session} if self.session else {}
         if self.sse:
             body = f"event: message\ndata: {json.dumps(payload)}\n\n"
-            return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
-        return httpx.Response(200, json=payload)
+            return httpx.Response(
+                200, text=body, headers={"content-type": "text/event-stream", **headers}
+            )
+        return httpx.Response(200, json=payload, headers=headers)
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         self.rpc_methods.append(body["method"])
+        self.session_seen.append(request.headers.get("mcp-session-id"))
         if body["method"] == "initialize":
             result = {"serverInfo": {"name": "ocpp-cp-simulator"}, "capabilities": {}}
             return self._reply(request, {"jsonrpc": "2.0", "id": body["id"], "result": result})
@@ -477,3 +483,77 @@ async def test_an_entry_without_a_readable_shape_is_skipped(daemon):
     adapter, handle = await opened(daemon)
     daemon.logs = [*daemon.logs, "junk", {"message": 5}, {"type": "OCPP", "message": None}]
     assert await adapter.frames(handle, 3) == []
+
+
+# --- review findings: scrubbing, stale ids, log windows, sessions ------------------------
+
+
+async def test_a_daemon_that_echoes_the_station_password_in_an_error_does_not_leak_it(daemon):
+    daemon.tool_errors["cp_create"] = "invalid_params: basicAuth.password pw-123 is too short"
+    spec = StationSpec(CSMS, "CP-1", "1.6", "pw-123", 1, {})
+    with pytest.raises(AdapterSetupError) as info:
+        await make().open_station(spec)
+    assert "pw-123" not in info.value.message
+    assert "***" in info.value.message
+
+
+async def test_a_daemon_that_echoes_the_daemon_password_in_an_error_does_not_leak_it(
+    daemon, monkeypatch
+):
+    monkeypatch.setenv("OCPP_CP_SIMULATOR_USER", "alice")
+    monkeypatch.setenv("OCPP_CP_SIMULATOR_PASSWORD", "daemon-pw")
+    daemon.tool_errors["cp_create"] = "internal: header Basic alice:daemon-pw rejected"
+    with pytest.raises(AdapterSetupError) as info:
+        await make().open_station(SPEC)
+    assert "daemon-pw" not in info.value.message
+
+
+async def test_a_station_left_from_an_earlier_run_is_explained(daemon):
+    daemon.tool_errors["cp_create"] = "invalid_params: charge point CP-1 already exists"
+    with pytest.raises(AdapterSetupError) as info:
+        await make().open_station(SPEC)
+    assert "already exists" in info.value.message
+    assert "--cp-id" in info.value.message
+
+
+async def test_a_reconnect_attempt_the_csms_closed_without_a_code_fails(daemon):
+    adapter, handle = await opened(daemon)
+    await adapter.disconnect(handle)
+    daemon.after["cp_connect"] = [entry("WebSocket closed: reason handshake refused", "WebSocket")]
+    with pytest.raises(AdapterSetupError, match="closed the connection"):
+        await adapter.reconnect(handle)
+
+
+async def test_an_empty_log_after_entries_were_seen_adds_nothing(daemon):
+    adapter, handle = await opened(daemon)
+    await adapter.frames(handle, 0)
+    daemon.logs = []
+    assert await adapter.frames(handle, 3) == []
+
+
+async def test_a_repeated_line_after_the_last_seen_one_is_still_new(daemon):
+    adapter, handle = await opened(daemon)
+    daemon.logs = [entry(f'Sent: [2,"m{n}","Heartbeat",{{}}]') for n in range(1, 6)]
+    await adapter.frames(handle, 0)
+    mark = len(adapter._stations["CP-1"].frames)
+    again = [entry('Sent: [2,"m6","Heartbeat",{}]'), daemon.logs[-1]]
+    daemon.logs = [*daemon.logs, *again]
+    got = await adapter.frames(handle, mark)
+    assert [f.text for f in got] == ['[2,"m6","Heartbeat",{}]', '[2,"m5","Heartbeat",{}]']
+
+
+async def test_the_log_is_read_as_the_newest_window_oldest_first(daemon):
+    adapter, handle = await opened(daemon)
+    await adapter.frames(handle, 0)
+    last = daemon.called("get_logs")[-1]
+    assert last == {"cpId": "CP-1", "limit": 1000, "order": "asc"}
+
+
+async def test_the_session_id_is_echoed_and_initialize_is_sent_once(daemon):
+    daemon.session = "sess-1"
+    adapter, handle = await opened(daemon)
+    await adapter.send_raw(handle, "x")
+    assert daemon.rpc_methods.count("initialize") == 1
+    assert "notifications/initialized" in daemon.rpc_methods
+    later = daemon.session_seen[daemon.rpc_methods.index("tools/call") :]
+    assert later and all(seen == "sess-1" for seen in later)
