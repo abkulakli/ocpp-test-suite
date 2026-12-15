@@ -4,7 +4,7 @@ Run YAML test scenarios against your OCPP 1.6 or 2.0.1 central system (CSMS), fr
 
 The suite does not simulate a charge point itself. It tells a simulator what to do (connect, send this message, answer that call) and reads back every frame the simulator saw, in both directions. Every check, schema validation included, runs on that frame log, so a verdict reads the same whichever simulator produced it.
 
-The suite works with any simulator that has an adapter. An adapter is a small Python class, and [the guide](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) shows how to write one. One adapter ships with the suite today, for the hosted SimItNow simulator, and `ocpp-test` uses it unless `--simulator` names another.
+The suite works with any simulator that has an adapter. An adapter is a small Python class, and [the guide](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) shows how to write one. Two adapters ship with the suite today: one for the hosted SimItNow simulator, which `ocpp-test` uses unless `--simulator` names another, and one for the open-source [ocpp-cp-simulator](https://github.com/shiv3/ocpp-cp-simulator), which runs on your own machine.
 
 Today there are 35 scenarios per OCPP version: registration, heartbeat, status notifications (including every connector state and a fault), authorization, valid and invalid transactions, meter values, remote start and stop, reset, unlock, availability, reservations (1.6), configuration (1.6) and variables (2.0.1), data transfer in both directions, diagnostics and firmware status, trigger message, and protocol-level cases: an unknown action, an unknown message type, an unsolicited answer, a malformed frame, and a reconnect. `ocpp-test list --ocpp 1.6` shows them all.
 
@@ -81,7 +81,7 @@ The simulator opens the connection to your CSMS, so the CSMS has to be reachable
 ocpp-test run --tunnel --csms-url ws://localhost:9000/ocpp --cp-id TEST01 --ocpp 1.6
 ```
 
-The tunnel makes your CSMS reachable from the internet until the command ends. [docs/tunnel.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/tunnel.md) has the details, and the manual steps for Docker, the GitHub Action and `wss://` addresses. A simulator that runs on your own machine or network has no such limit.
+The tunnel makes your CSMS reachable from the internet until the command ends. [docs/tunnel.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/tunnel.md) has the details, and the manual steps for Docker, the GitHub Action and `wss://` addresses. A simulator that runs on your own machine or network has no such limit: the `ocpp-cp-simulator` adapter is one, and [docs/local-simulator.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/local-simulator.md) shows how to run it.
 
 ## Results and exit codes
 
@@ -141,7 +141,9 @@ steps:
 
 ## Using another simulator
 
-An adapter is a Python class with a handful of async methods: open a station, send a message, report the frame log. It is registered under the `ocpp_test_suite.adapters` entry-point group, and `--simulator <name>` selects it. Scenarios that need something an adapter cannot do are skipped, not failed. [docs/writing-an-adapter.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) has the full contract.
+The second adapter that ships drives the open-source ocpp-cp-simulator daemon: `--simulator ocpp-cp-simulator`. It needs no account, no API key and no tunnel, and your CSMS can be on `localhost`. [docs/local-simulator.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/local-simulator.md) has the setup, the settings and what to expect.
+
+For any other simulator, write an adapter. An adapter is a Python class with a handful of async methods: open a station, send a message, report the frame log. It is registered under the `ocpp_test_suite.adapters` entry-point group, and `--simulator <name>` selects it. Scenarios that need something an adapter cannot do are skipped, not failed. [docs/writing-an-adapter.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) has the full contract.
 
 ## Coverage
 

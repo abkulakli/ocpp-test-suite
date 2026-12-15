@@ -199,7 +199,7 @@ def test_the_console_script_in_pyproject_is_the_command_group():
 
 def test_the_adapter_entry_points_in_pyproject_resolve_to_adapter_classes():
     declared = PROJECT["project"]["entry-points"][adapters.ENTRY_POINT_GROUP]
-    assert set(declared) == {"simitnow"}
+    assert set(declared) == {"simitnow", "ocpp-cp-simulator"}
     for name, target in declared.items():
         cls = _resolve(target)
         assert isinstance(cls(), adapters.Adapter), name
