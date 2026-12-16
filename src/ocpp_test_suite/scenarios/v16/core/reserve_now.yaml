@@ -1,0 +1,18 @@
+id: v16.core.reserve_now
+title: The central system can reserve a connector
+ocpp: "1.6"
+spec_refs: ["1.6:5.13"]
+summary: After the trigger hook runs, the central system sends ReserveNow for the connector and the valid identifier, and the station's answer is checked against the schema.
+tags: [core, remote, reservation]
+requires: [id_token.valid, hooks.reserve_now]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ReserveNow
+    reply:
+      status: Accepted
+  - trigger: reserve_now
+  - await: ReserveNow
+    within: 30s
+    match:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{id_token.valid}}"

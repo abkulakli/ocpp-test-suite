@@ -1,0 +1,15 @@
+id: v201.provisioning.get_base_report
+title: The central system can ask for a base report
+ocpp: "2.0.1"
+spec_refs: [B07]
+summary: After the trigger hook runs, the central system sends GetBaseReport and the station's answer is checked against the schema.
+tags: [provisioning, remote]
+requires: [hooks.get_base_report]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetBaseReport
+    reply:
+      status: Accepted
+  - trigger: get_base_report
+  - await: GetBaseReport
+    within: 30s

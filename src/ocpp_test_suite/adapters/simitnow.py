@@ -16,12 +16,12 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from urllib.parse import quote, urlsplit
 
 import httpx
 
 from ocpp_test_suite._hosts import is_local_url
+from ocpp_test_suite._iso import unix_seconds
 from ocpp_test_suite.adapters import (
     ALL_CAPABILITIES,
     AdapterSetupError,
@@ -43,6 +43,10 @@ PAGE_LIMIT = 1000
 HTTP_TIMEOUT = 30.0
 
 _DIRECTIONS = {"sent": "to_csms", "received": "from_csms"}
+
+#: A refused WebSocket upgrade with one of these statuses can be a moment's refusal: a CSMS that
+#: still counts the station id as connected answers 401, a busy one 429 or 503.
+_TEMPORARY_REFUSAL = re.compile(r"HTTP (401|403|429|503)\b")
 
 
 class _Unreachable(AdapterSetupError):
@@ -99,52 +103,6 @@ def _body(response: httpx.Response) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-_ISO_MOMENT = re.compile(
-    r"(?P<head>\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})"
-    r"(?:[.,](?P<fraction>\d+))?"
-    r"(?P<zone>Z|[+-]\d{2}(?::?\d{2})?)?"
-)
-
-
-def _unix_seconds(value: object) -> float:
-    """An ISO 8601 timestamp as Unix seconds; the current time when it cannot be read.
-
-    The standard library reads it first, so every form the running Python accepts keeps
-    working. Python 3.10's ``datetime.fromisoformat`` rejects a ``Z`` suffix and any fraction
-    that is not 3 or 6 digits long, so when it fails the text is put into a form 3.10 reads.
-    """
-    if not isinstance(value, str):
-        return time.time()
-    try:
-        moment = datetime.fromisoformat(value)
-    except ValueError:
-        moment = _read_iso_loosely(value)
-    if moment is None:
-        return time.time()
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=timezone.utc)
-    return moment.timestamp()
-
-
-def _read_iso_loosely(text: str) -> datetime | None:
-    match = _ISO_MOMENT.fullmatch(text)
-    if match is None:
-        return None
-    clean = match["head"]
-    if match["fraction"]:
-        clean += "." + match["fraction"][:6].ljust(6, "0")
-    zone = match["zone"]
-    if zone == "Z":
-        zone = "+00:00"
-    elif zone:
-        digits = zone[1:].replace(":", "")
-        zone = f"{zone[0]}{digits[:2]}:{digits[2:] or '00'}"
-    try:
-        return datetime.fromisoformat(clean + (zone or ""))
-    except ValueError:
-        return None
-
-
 def _convert(record: object) -> tuple[str, str, str | None, dict | None] | None:
     """One API record as ``(direction, text, event, detail)``, or ``None`` to skip it."""
     if not isinstance(record, dict):
@@ -168,6 +126,14 @@ def _convert(record: object) -> tuple[str, str, str | None, dict | None] | None:
             code = record.get("code") if event == "closed" else None
             return "event", "", "closed", {"code": code, "reason": record.get("reason")}
     return None
+
+
+class _HandshakeRefused(AdapterSetupError):
+    """The CSMS refused the WebSocket upgrade with a status that can be temporary.
+
+    Some central systems still count a station id as connected for a moment after it closed,
+    and refuse the next connection with the same id.
+    """
 
 
 class SimItNowAdapter:
@@ -349,6 +315,20 @@ class SimItNowAdapter:
                 "Security profile 3 needs a client certificate, which this adapter cannot "
                 "send. Use security profile 0, 1 or 2."
             )
+        # A refused upgrade is retried only for an id this adapter closed itself a moment ago:
+        # the CSMS may not have noticed yet. A first refusal is a real answer (wrong password,
+        # unknown id) and stops the run at once.
+        retry_until = time.monotonic() + self._settle_timeout
+        retry = spec.cp_id in self._released
+        while True:
+            try:
+                return await self._create_and_connect(spec)
+            except _HandshakeRefused:
+                if not retry or time.monotonic() >= retry_until:
+                    raise
+                await asyncio.sleep(max(self._poll_interval, 0.2))
+
+    async def _create_and_connect(self, spec: StationSpec) -> str:
         # The API appends the charge point id to the CSMS URL itself, so the URL goes as given.
         body: dict = {"csmsUrl": spec.csms_url, "protocol": f"ocpp{spec.ocpp}", "frameLog": True}
         if spec.password:
@@ -397,7 +377,8 @@ class SimItNowAdapter:
                     return
                 if frame.event == "closed" and (verb == "connect" or detail.get("code") is None):
                     reason = detail.get("reason") or "no reason given"
-                    raise AdapterSetupError(
+                    refusal = verb == "connect" and _TEMPORARY_REFUSAL.search(str(reason))
+                    raise (_HandshakeRefused if refusal else AdapterSetupError)(
                         f"The simulator could not {verb} to your CSMS at {csms_url}: "
                         f"{self._scrub(str(reason))}. {hint}"
                     )
@@ -526,7 +507,7 @@ class SimItNowAdapter:
                 for record in body.get("frames") or []:
                     converted = _convert(record)
                     if converted is not None:
-                        at = _unix_seconds(record.get("timestamp"))
+                        at = unix_seconds(record.get("timestamp"))
                         self._append(station, at, *converted)
                 cursor = body.get("nextCursor")
                 moved = isinstance(cursor, str) and cursor != station.cursor

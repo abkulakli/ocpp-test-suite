@@ -537,6 +537,43 @@ async def test_send_raw_outcomes():
     assert any_error.status == "pass"
 
 
+async def test_a_warned_close_ends_the_scenario_instead_of_failing_the_next_step():
+    # The connection is gone, so a Heartbeat after the raw frame cannot be sent: the scenario
+    # stops with the warning it already has, and the run is not aborted.
+    result, adapter = await run(
+        SendRaw("{", Expect(within=0.2, close_is_warn=True)),
+        Send("Heartbeat"),
+        behavior=CsmsBehavior(malformed_reply="close"),
+    )
+    assert result.status == "warn", result.reason
+    assert "closed the connection" in result.reason
+    assert adapter.calls("Heartbeat") == 0
+    assert adapter.closed == ["fake-station-1"]
+
+
+async def test_send_raw_silence_is_the_right_answer_when_the_scenario_says_so():
+    silent_ok, _ = await run(
+        SendRaw("{", Expect(within=0.2, no_answer_is_ok=True)),
+        behavior=CsmsBehavior(malformed_reply="none"),
+    )
+    assert silent_ok.status == "pass", silent_ok.reason
+
+    closed, _ = await run(
+        SendRaw("{", Expect(within=0.2, no_answer_is_ok=True)),
+        behavior=CsmsBehavior(malformed_reply="close"),
+    )
+    assert closed.status == "fail" and "closed the connection" in closed.reason
+
+    answered, _ = await run(SendRaw("{", Expect(within=1, no_answer_is_ok=True)))
+    assert answered.status == "pass"
+
+    both, _ = await run(
+        SendRaw("{", Expect(within=0.2, no_answer_is_ok=True, no_answer_is_warn=True)),
+        behavior=CsmsBehavior(malformed_reply="none"),
+    )
+    assert both.status == "pass", "silence that is ok is not also a warning"
+
+
 async def test_sleep_step_waits():
     started = time.monotonic()
     result, _ = await run(Sleep(0.2))

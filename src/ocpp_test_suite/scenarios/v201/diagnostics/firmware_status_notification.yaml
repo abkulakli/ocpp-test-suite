@@ -1,0 +1,11 @@
+id: v201.diagnostics.firmware_status_notification
+title: A firmware status report is acknowledged
+ocpp: "2.0.1"
+spec_refs: [L01]
+summary: The central system answers a FirmwareStatusNotification with a normal, schema-valid response.
+tags: [diagnostics, firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - send: FirmwareStatusNotification
+    payload:
+      status: Idle

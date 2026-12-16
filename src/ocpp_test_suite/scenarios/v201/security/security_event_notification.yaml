@@ -1,0 +1,13 @@
+id: v201.security.security_event_notification
+title: A security event report is acknowledged
+ocpp: "2.0.1"
+spec_refs: [A04]
+summary: The central system answers a SecurityEventNotification with a normal, schema-valid response.
+tags: [security]
+steps:
+  - include: _fragments/boot.yaml
+  - send: SecurityEventNotification
+    payload:
+      type: SettingSystemTime
+      timestamp: "{{now}}"
+      techInfo: Clock set by the test suite

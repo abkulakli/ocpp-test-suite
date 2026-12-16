@@ -84,6 +84,14 @@ class _StepFailed(Exception):
         self.message = message
 
 
+class _ConnectionEnded(Exception):
+    """The CSMS closed the connection and the scenario accepts that as a warning.
+
+    The remaining steps cannot run on a closed connection, so the scenario stops here with
+    the warning that was already recorded.
+    """
+
+
 def _seconds(value: float) -> str:
     return f"{value:g}s"
 
@@ -363,6 +371,8 @@ class _Run:
 
         hit = await self.wait_for(answered, limit + self.timing.grace)
         if hit is None:
+            if expect.no_answer_is_ok:
+                return
             text = f"the CSMS did not answer the raw frame within {_seconds(limit)}"
             if not expect.no_answer_is_warn:
                 raise _StepFailed(text)
@@ -373,7 +383,7 @@ class _Run:
             text = f"the CSMS closed the connection ({close_text(hit[1])}) on the raw frame"
             if expect.close_is_warn:
                 self.log.problem("warn", text)
-                return
+                raise _ConnectionEnded  # nothing more can be sent on a closed connection
             raise _StepFailed(text)
         error = hit[1]
         if expect.call_error is not None and error.code not in expect.call_error:
@@ -442,6 +452,8 @@ async def run_scenario(
                 await run.finish_hooks()
                 await log.pull()
                 log.flag_stray_closes()
+        except _ConnectionEnded:
+            await log.pull()  # the warning is already recorded; the rest cannot run
         except _StepFailed as exc:
             log.problem("fail", exc.message)
             await log.pull()  # keep the frames that arrived since, as evidence

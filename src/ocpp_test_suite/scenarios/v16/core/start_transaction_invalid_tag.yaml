@@ -1,0 +1,20 @@
+id: v16.core.start_transaction_invalid_tag
+title: A transaction for an unknown identifier is refused
+ocpp: "1.6"
+spec_refs: ["1.6:4.8", "1.6:7.2"]
+summary: The central system answers StartTransaction for an identifier it does not know with a refusal status in idTagInfo (Invalid, Blocked or Expired).
+tags: [core, transaction, authorization]
+requires: [id_token.invalid]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StartTransaction
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{id_token.invalid}}"
+      meterStart: 0
+      timestamp: "{{now}}"
+    expect:
+      match:
+        idTagInfo:
+          status:
+            $any_of: [Invalid, Blocked, Expired]

@@ -35,7 +35,6 @@ def test_names_in_the_environment_are_skipped_too(mcdc_pin, monkeypatch):
     assert skipped == {".venv", "notes-dir", "scratch"}
 
 
-
 def test_the_page_headline_has_two_ratios_and_no_generic_only_claim():
     page = (TOOL.parent.parent / "docs" / "mcdc-phase1.md").read_text()
     head = page.split("## How to read the numbers")[0]

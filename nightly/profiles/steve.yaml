@@ -28,3 +28,13 @@ hooks:
   get_configuration: nightly/hooks/steve.sh get_configuration
   change_configuration: nightly/hooks/steve.sh change_configuration
   trigger_status_notification: nightly/hooks/steve.sh trigger_status_notification
+  change_availability_inoperative: nightly/hooks/steve.sh change_availability_inoperative
+  change_availability_operative: nightly/hooks/steve.sh change_availability_operative
+  clear_cache: nightly/hooks/steve.sh clear_cache
+  unlock_connector: nightly/hooks/steve.sh unlock_connector
+  data_transfer: nightly/hooks/steve.sh data_transfer
+  get_local_list_version: nightly/hooks/steve.sh get_local_list_version
+  trigger_heartbeat: nightly/hooks/steve.sh trigger_heartbeat
+  reserve_now: nightly/hooks/steve.sh reserve_now
+  get_composite_schedule: nightly/hooks/steve.sh get_composite_schedule
+  get_diagnostics: nightly/hooks/steve.sh get_diagnostics

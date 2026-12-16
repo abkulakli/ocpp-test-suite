@@ -4,9 +4,9 @@ Run YAML test scenarios against your OCPP 1.6 or 2.0.1 central system (CSMS), fr
 
 The suite does not simulate a charge point itself. It tells a simulator what to do (connect, send this message, answer that call) and reads back every frame the simulator saw, in both directions. Every check, schema validation included, runs on that frame log, so a verdict reads the same whichever simulator produced it.
 
-The suite works with any simulator that has an adapter. An adapter is a small Python class, and [the guide](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) shows how to write one. One adapter ships with the suite today, for the hosted SimItNow simulator, and `ocpp-test` uses it unless `--simulator` names another.
+The suite works with any simulator that has an adapter. An adapter is a small Python class, and [the guide](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) shows how to write one. Two adapters ship with the suite today: one for the hosted SimItNow simulator, which `ocpp-test` uses unless `--simulator` names another, and one for the open-source [ocpp-cp-simulator](https://github.com/shiv3/ocpp-cp-simulator), which runs on your own machine.
 
-Today there are 16 scenarios per OCPP version: registration, heartbeat, status notifications, authorization, a full transaction, remote start and stop, reset, configuration (1.6) and variables (2.0.1), trigger message, an unknown action, a malformed frame, and a reconnect. `ocpp-test list --ocpp 1.6` shows them all.
+Today there are 35 scenarios per OCPP version: registration, heartbeat, status notifications (including every connector state and a fault), authorization, valid and invalid transactions, meter values, remote start and stop, reset, unlock, availability, reservations (1.6), configuration (1.6) and variables (2.0.1), data transfer in both directions, diagnostics and firmware status, trigger message, and protocol-level cases: an unknown action, an unknown message type, an unsolicited answer, a malformed frame, and a reconnect. `ocpp-test list --ocpp 1.6` shows them all.
 
 ## Quickstart
 
@@ -81,7 +81,7 @@ The simulator opens the connection to your CSMS, so the CSMS has to be reachable
 ocpp-test run --tunnel --csms-url ws://localhost:9000/ocpp --cp-id TEST01 --ocpp 1.6
 ```
 
-The tunnel makes your CSMS reachable from the internet until the command ends. [docs/tunnel.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/tunnel.md) has the details, and the manual steps for Docker, the GitHub Action and `wss://` addresses. A simulator that runs on your own machine or network has no such limit.
+The tunnel makes your CSMS reachable from the internet until the command ends. [docs/tunnel.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/tunnel.md) has the details, and the manual steps for Docker, the GitHub Action and `wss://` addresses. A simulator that runs on your own machine or network has no such limit: the `ocpp-cp-simulator` adapter is one, and [docs/local-simulator.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/local-simulator.md) shows how to run it.
 
 ## Results and exit codes
 
@@ -141,7 +141,9 @@ steps:
 
 ## Using another simulator
 
-An adapter is a Python class with a handful of async methods: open a station, send a message, report the frame log. It is registered under the `ocpp_test_suite.adapters` entry-point group, and `--simulator <name>` selects it. Scenarios that need something an adapter cannot do are skipped, not failed. [docs/writing-an-adapter.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) has the full contract.
+The second adapter that ships drives the open-source ocpp-cp-simulator daemon: `--simulator ocpp-cp-simulator`. It needs no account, no API key and no tunnel, and your CSMS can be on `localhost`. [docs/local-simulator.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/local-simulator.md) has the setup, the settings and what to expect.
+
+For any other simulator, write an adapter. An adapter is a Python class with a handful of async methods: open a station, send a message, report the frame log. It is registered under the `ocpp_test_suite.adapters` entry-point group, and `--simulator <name>` selects it. Scenarios that need something an adapter cannot do are skipped, not failed. [docs/writing-an-adapter.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) has the full contract.
 
 ## Coverage
 
@@ -152,35 +154,35 @@ A requirement counts as covered only when a scenario checks the CSMS's behavior 
 
 | Block | Covered | Total | Percent | Not wire-testable |
 | --- | ---: | ---: | ---: | ---: |
-| Operations (CP→CS) | 8 | 11 | 73% | 0 |
-| Operations (CS→CP) | 6 | 23 | 26% | 0 |
-| OCPP-J | 2 | 26 | 8% | 0 |
-| **Total** | 16 | 60 | 27% | 0 |
+| Operations (CP→CS) | 11 | 11 | 100% | 0 |
+| Operations (CS→CP) | 14 | 23 | 61% | 0 |
+| OCPP-J | 3 | 26 | 12% | 0 |
+| **Total** | 28 | 60 | 47% | 0 |
 | Data types (cited sections only) (not in the total) | 1 | 1 | 100% | 0 |
 
 #### OCPP 2.0.1
 
 | Block | Covered | Total | Percent | Not wire-testable |
 | --- | ---: | ---: | ---: | ---: |
-| A Security | 0 | 67 | 0% | 0 |
-| B Provisioning | 6 | 137 | 4% | 0 |
-| C Authorization | 2 | 122 | 2% | 0 |
-| D Local Authorization List Management | 0 | 21 | 0% | 0 |
-| E Transactions | 5 | 178 | 3% | 0 |
-| F Remote Control | 7 | 97 | 7% | 0 |
-| G Availability | 3 | 41 | 7% | 0 |
+| A Security | 1 | 67 | 1% | 0 |
+| B Provisioning | 7 | 137 | 5% | 0 |
+| C Authorization | 3 | 122 | 2% | 0 |
+| D Local Authorization List Management | 1 | 21 | 5% | 0 |
+| E Transactions | 6 | 178 | 3% | 0 |
+| F Remote Control | 8 | 97 | 8% | 0 |
+| G Availability | 4 | 41 | 10% | 0 |
 | H Reservation | 0 | 35 | 0% | 0 |
 | I Tariff and Cost | 0 | 25 | 0% | 0 |
-| J Meter Values | 0 | 42 | 0% | 0 |
-| K Smart Charging | 0 | 185 | 0% | 0 |
-| L Firmware Management | 0 | 66 | 0% | 0 |
+| J Meter Values | 2 | 42 | 5% | 0 |
+| K Smart Charging | 1 | 185 | 1% | 0 |
+| L Firmware Management | 1 | 66 | 2% | 0 |
 | M ISO 15118 Certificate Management | 0 | 43 | 0% | 0 |
-| N Diagnostics | 0 | 118 | 0% | 0 |
+| N Diagnostics | 1 | 118 | 1% | 0 |
 | O Display Message | 0 | 56 | 0% | 0 |
-| P Data Transfer | 0 | 17 | 0% | 0 |
+| P Data Transfer | 2 | 17 | 12% | 0 |
 | Generic requirements | 1 | 5 | 20% | 0 |
-| OCPP-J | 4 | 37 | 11% | 0 |
-| **Total** | 28 | 1292 | 2% | 0 |
+| OCPP-J | 5 | 37 | 14% | 0 |
+| **Total** | 43 | 1292 | 3% | 0 |
 <!-- coverage:end -->
 
 The tables are generated by `ocpp-test coverage --write` from the matrices in `coverage/`.

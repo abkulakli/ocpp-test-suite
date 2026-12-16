@@ -1,0 +1,15 @@
+id: v16.core.get_diagnostics
+title: The central system can ask the station to upload diagnostics
+ocpp: "1.6"
+spec_refs: ["1.6:5.9"]
+summary: After the trigger hook runs, the central system sends GetDiagnostics with an upload location and the station's answer is checked against the schema.
+tags: [core, remote, diagnostics]
+requires: [hooks.get_diagnostics]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetDiagnostics
+    reply:
+      fileName: diagnostics.zip
+  - trigger: get_diagnostics
+  - await: GetDiagnostics
+    within: 30s

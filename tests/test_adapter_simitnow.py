@@ -1170,6 +1170,64 @@ async def test_station_deleted_after_a_failed_wait_counts_as_released(api):
     assert put.call_count - before == 2
 
 
+REFUSED = "server rejected WebSocket connection: HTTP 401"
+
+
+async def _released_adapter(api, **kwargs):
+    """An adapter that has already opened and closed CP-1, as it has between two scenarios."""
+    adapter = make(**kwargs)
+    api.delete(STATION).respond(200, json={})
+    await open_ready(adapter, api)
+    await adapter.close_station("CP-1")
+    return adapter
+
+
+@pytest.mark.parametrize("status", [401, 403, 429, 503])
+async def test_a_handshake_refusal_right_after_the_id_was_released_is_retried(api, status):
+    adapter = await _released_adapter(api, settle_timeout=5)
+    put = api.put(STATION)
+    before = put.call_count
+    refused = REFUSED.replace("401", str(status))
+    api.get(f"{STATION}/frames").mock(
+        side_effect=[page([failed(reason=refused)]), page([opened()])]
+    )
+    assert await adapter.open_station(SPEC) == "CP-1"
+    assert put.call_count - before == 2
+    assert api.delete(STATION).call_count == 2  # the refused attempt's station was removed
+
+
+async def test_the_retry_is_bounded_by_the_settle_timeout(api):
+    adapter = await _released_adapter(api, settle_timeout=0.05, poll_interval=0.01)
+    api.get(f"{STATION}/frames").mock(return_value=page([failed(reason=REFUSED)]))
+    put = api.put(STATION)
+    before = put.call_count
+    with pytest.raises(AdapterSetupError, match="HTTP 401"):
+        await adapter.open_station(SPEC)
+    assert put.call_count - before >= 2, "a refusal inside the settle window is retried first"
+
+
+async def test_a_first_refusal_is_not_retried(api):
+    put = api.put(STATION).respond(201, json={"id": "CP-1"})
+    api.get(f"{STATION}/frames").mock(return_value=page([failed(reason=REFUSED)]))
+    api.delete(STATION).respond(200, json={})
+    with pytest.raises(AdapterSetupError, match="HTTP 401"):
+        await make(settle_timeout=5).open_station(SPEC)
+    assert put.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "reason", ["connection refused", "server rejected WebSocket connection: HTTP 404"]
+)
+async def test_other_failures_are_not_retried_even_for_a_released_id(api, reason):
+    adapter = await _released_adapter(api, settle_timeout=5)
+    put = api.put(STATION)
+    before = put.call_count
+    api.get(f"{STATION}/frames").mock(return_value=page([failed(reason=reason)]))
+    with pytest.raises(AdapterSetupError, match=reason.split(": ")[-1]):
+        await adapter.open_station(SPEC)
+    assert put.call_count - before == 1
+
+
 async def test_timeout_says_the_api_timed_out(api):
     api.put(STATION).mock(side_effect=httpx.ReadTimeout("slow"))
     delete = api.delete(STATION).respond(200, json={})

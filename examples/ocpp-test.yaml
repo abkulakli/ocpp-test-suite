@@ -47,6 +47,24 @@ hooks:
     -d "cp=$OCPP_CP_ID" -d "key=HeartbeatInterval" -d "value=300"
   trigger_status_notification: >-
     curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=StatusNotification"
+  trigger_heartbeat: >-
+    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=Heartbeat"
+  change_availability_inoperative: >-
+    curl -fsS -X POST "https://csms.example.com/admin/availability?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&type=Inoperative"
+  change_availability_operative: >-
+    curl -fsS -X POST "https://csms.example.com/admin/availability?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&type=Operative"
+  clear_cache: curl -fsS -X POST "https://csms.example.com/admin/clear-cache?cp=$OCPP_CP_ID"
+  unlock_connector: >-
+    curl -fsS -X POST "https://csms.example.com/admin/unlock?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID"
+  data_transfer: >-
+    curl -fsS -X POST "https://csms.example.com/admin/data-transfer?cp=$OCPP_CP_ID&vendor=org.example&message=Ping"
+  get_local_list_version: curl -fsS "https://csms.example.com/admin/local-list-version?cp=$OCPP_CP_ID"
+  reserve_now: >-
+    curl -fsS -X POST "https://csms.example.com/admin/reserve?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&token=$OCPP_ID_TOKEN"
+  get_composite_schedule: >-
+    curl -fsS "https://csms.example.com/admin/composite-schedule?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&duration=3600"
+  get_diagnostics: >-
+    curl -fsS -X POST "https://csms.example.com/admin/get-diagnostics?cp=$OCPP_CP_ID"
 
   # OCPP 2.0.1
   request_start: >-
@@ -61,3 +79,5 @@ hooks:
   set_variables: >-
     curl -fsS -X POST https://csms.example.com/admin/set-variables
     -d "cp=$OCPP_CP_ID" -d "component=OCPPCommCtrlr" -d "variable=HeartbeatInterval" -d "value=300"
+  get_base_report: curl -fsS -X POST "https://csms.example.com/admin/base-report?cp=$OCPP_CP_ID"
+  get_log: curl -fsS -X POST "https://csms.example.com/admin/get-log?cp=$OCPP_CP_ID"

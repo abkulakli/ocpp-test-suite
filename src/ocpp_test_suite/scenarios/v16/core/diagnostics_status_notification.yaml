@@ -1,0 +1,11 @@
+id: v16.core.diagnostics_status_notification
+title: A diagnostics status report is acknowledged
+ocpp: "1.6"
+spec_refs: ["1.6:4.4"]
+summary: The central system answers a DiagnosticsStatusNotification with a normal, schema-valid response.
+tags: [core, diagnostics]
+steps:
+  - include: _fragments/boot.yaml
+  - send: DiagnosticsStatusNotification
+    payload:
+      status: Idle

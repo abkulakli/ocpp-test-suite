@@ -1,0 +1,16 @@
+id: v201.diagnostics.get_log
+title: The central system can ask the station to upload its log
+ocpp: "2.0.1"
+spec_refs: [N01]
+summary: After the trigger hook runs, the central system sends GetLog with an upload location and the station's answer is checked against the schema.
+tags: [diagnostics, remote]
+requires: [hooks.get_log]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetLog
+    reply:
+      status: Accepted
+      filename: station.log
+  - trigger: get_log
+  - await: GetLog
+    within: 30s

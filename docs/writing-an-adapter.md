@@ -2,7 +2,7 @@
 
 The suite never opens an OCPP connection. An adapter does that work: it creates a simulated station somewhere (a hosted simulator's API, a local process, a library), tells the station what to send, and reports every frame the station exchanged with your CSMS. The suite reads that frame log and judges it. Because all checks run on the log, a second simulator needs no change to a scenario.
 
-The contract lives in `ocpp_test_suite/adapters/__init__.py`. This page is the short version.
+The contract lives in `ocpp_test_suite/adapters/__init__.py`. This page is the short version. Two adapters ship as working examples: `adapters/simitnow.py` drives a hosted REST API, and `adapters/cp_simulator.py` drives a local daemon through JSON-RPC over HTTP and reads its log back as frames.
 
 ## The shape of an adapter
 
@@ -10,7 +10,11 @@ An adapter is a class with a `name`, a no-argument constructor and these methods
 
 ```python
 from ocpp_test_suite.adapters import (
-    Adapter, AdapterSetupError, Frame, QuotaExceeded, StationSpec,
+    Adapter,
+    AdapterSetupError,
+    Frame,
+    QuotaExceeded,
+    StationSpec,
 )
 
 

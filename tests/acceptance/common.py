@@ -26,6 +26,16 @@ HOOKS = {
         "get_configuration": ("GetConfiguration", ""),
         "change_configuration": ("ChangeConfiguration", ""),
         "trigger_status_notification": ("TriggerMessage", "StatusNotification"),
+        "trigger_heartbeat": ("TriggerMessage", "Heartbeat"),
+        "change_availability_inoperative": ("ChangeAvailability", "Inoperative"),
+        "change_availability_operative": ("ChangeAvailability", "Operative"),
+        "clear_cache": ("ClearCache", ""),
+        "unlock_connector": ("UnlockConnector", ""),
+        "data_transfer": ("DataTransfer", ""),
+        "get_local_list_version": ("GetLocalListVersion", ""),
+        "reserve_now": ("ReserveNow", ""),
+        "get_composite_schedule": ("GetCompositeSchedule", ""),
+        "get_diagnostics": ("GetDiagnostics", ""),
     },
     "v201": {
         "request_start": ("RequestStartTransaction", ""),
@@ -35,8 +45,21 @@ HOOKS = {
         "get_variables": ("GetVariables", ""),
         "set_variables": ("SetVariables", ""),
         "trigger_status_notification": ("TriggerMessage", "StatusNotification"),
+        "trigger_heartbeat": ("TriggerMessage", "Heartbeat"),
+        "change_availability_inoperative": ("ChangeAvailability", "Inoperative"),
+        "change_availability_operative": ("ChangeAvailability", "Operative"),
+        "clear_cache": ("ClearCache", ""),
+        "unlock_connector": ("UnlockConnector", ""),
+        "data_transfer": ("DataTransfer", ""),
+        "get_local_list_version": ("GetLocalListVersion", ""),
+        "get_base_report": ("GetBaseReport", ""),
+        "get_composite_schedule": ("GetCompositeSchedule", ""),
+        "get_log": ("GetLog", ""),
     },
 }
+
+#: How many scenarios each version ships. A new scenario changes this number on purpose.
+SCENARIO_COUNT = {"v16": 35, "v201": 35}
 
 
 @dataclass

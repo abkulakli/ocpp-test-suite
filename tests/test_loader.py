@@ -357,6 +357,19 @@ def test_every_step_kind_is_parsed(tmp_path):
     )
 
 
+def test_no_answer_is_ok_is_parsed_and_must_be_a_boolean(tmp_path):
+    ok = "  - send_raw: '[3, \"x\", {}]'\n    expect: {within: 2s, no_answer_is_ok: true}"
+    write(tmp_path, "v16/core/ok.yaml", scenario_yaml("v16.core.ok", steps=ok))
+    (scenario,) = load_scenarios(tmp_path, "v16")
+    assert scenario.steps[0].expect.no_answer_is_ok is True
+    assert scenario.steps[0].expect.no_answer_is_warn is False
+
+    bad = "  - send_raw: x\n    expect: {no_answer_is_ok: sometimes}"
+    write(tmp_path, "v16/core/ok.yaml", scenario_yaml("v16.core.ok", steps=bad))
+    with pytest.raises(ScenarioFileError, match=r"steps\[0\]"):
+        load_scenarios(tmp_path, "v16")
+
+
 @pytest.mark.parametrize(
     "steps",
     [

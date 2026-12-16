@@ -6,8 +6,8 @@ Guidance for Claude Code when working in this repository.
 
 `ocpp-test-suite` is an open-source Python CLI (`ocpp-test`) that runs YAML OCPP test
 scenarios. The suite does not simulate a charge point itself: it drives an external
-simulator through adapters. SimItNow is the default simulator adapter; other simulators can
-be plugged in through the `ocpp_test_suite.adapters` entry-point group.
+simulator through adapters. SimItNow is the adapter `ocpp-test` uses unless told otherwise and ocpp-cp-simulator is the local one; other
+simulators can be plugged in through the `ocpp_test_suite.adapters` entry-point group.
 
 ## Global Constraints
 
@@ -22,7 +22,7 @@ be plugged in through the `ocpp_test_suite.adapters` entry-point group.
   the disclaimer in the README, which states that the tool is not certified by anyone.
 - **No OCPP connections from the suite.** No module opens a WebSocket (or any other OCPP
   connection) to a central system. All OCPP traffic goes through an adapter.
-- **The suite is simulator-neutral; SimItNow is only the adapter that ships today.** The
+- **The suite is simulator-neutral; two adapters ship today (SimItNow, hosted; ocpp-cp-simulator, local).** The
   README presents the suite as working with any simulator that has an adapter. It names
   SimItNow only where setup needs it: once in the intro as the adapter that ships, in the
   Quickstart (sign up, set `SIMITNOW_API_KEY`) and in "Reaching your CSMS" (it runs in the
@@ -42,13 +42,21 @@ be plugged in through the `ocpp_test_suite.adapters` entry-point group.
   before claiming support (`uv venv --python 3.10`). Two differences bit before 3.11:
   `asyncio.wait_for` raises `asyncio.TimeoutError`, a different class from the built-in
   `TimeoutError` (catch `asyncio.TimeoutError`), and `datetime.fromisoformat` rejects a trailing
-  `Z` and fractions that are not 3 or 6 digits (`adapters/simitnow.py` `_unix_seconds` reads the
+  `Z` and fractions that are not 3 or 6 digits (`_iso.py` `unix_seconds` reads the
   standard library first and a loose reader second). `tomllib` and `datetime.UTC` do not exist on
   3.10 either.
 - **The README describes `main`, PyPI serves the last release.** A command or option that is new
   since the last tag (the `--tunnel` flag) fails for a user who installs from PyPI until the next
   release. Before editing install or quickstart text, install the published package into a clean
   environment (`uv venv v && uv pip install -p v ocpp-test-suite`) and run the commands as written.
+- **A new scenario comes with its proof and its place in every list.** Add the YAML, and its id to
+  the id and hook lists in `tests/test_packaged_scenarios.py` and the counts in
+  `tests/acceptance/common.py`. A wire scenario gets a row in `tests/test_new_scenarios_against_broken_csms.py`
+  that runs it against a CSMS broken on purpose and expects fail or warn (a scenario that cannot go
+  red proves nothing). A hook scenario gets the hook in `nightly/hooks/`, the profile, `docs/profile.md`
+  and `examples/ocpp-test.yaml`, and the full nightly run on both rigs is repeated into
+  `docs/e2e-phase1.md`. A step id like `heartbeat` in a `select` also matches `*.heartbeat_*`
+  siblings, so tests select with `.heartbeat`.
 - **Test-first.** Write a failing test, watch it fail, then implement. CI requires 80%
   branch-aware coverage.
 
@@ -66,14 +74,17 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # set up
 
 ```
 src/ocpp_test_suite/
+  adapters/       simitnow.py (hosted, REST) and cp_simulator.py (local daemon, JSON-RPC over POST /mcp)
   __init__.py     version
   cli.py          click entry point (ocpp-test)
   coverage.py     requirements matrix and the coverage command
 tests/            pytest suite
 coverage/         requirements matrices (v16.yaml, v201.yaml); tools/extract_req_ids.py lists ids
 tools/            maintainer scripts: extract_req_ids.py, sync_schemas.py (copies the ocpp schemas, checks
-                  NOTICE), mcdc_pin.py (the pin harness behind docs/mcdc-phase1.md)
-docs/              user guides (profile, writing scenarios, writing an adapter, tunnel); mcdc-phase1.md and
+                  NOTICE), mcdc_pin.py (the pin harness behind docs/mcdc-phase1.md), clean_install_check.sh
+                  (builds the wheel, installs it into an empty venv, runs the first README commands; CI job
+                  clean-install)
+docs/              user guides (profile, writing scenarios, writing an adapter, tunnel, local simulator); mcdc-phase1.md and
                    reviews-phase1.md hold the MC/DC table and the review results
 examples/          a profile and a GitHub workflow to copy
 nightly/           the end-to-end rig: compose files for SteVe and CitrineOS, profiles, hooks, runbook (README.md);

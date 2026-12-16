@@ -1,0 +1,26 @@
+id: v201.provisioning.change_availability
+title: The central system can take an EVSE out of service and back
+ocpp: "2.0.1"
+spec_refs: [G03]
+summary: After the trigger hooks run, the central system sends ChangeAvailability for the EVSE, first as Inoperative and then as Operative, and the station's answers are checked against the schema.
+tags: [provisioning, remote, availability]
+requires: [hooks.change_availability_inoperative, hooks.change_availability_operative]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ChangeAvailability
+    reply:
+      status: Accepted
+  - trigger: change_availability_inoperative
+  - await: ChangeAvailability
+    within: 30s
+    match:
+      operationalStatus: Inoperative
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Unavailable, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - trigger: change_availability_operative
+  - await: ChangeAvailability
+    within: 30s
+    match:
+      operationalStatus: Operative
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}

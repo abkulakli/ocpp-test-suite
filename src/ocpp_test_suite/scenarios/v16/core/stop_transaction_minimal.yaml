@@ -1,0 +1,26 @@
+id: v16.core.stop_transaction_minimal
+title: A transaction ends with only the required fields
+ocpp: "1.6"
+spec_refs: ["1.6:4.10", "1.6:4.8"]
+summary: A StopTransaction without an identifier and without transaction data, which the message allows, is accepted and answered.
+tags: [core, transaction]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StartTransaction
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStart: 0
+      timestamp: "{{now}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted
+  - capture:
+      transaction_id: $.transactionId
+  - send: StopTransaction
+    payload:
+      transactionId: "{{transaction_id}}"
+      meterStop: 10
+      timestamp: "{{now}}"
