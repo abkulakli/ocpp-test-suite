@@ -45,10 +45,14 @@ simulators can be plugged in through the `ocpp_test_suite.adapters` entry-point 
   `Z` and fractions that are not 3 or 6 digits (`_iso.py` `unix_seconds` reads the
   standard library first and a loose reader second). `tomllib` and `datetime.UTC` do not exist on
   3.10 either.
-- **The README describes `main`, PyPI serves the last release.** A command or option that is new
-  since the last tag (the `--tunnel` flag) fails for a user who installs from PyPI until the next
-  release. Before editing install or quickstart text, install the published package into a clean
-  environment (`uv venv v && uv pip install -p v ocpp-test-suite`) and run the commands as written.
+- **Every update updates the README in the same PR.** A change to scenarios, adapters, commands,
+  options, Action inputs, requirements or install steps is not done until the README says the same
+  thing. If the README needs no change, say so in the PR description.
+- **The README describes `main`, PyPI serves the last release.** Whatever was added since the last
+  tag is missing for a user who installs from PyPI, runs the `:1` image or uses `@v1`, so a
+  user-visible change needs a release before the README is true for them. Before editing install or
+  quickstart text, install the published package into a clean environment
+  (`uv venv v && uv pip install -p v ocpp-test-suite`) and run the commands as written.
 - **A new scenario comes with its proof and its place in every list.** Add the YAML, and its id to
   the id and hook lists in `tests/test_packaged_scenarios.py` and the counts in
   `tests/acceptance/common.py`. A wire scenario gets a row in `tests/test_new_scenarios_against_broken_csms.py`
