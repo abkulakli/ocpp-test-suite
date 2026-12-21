@@ -1,0 +1,30 @@
+id: v21.transactions.transaction_invalid_token
+title: A transaction for an unknown identifier is refused
+ocpp: "2.1"
+spec_refs: [E05]
+summary: The central system answers a TransactionEvent that carries an identifier it does not know with a refusal status in idTokenInfo (Invalid, Unknown, Blocked or Expired).
+tags: [transactions, authorization]
+requires: [id_token.invalid]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+      idToken:
+        idToken: "{{id_token.invalid}}"
+        type: "{{profile.id_token_type}}"
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+    expect:
+      match:
+        idTokenInfo:
+          status:
+            $any_of: [Invalid, Unknown, Blocked, Expired]

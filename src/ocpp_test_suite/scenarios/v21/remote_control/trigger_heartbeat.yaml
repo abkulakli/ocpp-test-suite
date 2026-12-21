@@ -1,0 +1,18 @@
+id: v21.remote_control.trigger_heartbeat
+title: The central system can ask for a heartbeat
+ocpp: "2.1"
+spec_refs: [F06]
+summary: After the trigger hook runs, the central system sends TriggerMessage asking for a Heartbeat, and the station's Heartbeat is answered.
+tags: [remote_control]
+requires: [hooks.trigger_heartbeat]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: TriggerMessage
+    reply:
+      status: Accepted
+  - trigger: trigger_heartbeat
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: Heartbeat
+  - send: Heartbeat

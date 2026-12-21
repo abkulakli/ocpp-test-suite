@@ -6,7 +6,8 @@ runs on your machine or network, next to your central system. You need no accoun
 and no usage quota. You need no tunnel either, because your CSMS can be on `localhost` or a
 private address. Nothing leaves your network.
 
-Select it with `--simulator ocpp-cp-simulator`.
+Select it with `--simulator ocpp-cp-simulator`. It drives OCPP 1.6, 2.0.1 and 2.1 stations; the
+adapter asks the daemon for `OCPP-1.6J`, `OCPP-2.0.1` or `OCPP-2.1` to match `--ocpp`.
 
 ## Start the daemon
 
@@ -48,8 +49,9 @@ prints it.
 
 The adapter ran all 35 OCPP 1.6 scenarios against SteVe 3.15.0 with the daemon image
 `ghcr.io/shiv3/ocpp-cp-simulator:latest` (it reports version `acbecfa-dev`). The daemon and SteVe
-shared one Docker network, and all 35 passed in 33 seconds. The OCPP 2.0.1 scenarios have not been
-run through this adapter yet.
+shared one Docker network, and all 35 passed in 33 seconds. The OCPP 2.0.1 and 2.1 scenarios ran
+against CitrineOS 2.1.0 (daemon version `73403a8-dev`): 34 of 35 pass for each, and the one failure
+is a deviation of CitrineOS itself. Both runs are in [docs/e2e-phase1.md](e2e-phase1.md).
 
 ## How it works
 
@@ -82,5 +84,10 @@ Every check runs on that frame log, so a verdict reads the same as with any othe
 - The log window is the newest 1000 entries. When the window has scrolled past frames, the frame
   log carries a `gap` entry. The suite does not act on it, so a scenario that needs a frame the
   window lost fails on that frame.
+- Each scenario opens a fresh station with the same id. Some central systems still count the id as
+  connected for a few seconds after the last station closed and refuse the new connection
+  (CitrineOS answers HTTP 401). For an id it closed itself, the adapter retries that refusal for up
+  to 15 seconds before it stops the run; a refusal of an id it has not used before stops the run at
+  once, because it is a real answer such as a wrong password.
 - Security profile 3 (a client certificate) is not supported by this adapter. Profiles 0, 1 and
   2 work, with the station id as the Basic Auth user.

@@ -49,17 +49,24 @@ LOG_WINDOW = 1000
 #: Entries compared to find where the previous poll ended inside the new one.
 _ANCHOR = 5
 
-_VERSIONS = {"1.6": "OCPP-1.6J", "2.0.1": "OCPP-2.0.1"}
+_VERSIONS = {"1.6": "OCPP-1.6J", "2.0.1": "OCPP-2.0.1", "2.1": "OCPP-2.1"}
 _FRAME_LINE = re.compile(r"^(Sent|Received):\s*(?P<text>.*)$", re.DOTALL)
 _OPENED = re.compile(r"\b(connected|opened)\b", re.IGNORECASE)
 _CLOSED = re.compile(r"\bclosed?\b", re.IGNORECASE)
 _CODE = re.compile(r"\bcode[:= ]+(\d+)", re.IGNORECASE)
 _ALREADY_THERE = re.compile(r"already exist|duplicate|conflict", re.IGNORECASE)
 _REASON = re.compile(r"\breason[:= ]+([^,]*)", re.IGNORECASE)
+#: A handshake the CSMS answered with something other than an upgrade. Right after a station
+#: with the same id was closed, the CSMS may still count that id as connected and refuse.
+_TEMPORARY_REFUSAL = re.compile(r"Expected 101 status code|HTTP (401|403|429|503)\b")
 
 
 class _Unreachable(AdapterSetupError):
     """No HTTP answer at all, so a request may have reached the daemon anyway."""
+
+
+class _HandshakeRefused(AdapterSetupError):
+    """The CSMS refused the WebSocket upgrade, which may be temporary for a just-closed id."""
 
 
 class _ToolError(AdapterSetupError):
@@ -140,12 +147,16 @@ class CpSimulatorAdapter:
         *,
         poll_interval: float = 0.25,
         connect_timeout: float = 20.0,
+        settle_timeout: float = 15.0,
     ) -> None:
         """Build the adapter.
 
         ``base_url`` defaults to ``OCPP_CP_SIMULATOR_URL`` and then to the local daemon.
         ``http`` is an optional client to use instead of a private one. ``poll_interval`` and
-        ``connect_timeout`` (seconds) control how a connection is awaited.
+        ``connect_timeout`` (seconds) control how a connection is awaited. ``settle_timeout``
+        is how long a refused connect is retried when the CSMS may not yet have noticed that
+        this adapter closed the same station id a moment ago (CitrineOS takes about five
+        seconds to drop a connection it did not see close cleanly).
         """
         chosen = base_url or os.environ.get(URL_ENV) or DEFAULT_BASE_URL
         _check_url(chosen)
@@ -160,6 +171,9 @@ class CpSimulatorAdapter:
         self._owned: httpx.AsyncClient | None = None
         self._poll_interval = poll_interval
         self._connect_timeout = connect_timeout
+        self._settle_timeout = settle_timeout
+        #: Ids this adapter closed itself: only for these is a refused connect retried.
+        self._released: set[str] = set()
         self._stations: dict[str, _Station] = {}
         self._initialized = False
         self._session: str | None = None
@@ -332,6 +346,20 @@ class CpSimulatorAdapter:
                 "Security profile 3 needs a client certificate, which this adapter cannot "
                 "send. Use security profile 0, 1 or 2."
             )
+        # A refused upgrade is retried only for an id this adapter closed itself a moment ago:
+        # the CSMS may still hold the old connection. A first refusal is a real answer (wrong
+        # password, unknown id) and stops the run at once.
+        retry_until = time.monotonic() + self._settle_timeout
+        retry = spec.cp_id in self._released
+        while True:
+            try:
+                return await self._create_and_connect(spec)
+            except _HandshakeRefused:
+                if not retry or time.monotonic() >= retry_until:
+                    raise
+                await asyncio.sleep(max(self._poll_interval, 0.2))
+
+    async def _create_and_connect(self, spec: StationSpec) -> str:
         body: dict = {
             "cpId": spec.cp_id,
             "wsUrl": spec.csms_url,
@@ -361,11 +389,17 @@ class CpSimulatorAdapter:
         station = self._stations[spec.cp_id] = _Station(spec.cp_id, spec.csms_url)
         try:
             await self._clear_default_scenarios(spec.cp_id)
-            await self._tool("cp_connect", cpId=spec.cp_id)
+            try:
+                await self._tool("cp_connect", cpId=spec.cp_id)
+            except _ToolError as exc:
+                if _TEMPORARY_REFUSAL.search(exc.message):
+                    raise _HandshakeRefused(exc.message) from None
+                raise
             await self._await_connection(station, 0, "connect")
         except BaseException:
             await asyncio.shield(self._delete_quietly(spec.cp_id))
             raise
+        self._released.discard(spec.cp_id)
         return spec.cp_id
 
     async def _clear_default_scenarios(self, cp_id: str) -> None:
@@ -407,7 +441,8 @@ class CpSimulatorAdapter:
                     verb == "connect" or not (frame.detail or {}).get("code")
                 ):
                     reason = (frame.detail or {}).get("reason") or "no reason given"
-                    raise AdapterSetupError(
+                    refusal = verb == "connect" and _TEMPORARY_REFUSAL.search(str(reason))
+                    raise (_HandshakeRefused if refusal else AdapterSetupError)(
                         f"The CSMS at {station.csms_url} closed the connection of station "
                         f"{station.cp_id} ({reason}). Check the URL, the station id and the "
                         "password."
@@ -421,12 +456,14 @@ class CpSimulatorAdapter:
             await asyncio.sleep(self._poll_interval)
 
     async def _delete_quietly(self, cp_id: str) -> None:
+        self._released.add(cp_id)
         with contextlib.suppress(Exception):
             await self._tool("cp_delete", cpId=cp_id, stopTransactions=False)
         self._stations.pop(cp_id, None)
 
     async def close_station(self, handle: str) -> None:
         self._station(handle)
+        self._released.add(handle)
         try:
             # A station that is already gone is not a problem when closing.
             with contextlib.suppress(_ToolError):

@@ -16,7 +16,7 @@ inputs:
     description: Charge point id the simulated station connects as.
     required: true
   ocpp:
-    description: "OCPP version to test: 1.6 or 2.0.1."
+    description: "OCPP version to test: 1.6, 2.0.1 or 2.1."
     required: true
   simulator:
     description: Simulator adapter to drive.

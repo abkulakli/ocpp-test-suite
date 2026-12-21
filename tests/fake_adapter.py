@@ -273,6 +273,7 @@ class FakeStation:
         self.handle = handle
         self.spec = spec
         self.behavior = behavior
+        # OCPP 2.1 answers like 2.0.1 here; only the subprotocol differs.
         self.version = "v16" if spec.ocpp == "1.6" else "v201"
         self.connected = False
         self.reply_for: Callable[[str, dict], dict | None] = self.default_reply
@@ -353,7 +354,7 @@ class FakeStation:
 
     def _connected_detail(self) -> dict:
         url = self.spec.csms_url.rstrip("/") + "/" + self.spec.cp_id
-        sub = "ocpp1.6" if self.version == "v16" else "ocpp2.0.1"
+        sub = f"ocpp{self.spec.ocpp}"
         detail = {"url": url, "subprotocol": sub}
         if self.behavior.leak_secrets:
             if self.spec.password and "://" in url:

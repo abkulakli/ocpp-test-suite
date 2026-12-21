@@ -1,6 +1,6 @@
 # End-to-end results, phase 1
 
-SteVe and CitrineOS are two examples. They show that the suite works with any central system that speaks the OCPP version under test. They are not a conformance gate, and no issues were filed upstream. SimItNow drove both runs.
+SteVe and CitrineOS are two examples. They show that the suite works with any central system that speaks the OCPP version under test. They are not a conformance gate, and no issues were filed upstream. SimItNow drove the first two runs. The 2.1 run and the repeat of the 2.0.1 run were driven by the local `ocpp-cp-simulator` adapter.
 
 **Run date:** 2026-12-15. One run per OCPP version, by hand, with the `simitnow` adapter (SimItNow API v1.65.1). The SimItNow stack and the central system ran on one Docker network, so no tunnel was needed. The steps are in [nightly/README.md](../nightly/README.md).
 
@@ -16,8 +16,9 @@ For every scenario the outcome is one of:
 | --- | --- | --- | --- |
 | 1.6J | SteVe | 3.15.0 | `nightly/steve/` |
 | 2.0.1 | CitrineOS | 2.1.0 | `nightly/citrineos/` |
+| 2.1 | CitrineOS | 2.1.0 | `nightly/citrineos/` |
 
-SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 scenarios are not drivable on it. CitrineOS also serves OCPP 1.6, but the rig carries no OCPP 1.6 hooks for it. Each version therefore runs on one central system.
+SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not drivable on it. CitrineOS also serves OCPP 1.6, but the rig carries no OCPP 1.6 hooks for it. Each version therefore runs on one central system. CitrineOS serves 2.0.1 and 2.1 on the same port, and the 2.1 run uses its own station id because CitrineOS keeps the OCPP version of an id's first connection.
 
 ## Results: OCPP 1.6 on SteVe 3.15.0
 
@@ -103,11 +104,67 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 scenarios are not drivable
 | `v201.transactions.transaction_invalid_token` | - | pass |  |
 | `v201.transactions.transaction_meter_values` | - | pass |  |
 
+## Results: OCPP 2.1 on CitrineOS 2.1.0
+
+**Run date:** 2026-12-21, by hand, with the `ocpp-cp-simulator` adapter (daemon image `ghcr.io/shiv3/ocpp-cp-simulator:latest`, version `73403a8-dev`) on the same Docker network as CitrineOS, with `nightly/profiles/citrineos-21.yaml`. The 2.1 scenarios are the 2.0.1 ones checked against the 2.1 schemas. The summary line of the run:
+
+```
+34 passed, 1 failed, 0 warnings, 0 skipped in 37.9s
+```
+
+The one failure is the same deviation as in 2.0.1. CitrineOS handles the connection as OCPP 2.1 (its log names the `ocpp2.1` subprotocol).
+
+| Scenario | Hook | Result | Deviation or reason |
+| --- | --- | --- | --- |
+| `v21.authorization.authorize_invalid` | - | pass |  |
+| `v21.authorization.authorize_valid` | - | pass |  |
+| `v21.authorization.clear_cache` | clear_cache | pass |  |
+| `v21.authorization.get_local_list_version` | get_local_list_version | pass |  |
+| `v21.availability.heartbeat` | - | pass |  |
+| `v21.availability.meter_values_outside_transaction` | - | pass |  |
+| `v21.availability.status_notification` | - | pass |  |
+| `v21.availability.status_notification_cycle` | - | pass |  |
+| `v21.connection.reconnect_reboot` | - | pass |  |
+| `v21.diagnostics.firmware_status_notification` | - | pass |  |
+| `v21.diagnostics.get_log` | get_log | pass |  |
+| `v21.diagnostics.log_status_notification` | - | pass |  |
+| `v21.provisioning.boot_accepted` | - | pass |  |
+| `v21.provisioning.change_availability` | change_availability_inoperative, change_availability_operative | pass |  |
+| `v21.provisioning.data_transfer_from_csms` | data_transfer | pass |  |
+| `v21.provisioning.data_transfer_unknown_vendor` | - | pass |  |
+| `v21.provisioning.get_base_report` | get_base_report | pass |  |
+| `v21.provisioning.get_composite_schedule` | get_composite_schedule | pass |  |
+| `v21.provisioning.get_variables` | get_variables | pass |  |
+| `v21.provisioning.reset_on_idle` | reset_on_idle | pass |  |
+| `v21.provisioning.reset_with_transaction` | reset_with_transaction | pass |  |
+| `v21.provisioning.set_variables` | set_variables | pass |  |
+| `v21.remote_control.request_start` | request_start | pass |  |
+| `v21.remote_control.request_stop` | request_stop | pass |  |
+| `v21.remote_control.trigger_heartbeat` | trigger_heartbeat | pass |  |
+| `v21.remote_control.trigger_status_notification` | trigger_status_notification | pass |  |
+| `v21.remote_control.unlock_connector` | unlock_connector | pass |  |
+| `v21.rpc.malformed_frame` | - | deviation | CitrineOS answers the truncated frame with an InternalError CallError. The scenario accepts the format and protocol error codes (OCPP-J 4.2.3). Recorded in [known_deviations.yaml](../nightly/known_deviations.yaml). |
+| `v21.rpc.unknown_action` | - | pass |  |
+| `v21.rpc.unknown_message_type` | - | pass |  |
+| `v21.rpc.unsolicited_call_result` | - | pass |  |
+| `v21.security.security_event_notification` | - | pass |  |
+| `v21.transactions.transaction_full` | - | pass |  |
+| `v21.transactions.transaction_invalid_token` | - | pass |  |
+| `v21.transactions.transaction_meter_values` | - | pass |  |
+
 ## The same OCPP 1.6 run through the local adapter
 
 The `ocpp-cp-simulator` adapter ran the 35 OCPP 1.6 scenarios against the same SteVe: 35 of 35
 pass, in 33 seconds, with the daemon image `ghcr.io/shiv3/ocpp-cp-simulator:latest` (version
-`acbecfa-dev`) on the same Docker network as SteVe. The OCPP 2.0.1 scenarios have no result through this adapter yet.
+`acbecfa-dev`) on the same Docker network as SteVe.
+
+The same adapter ran the OCPP 2.0.1 scenarios against CitrineOS 2.1.0 on 2026-12-21, with the same profile as the first run. The summary line:
+
+```
+34 passed, 1 failed, 0 warnings, 0 skipped in 43.8s
+```
+
+The failure is the `v201.rpc.malformed_frame` deviation above, so the results match the SimItNow run. The run first stopped after 17 scenarios with a refused connect (see the note below on a CitrineOS id that is still connected); the adapter now retries it.
 
 ## Message count
 
@@ -116,6 +173,7 @@ How to read the counts is in [nightly/README.md](../nightly/README.md#reading-th
 | OCPP | Messages in one full run | How it was read |
 | --- | --- | --- |
 | 1.6 | not measured | SteVe keeps no per-frame record, and the simulator account counter was not read. |
+| 2.1 | not measured | Not read: the CitrineOS database was shared with other runs under other ids. |
 | 2.0.1 | not measured | The CitrineOS database held frames from earlier rehearsals under the same id, so its count would mix runs. The 16-scenario run of 2026-12-01 stored 218 frames (`nightly/citrineos/count_messages.sh`). |
 
 ## Notes
@@ -132,6 +190,6 @@ How to read the counts is in [nightly/README.md](../nightly/README.md#reading-th
 
 | Central system | Scenario | Note |
 | --- | --- | --- |
-| CitrineOS 2.1.0 | Any scenario after the first | CitrineOS rejects a connection for an id it still sees as connected, which lasts about half a second after the previous station closes. A very fast reconnect can come back as HTTP 401. The `simitnow` adapter retries a refusal of that kind (401, 403, 429 or 503) for an id it released itself, within its settle timeout, so a run over a fast local network passes. |
+| CitrineOS 2.1.0 | Any scenario after the first | CitrineOS rejects a connection for an id it still sees as connected, which lasts from about half a second to about five seconds after the previous station closes. A fast reconnect can come back as HTTP 401 (the local daemon reports it as a failed upgrade, `Expected 101 status code`). Both adapters retry a refusal of that kind for an id they released themselves, within their settle timeout (5 seconds for `simitnow`, 15 for `ocpp-cp-simulator`), so a run over a fast local network passes. |
 | SteVe 3.15.0 | `v16.core.get_configuration` and others | SteVe sends a GetConfiguration of its own when a station connects. The suite ignores calls that arrived before a hook ran, so it does not count. |
 | Both | Hook scenarios | A CitrineOS REST call returns when the call is sent, and a SteVe one when the station has answered. Neither waits longer than the 30 seconds a hook may take. |

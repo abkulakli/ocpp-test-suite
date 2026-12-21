@@ -283,6 +283,13 @@ async def test_ocpp_201_protocol_name(api):
     assert json.loads(put.calls.last.request.content)["protocol"] == "ocpp2.0.1"
 
 
+async def test_ocpp_21_protocol_name(api):
+    put = api.put(STATION).respond(201, json={"id": "CP-1"})
+    api.get(f"{STATION}/frames").mock(return_value=page([opened()]))
+    await make().open_station(replace(SPEC, ocpp="2.1"))
+    assert json.loads(put.calls.last.request.content)["protocol"] == "ocpp2.1"
+
+
 async def test_polled_records_stay_in_the_cache_and_count_in_seq(api):
     adapter = make()
     handle = await open_ready(adapter, api, [opened()])

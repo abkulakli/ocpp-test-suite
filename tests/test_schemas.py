@@ -17,6 +17,7 @@ BOOT201 = {
     [
         ("1.6", BOOT16, {"chargePointVendor": "V"}),
         ("2.0.1", BOOT201, {"reason": "PowerUp"}),
+        ("2.1", BOOT201, {"reason": "PowerUp"}),
     ],
 )
 def test_validate_bootnotification(version, good, bad):
@@ -31,6 +32,8 @@ def test_validate_response_and_dir_names():
     assert validate("v16", "BootNotification", "response", resp) == []
     assert validate("2.0.1", "BootNotification", "response", resp) == []
     assert validate("v201", "BootNotification", "response", resp) == []
+    assert validate("2.1", "BootNotification", "response", resp) == []
+    assert validate("v21", "BootNotification", "response", resp) == []
     bad = {**resp, "status": "Nope"}
     assert validate("1.6", "BootNotification", "response", bad)
 
@@ -42,7 +45,7 @@ def test_validate_additional_property_v201():
 
 
 def test_integer_accepts_300_0():
-    for version in ("1.6", "2.0.1"):
+    for version in ("1.6", "2.0.1", "2.1"):
         resp = {"currentTime": "2025-01-01T00:00:00Z", "interval": 300.0, "status": "Accepted"}
         assert validate(version, "BootNotification", "response", resp) == []
     assert validate(
@@ -70,6 +73,21 @@ def test_known_actions():
     assert known_actions("v16") == v16
 
 
+def test_known_actions_for_2_1_include_the_2_0_1_ones_and_the_2_1_additions():
+    v201, v21 = known_actions("2.0.1"), known_actions("2.1")
+    assert v201 <= v21
+    assert {"AFRRSignal", "AdjustPeriodicEventStream"} <= v21
+    assert not any(a.endswith(("Request", "Response")) for a in v21)
+    assert known_actions("v21") == v21
+
+
+def test_2_1_has_its_own_schema_for_the_token_type():
+    # In 2.1 the token type is a free string, not the 2.0.1 enumeration.
+    token = {"idToken": "A1", "type": "SomethingNew"}
+    assert validate("2.1", "Authorize", "request", {"idToken": token}) == []
+    assert validate("2.0.1", "Authorize", "request", {"idToken": token})
+
+
 def test_validate_does_not_need_ocpp_package():
     code = (
         "import sys\n"
@@ -77,6 +95,7 @@ def test_validate_does_not_need_ocpp_package():
         "from ocpp_test_suite.schemas import validate\n"
         "assert validate('1.6', 'Heartbeat', 'request', {}) == []\n"
         "assert validate('2.0.1', 'Heartbeat', 'request', {}) == []\n"
+        "assert validate('2.1', 'Heartbeat', 'request', {}) == []\n"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
 

@@ -81,6 +81,23 @@ def test_loads_the_other_version_directory(tmp_path):
     assert [s.id for s in load_scenarios(tmp_path, "v201")] == ["v201.core.heartbeat"]
 
 
+def test_loads_the_2_1_version_directory_by_either_name(tmp_path):
+    write(tmp_path, "v21/core/heartbeat.yaml", scenario_yaml("v21.core.heartbeat", ocpp="2.1"))
+    write(tmp_path, "v201/core/heartbeat.yaml", scenario_yaml("v201.core.heartbeat", ocpp="2.0.1"))
+    assert [s.id for s in load_scenarios(tmp_path, "2.1")] == ["v21.core.heartbeat"]
+    assert [s.id for s in load_scenarios(tmp_path, "v21")] == ["v21.core.heartbeat"]
+    assert [s.id for s in load_scenarios(tmp_path, "2.0.1")] == ["v201.core.heartbeat"]
+
+
+def test_a_2_1_file_must_say_2_1_and_sit_in_v21(tmp_path):
+    write(tmp_path, "v21/core/x.yaml", scenario_yaml("v21.core.heartbeat", ocpp="2.0.1"))
+    with pytest.raises(ScenarioFileError, match="ocpp"):
+        load_scenarios(tmp_path, "v21")
+    write(tmp_path, "v21/core/x.yaml", scenario_yaml("v201.core.heartbeat", ocpp="2.1"))
+    with pytest.raises(ScenarioFileError, match="v21"):
+        load_scenarios(tmp_path, "v21")
+
+
 def test_missing_version_directory_is_empty(tmp_path):
     assert load_scenarios(tmp_path, "v16") == []
 

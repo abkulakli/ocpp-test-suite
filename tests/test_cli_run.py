@@ -487,7 +487,15 @@ def test_scenarios_dir_without_version_subdirectory_is_a_setup_error(cli, tmp_pa
     else:
         result, _ = cli("list", "--ocpp", "1.6", "--scenarios-dir", str(wrong))
     assert result.exit_code == 2, result.output
-    assert f"Scenarios directory {wrong} has no v16/ or v201/ subdirectory" in result.output
+    assert f"Scenarios directory {wrong} has no v16/, v201/ or v21/ subdirectory" in result.output
+
+
+def test_ocpp_2_1_is_a_known_version(cli, tmp_path):
+    other = tmp_path / "other"
+    put(other, "v21/core/h.yaml", scenario_yaml("v21.core.h", ocpp="2.1"))
+    result = CliRunner().invoke(main, ["list", "--ocpp", "2.1", "--scenarios-dir", str(other)])
+    assert result.exit_code == 0, result.output
+    assert "v21.core.h" in result.output and "1 scenario" in result.output
 
 
 def test_scenarios_dir_with_only_the_other_version_is_fine(cli, tmp_path):

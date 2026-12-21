@@ -1,12 +1,12 @@
 # ocpp-test-suite
 
-Run YAML test scenarios against your OCPP 1.6 or 2.0.1 central system (CSMS), from a terminal or from CI.
+Run YAML test scenarios against your OCPP 1.6, 2.0.1 or 2.1 central system (CSMS), from a terminal or from CI.
 
 The suite does not simulate a charge point itself. It tells a simulator what to do (connect, send this message, answer that call) and reads back every frame the simulator saw, in both directions. Every check, schema validation included, runs on that frame log, so a verdict reads the same whichever simulator produced it.
 
 The suite works with any simulator that has an adapter. An adapter is a small Python class, and [the guide](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) shows how to write one. Two adapters ship with the suite today: one for the hosted SimItNow simulator, which `ocpp-test` uses unless `--simulator` names another, and one for the open-source [ocpp-cp-simulator](https://github.com/shiv3/ocpp-cp-simulator), which runs on your own machine.
 
-Today there are 35 scenarios per OCPP version: registration, heartbeat, status notifications (including every connector state and a fault), authorization, valid and invalid transactions, meter values, remote start and stop, reset, unlock, availability, reservations (1.6), configuration (1.6) and variables (2.0.1), data transfer in both directions, diagnostics and firmware status, trigger message, and protocol-level cases: an unknown action, an unknown message type, an unsolicited answer, a malformed frame, and a reconnect. `ocpp-test list --ocpp 1.6` shows them all.
+Today there are 35 scenarios per OCPP version: registration, heartbeat, status notifications (including every connector state and a fault), authorization, valid and invalid transactions, meter values, remote start and stop, reset, unlock, availability, reservations (1.6), configuration (1.6) and variables (2.0.1 and 2.1), data transfer in both directions, diagnostics and firmware status, trigger message, and protocol-level cases: an unknown action, an unknown message type, an unsolicited answer, a malformed frame, and a reconnect. The OCPP 2.1 scenarios check the behavior 2.1 shares with 2.0.1, against the 2.1 message schemas. What is new in 2.1 (bidirectional power transfer, DER control, battery swapping, the new tariff messages) has no scenario yet. `ocpp-test list --ocpp 1.6` shows the OCPP 1.6 scenarios; use `--ocpp 2.0.1` or `--ocpp 2.1` for the others.
 
 ## Quickstart
 
@@ -43,7 +43,7 @@ Two install errors have a quick fix:
 - `externally-managed-environment`: your distribution reserves its Python for its own tools, as recent Debian and Ubuntu do. Use `pipx` or `uv tool` as above, or install into a virtual environment: `python3 -m venv .venv && .venv/bin/pip install ocpp-test-suite`, then run `.venv/bin/ocpp-test`.
 - `No matching distribution found`: your Python is older than 3.10. Let uv download a newer one for the tool: `uv tool install --python 3.12 ocpp-test-suite`.
 
-Use `--ocpp 2.0.1` for OCPP 2.0.1. Give the URL of your CSMS endpoint without the charge point id; the station adds its own id when it connects.
+Use `--ocpp 2.0.1` for OCPP 2.0.1 and `--ocpp 2.1` for OCPP 2.1. Give the URL of your CSMS endpoint without the charge point id; the station adds its own id when it connects.
 
 The command line runs on Linux and macOS. Profile hooks run through `sh -c` and need a POSIX system, so on Windows use the Docker image or the GitHub Action.
 
@@ -69,7 +69,7 @@ The container works in `/work`, so a profile file and the reports live in your c
     SIMITNOW_API_KEY: ${{ secrets.SIMITNOW_API_KEY }}
 ```
 
-To use a `profile:` input, add an `actions/checkout` step first so the file is in the workspace. The action writes `ocpp-test-results/junit.xml` and `ocpp-test-results/report.html`. [examples/github-workflow.yml](https://github.com/abkulakli/ocpp-test-suite/blob/main/examples/github-workflow.yml) is a complete workflow that runs both OCPP versions and uploads the reports. Inputs: `csms-url`, `cp-id`, `ocpp`, `simulator`, `profile`, `select`, `tag`, `lenient`, `security-profile`, `junit` and `html`. Secrets are environment variables, never inputs. The Action runs as root, so the report files it writes belong to root; a later cleanup or cache step may need `sudo` to touch them.
+To use a `profile:` input, add an `actions/checkout` step first so the file is in the workspace. The action writes `ocpp-test-results/junit.xml` and `ocpp-test-results/report.html`. [examples/github-workflow.yml](https://github.com/abkulakli/ocpp-test-suite/blob/main/examples/github-workflow.yml) is a complete workflow that runs all three OCPP versions and uploads the reports. Inputs: `csms-url`, `cp-id`, `ocpp`, `simulator`, `profile`, `select`, `tag`, `lenient`, `security-profile`, `junit` and `html`. Secrets are environment variables, never inputs. The Action runs as root, so the report files it writes belong to root; a later cleanup or cache step may need `sudo` to touch them.
 
 Without a profile file, scenarios that need an identifier token or a way to start a CSMS action are skipped, and the rest run. Add a [profile](#profile-and-hooks) with the tokens and hooks you need to run more of them.
 
@@ -148,7 +148,7 @@ For any other simulator, write an adapter. An adapter is a Python class with a h
 ## Coverage
 
 <!-- coverage:start -->
-A requirement counts as covered only when a scenario checks the CSMS's behavior for it. A packaged scenario cites exactly the requirements it checks, so a requirement that binds only the charging station is never cited. Requirements marked not wire-testable are counted apart and left out of the totals. In the OCPP 2.0.1 tables a use case and each of its functional requirements are separate rows, so the totals count both. A row listed below a total is not part of it.
+A requirement counts as covered only when a scenario checks the CSMS's behavior for it. A packaged scenario cites exactly the requirements it checks, so a requirement that binds only the charging station is never cited. Requirements marked not wire-testable are counted apart and left out of the totals. In the OCPP 2.0.1 and 2.1 tables a use case and each of its functional requirements are separate rows, so the totals count both. A row listed below a total is not part of it.
 
 #### OCPP 1.6
 
@@ -183,6 +183,33 @@ A requirement counts as covered only when a scenario checks the CSMS's behavior 
 | Generic requirements | 1 | 5 | 20% | 0 |
 | OCPP-J | 5 | 37 | 14% | 0 |
 | **Total** | 43 | 1292 | 3% | 0 |
+
+#### OCPP 2.1
+
+| Block | Covered | Total | Percent | Not wire-testable |
+| --- | ---: | ---: | ---: | ---: |
+| A Security | 1 | 82 | 1% | 0 |
+| B Provisioning | 7 | 189 | 4% | 0 |
+| C Authorization | 3 | 210 | 1% | 0 |
+| D Local Authorization List Management | 1 | 21 | 5% | 0 |
+| E Transactions | 6 | 212 | 3% | 0 |
+| F Remote Control | 8 | 106 | 8% | 0 |
+| G Availability | 4 | 42 | 10% | 0 |
+| H Reservation | 0 | 42 | 0% | 0 |
+| I Tariff and Cost | 0 | 127 | 0% | 0 |
+| J Meter Values | 2 | 46 | 4% | 0 |
+| K Smart Charging | 1 | 319 | 0% | 0 |
+| L Firmware Management | 1 | 70 | 1% | 0 |
+| M ISO 15118 Certificate Management | 0 | 62 | 0% | 0 |
+| N Diagnostics | 1 | 171 | 1% | 0 |
+| O Display Message | 0 | 65 | 0% | 0 |
+| P Data Transfer | 2 | 17 | 12% | 0 |
+| Q Bidirectional Power Transfer | 0 | 88 | 0% | 0 |
+| R DER Control | 0 | 64 | 0% | 0 |
+| S Battery Swapping | 0 | 30 | 0% | 0 |
+| Generic requirements | 1 | 7 | 14% | 0 |
+| OCPP-J | 5 | 41 | 12% | 0 |
+| **Total** | 43 | 2011 | 2% | 0 |
 <!-- coverage:end -->
 
 The tables are generated by `ocpp-test coverage --write` from the matrices in `coverage/`.

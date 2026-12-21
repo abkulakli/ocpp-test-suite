@@ -1,0 +1,56 @@
+id: v21.transactions.transaction_meter_values
+title: Meter values inside a transaction are acknowledged
+ocpp: "2.1"
+spec_refs: [J02]
+summary: A station sends periodic meter readings inside a running transaction, and the central system answers every TransactionEvent.
+tags: [transactions, metering]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - sleep: 1s
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: MeterValuePeriodic
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 500
+              context: Sample.Periodic
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+  - sleep: 1s
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"

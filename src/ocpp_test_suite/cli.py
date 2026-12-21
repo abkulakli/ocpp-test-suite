@@ -24,7 +24,7 @@ from ocpp_test_suite.report import junit as junit_report
 from ocpp_test_suite.report._view import RunMeta
 from ocpp_test_suite.report.terminal import render_terminal
 
-OCPP_VERSIONS = click.Choice(["1.6", "2.0.1"])
+OCPP_VERSIONS = click.Choice(["1.6", "2.0.1", "2.1"])
 EXIT_FAIL = 1
 EXIT_SETUP = 2
 
@@ -236,7 +236,7 @@ def list_command(
     type=click.Path(file_okay=False, path_type=Path),
     default=Path("coverage"),
     show_default=True,
-    help="Directory with the v16.yaml and v201.yaml matrices.",
+    help="Directory with the v16.yaml, v201.yaml and v21.yaml matrices.",
 )
 @click.option(
     "--readme",

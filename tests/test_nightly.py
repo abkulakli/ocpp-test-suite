@@ -23,6 +23,7 @@ BANNED = re.compile(r"certif|complian|official|turkey", re.IGNORECASE)
 CSMS = {
     "steve": ("1.6", NIGHTLY / "hooks" / "steve.sh"),
     "citrineos": ("2.0.1", NIGHTLY / "hooks" / "citrineos.sh"),
+    "citrineos-21": ("2.1", NIGHTLY / "hooks" / "citrineos.sh"),
 }
 
 
@@ -39,8 +40,9 @@ def test_each_profile_loads_and_defines_every_hook_its_scenarios_use(name):
     ocpp, script = CSMS[name]
     profile = load_profile(NIGHTLY / "profiles" / f"{name}.yaml")
     assert set(profile.hooks) == _hooks_used(ocpp)
+    prefix = "CITRINEOS_OCPP=2.1 " if name == "citrineos-21" else ""
     for command in profile.hooks.values():
-        assert command.startswith(f"nightly/hooks/{script.name} ")
+        assert command.startswith(f"{prefix}nightly/hooks/{script.name} ")
 
 
 @pytest.mark.parametrize("name", CSMS)
@@ -52,10 +54,19 @@ def test_every_hook_in_a_profile_has_a_branch_in_its_script(name):
         assert re.search(rf"^\s+{hook}\)", text, re.M), hook
 
 
-def test_the_citrineos_tokens_pass_the_iso14443_format_check():
-    profile = load_profile(NIGHTLY / "profiles" / "citrineos.yaml")
+@pytest.mark.parametrize("name", ["citrineos", "citrineos-21"])
+def test_the_citrineos_tokens_pass_the_iso14443_format_check(name):
+    profile = load_profile(NIGHTLY / "profiles" / f"{name}.yaml")
     for token in profile.id_tokens.values():
         assert re.fullmatch(r"[0-9A-Fa-f]{8}|[0-9A-Fa-f]{14}", token)
+
+
+def test_the_two_citrineos_profiles_differ_only_in_the_hook_prefix_and_the_station_serial():
+    one = load_profile(NIGHTLY / "profiles" / "citrineos.yaml")
+    two = load_profile(NIGHTLY / "profiles" / "citrineos-21.yaml")
+    assert one.id_tokens == two.id_tokens and one.id_token_type == two.id_token_type
+    assert one.station["serial"] != two.station["serial"], "CitrineOS keeps one record per id"
+    assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in two.hooks.items()} == one.hooks
 
 
 # -- hook scripts, with curl replaced by a recorder -----------------------------------------
@@ -136,6 +147,26 @@ def test_citrineos_hooks_send_the_documented_request(fake_curl, hook, path, expe
     assert done.returncode == 0, done.stderr
     assert _url(args) == f"http://127.0.0.1:18080/ocpp/2.0.1/{path}?identifier=CP1&tenantId=1"
     assert _body(args) == expected
+
+
+def test_citrineos_hooks_use_the_rest_path_of_the_ocpp_version_in_CITRINEOS_OCPP(fake_curl):
+    done, args = fake_curl(
+        CSMS["citrineos"][1], "reset_on_idle", {**CIT_ENV, "CITRINEOS_OCPP": "2.1"}
+    )
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        "http://127.0.0.1:18080/ocpp/2.1/configuration/reset?identifier=CP1&tenantId=1"
+    )
+    done, args = fake_curl(CSMS["citrineos"][1], "reset_on_idle", {**CIT_ENV, "CITRINEOS_OCPP": ""})
+    assert "/ocpp/2.0.1/" in _url(args), "an empty value means the default"
+
+
+def test_citrineos_hooks_refuse_a_version_the_rest_api_does_not_serve(fake_curl):
+    done, args = fake_curl(
+        CSMS["citrineos"][1], "reset_on_idle", {**CIT_ENV, "CITRINEOS_OCPP": "1.6"}
+    )
+    assert done.returncode == 2 and args is None
+    assert "CITRINEOS_OCPP" in done.stderr
 
 
 def test_citrineos_request_start_carries_the_token_and_the_evse(fake_curl):
@@ -278,9 +309,10 @@ def test_the_rig_documents_keep_the_endorsement_rule():
 def test_known_deviations_entries_have_the_documented_shape():
     entries = yaml.safe_load((NIGHTLY / "known_deviations.yaml").read_text(encoding="utf-8"))
     assert [(e["scenario"], e["csms"]) for e in entries] == [
-        ("v201.rpc.malformed_frame", "CitrineOS 2.1.0")
+        ("v201.rpc.malformed_frame", "CitrineOS 2.1.0"),
+        ("v21.rpc.malformed_frame", "CitrineOS 2.1.0"),
     ]
-    known = {s.id for ocpp in ("1.6", "2.0.1") for s in collect_scenarios(ocpp)}
+    known = {s.id for ocpp in ("1.6", "2.0.1", "2.1") for s in collect_scenarios(ocpp)}
     for entry in entries:
         required = {"scenario", "csms", "reason"}
         assert required <= set(entry) <= required | {"issue"}
@@ -296,11 +328,11 @@ def test_known_deviations_entries_have_the_documented_shape():
 def test_the_results_page_records_every_scenario_and_matches_the_deviations_file():
     text = E2E.read_text(encoding="utf-8")
     assert "not run" not in text
-    for ocpp in ("1.6", "2.0.1"):
+    for ocpp in ("1.6", "2.0.1", "2.1"):
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 70
+    assert len(results) == 105
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]

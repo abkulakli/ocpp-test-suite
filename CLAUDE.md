@@ -78,13 +78,14 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # set up
 
 ```
 src/ocpp_test_suite/
-  adapters/       simitnow.py (hosted, REST) and cp_simulator.py (local daemon, JSON-RPC over POST /mcp)
+  adapters/       simitnow.py (hosted, REST) and cp_simulator.py (local daemon, JSON-RPC over POST /mcp);
+                  both retry a refused connect for a station id they closed a moment ago
   __init__.py     version
   cli.py          click entry point (ocpp-test)
   coverage.py     requirements matrix and the coverage command
 tests/            pytest suite
-coverage/         requirements matrices (v16.yaml, v201.yaml); tools/extract_req_ids.py lists ids
-tools/            maintainer scripts: extract_req_ids.py, sync_schemas.py (copies the ocpp schemas, checks
+coverage/         requirements matrices (v16.yaml, v201.yaml, v21.yaml); tools/extract_req_ids.py lists ids
+tools/            maintainer scripts: extract_req_ids.py, sync_schemas.py (copies the ocpp schemas of 1.6, 2.0.1 and 2.1, checks
                   NOTICE), mcdc_pin.py (the pin harness behind docs/mcdc-phase1.md), clean_install_check.sh
                   (builds the wheel, installs it into an empty venv, runs the first README commands; CI job
                   clean-install)

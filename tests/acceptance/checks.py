@@ -20,15 +20,17 @@ NEEDS = {
     "v16": {"authorize_valid": "id_token.", "remote_start": "hooks.", "reset_hard": "hooks."},
     "v201": {"authorize_valid": "id_token.", "request_start": "hooks.", "reset_on_idle": "hooks."},
 }
+NEEDS["v21"] = NEEDS["v201"]
 
 #: The scenario and hook a hook-failure spec drives, per version.
 HOOK_SCENARIO = {
     "v16": ("remote_start", "remote_start"),
     "v201": ("request_start", "request_start"),
 }
+HOOK_SCENARIO["v21"] = HOOK_SCENARIO["v201"]
 
 #: How a spec reference of the Heartbeat scenario looks in each version.
-HEARTBEAT_REF = {"v16": r"1\.6:[\w.]+", "v201": r"\bG02\b"}
+HEARTBEAT_REF = {"v16": r"1\.6:[\w.]+", "v201": r"\bG02\b", "v21": r"\bG02\b"}
 
 #: (malformed_reply, expected status, expected exit code)
 MALFORMED_CASES = [

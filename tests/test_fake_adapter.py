@@ -51,6 +51,15 @@ async def test_open_records_connected_event():
     assert isinstance(frame.at, float)
 
 
+@pytest.mark.parametrize(
+    ("ocpp", "subprotocol"), [("1.6", "ocpp1.6"), ("2.0.1", "ocpp2.0.1"), ("2.1", "ocpp2.1")]
+)
+async def test_the_connected_event_names_the_subprotocol_of_the_version(ocpp, subprotocol):
+    adapter = FakeAdapter()
+    handle = await opened(adapter, ocpp)
+    assert (await adapter.frames(handle, 0))[0].detail["subprotocol"] == subprotocol
+
+
 async def test_send_records_call_and_callresult_with_sequential_seq():
     adapter = FakeAdapter()
     handle = await opened(adapter)
@@ -71,6 +80,7 @@ async def test_send_records_call_and_callresult_with_sequential_seq():
     [
         ("1.6", "BootNotification", {"chargePointVendor": "V", "chargePointModel": "M"}, "status"),
         ("2.0.1", "BootNotification", {"reason": "PowerUp", "chargingStation": {}}, "status"),
+        ("2.1", "BootNotification", {"reason": "PowerUp", "chargingStation": {}}, "status"),
         ("1.6", "Authorize", {"idTag": "VALID-TOKEN-1"}, "idTagInfo"),
         (
             "2.0.1",
@@ -284,6 +294,8 @@ def queue(tmp_path, action, param="", **env):
         ("2.0.1", "Reset", "OnIdle", "status"),
         ("2.0.1", "GetVariables", "", "getVariableResult"),
         ("2.0.1", "SetVariables", "", "setVariableResult"),
+        ("2.1", "RequestStartTransaction", "", "status"),
+        ("2.1", "GetVariables", "", "getVariableResult"),
     ],
 )
 async def test_hook_queue_triggers_csms_call_and_station_answer(

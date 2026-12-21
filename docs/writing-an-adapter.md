@@ -50,7 +50,7 @@ class MySimulatorAdapter:
 | `close_station(handle)` | Ends the station and frees what it holds. The suite calls it after every scenario, also after a failure. |
 | `frames(handle, after_seq)` | Returns every frame with `seq` greater than `after_seq`, in order. |
 
-`StationSpec` carries what you need to create the station: `csms_url`, `cp_id`, `ocpp` (`"1.6"` or `"2.0.1"`), `password` (Basic auth, or `None`), `security_profile` and `station` (vendor, model and serial). The `csms_url` has no charge point id at the end; the station adds its own.
+`StationSpec` carries what you need to create the station: `csms_url`, `cp_id`, `ocpp` (`"1.6"`, `"2.0.1"` or `"2.1"`), `password` (Basic auth, or `None`), `security_profile` and `station` (vendor, model and serial). The `csms_url` has no charge point id at the end; the station adds its own.
 
 ## The frame log
 

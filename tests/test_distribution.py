@@ -203,7 +203,7 @@ def test_example_profile_loads_and_covers_every_hook_the_scenarios_use():
     assert set(profile.id_tokens) == {"valid", "invalid"}
     used = {
         step.hook
-        for version in ("1.6", "2.0.1")
+        for version in ("1.6", "2.0.1", "2.1")
         for scenario in collect_scenarios(version)
         for step in scenario.steps
         if isinstance(step, Trigger)
@@ -219,7 +219,7 @@ def test_profile_doc_lists_every_key_and_every_hook():
     documented = set(re.findall(r"^\| `(\w+)` \|", hooks_section, flags=re.M))
     used = {
         step.hook
-        for version in ("1.6", "2.0.1")
+        for version in ("1.6", "2.0.1", "2.1")
         for scenario in collect_scenarios(version)
         for step in scenario.steps
         if isinstance(step, Trigger)
@@ -266,6 +266,9 @@ def test_example_workflow_uses_only_real_action_inputs_and_the_secret():
     required = {name for name, spec in ACTION["inputs"].items() if spec.get("required")}
     assert required <= set(step["with"])
     assert step["env"]["SIMITNOW_API_KEY"] == "${{ secrets.SIMITNOW_API_KEY }}"
+    include = workflow["jobs"]["ocpp"]["strategy"]["matrix"]["include"]
+    assert [row["ocpp"] for row in include] == ["1.6", "2.0.1", "2.1"]
+    assert len({row["cp-id"] for row in include}) == 3, "one charge point id per version"
     uploads = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
     assert uploads and uploads[0].get("if") == "always()"
     # The reports the action writes are the ones the upload step picks up.

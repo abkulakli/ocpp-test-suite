@@ -153,6 +153,35 @@ def test_blocks_of_ocpp_201_are_the_functional_block_letters():
     ]
 
 
+def test_blocks_of_ocpp_21_add_the_three_new_functional_blocks():
+    assert coverage.block_of("2.1", "B01") == "B Provisioning"
+    assert coverage.block_of("2.1", "I02.FR.03") == "I Tariff and Cost"
+    assert coverage.block_of("2.1", "Q01") == "Q Bidirectional Power Transfer"
+    assert coverage.block_of("2.1", "R01.FR.02") == "R DER Control"
+    assert coverage.block_of("2.1", "S01") == "S Battery Swapping"
+    assert coverage.block_of("2.1", "FR.03") == "Generic requirements"
+    assert coverage.block_of("2.1", "OCPP-J:4.2.3") == "OCPP-J"
+    assert coverage.block_of("2.0.1", "Q01") == "Other"
+    rows = coverage.summarize("2.1", matrix(B01={}, S01={}), {"S01"})
+    assert [(r.block, r.covered, r.total) for r in rows] == [
+        ("B Provisioning", 0, 1),
+        ("S Battery Swapping", 1, 1),
+    ]
+
+
+def test_the_ocpp_21_matrix_lists_the_use_cases_the_scenarios_cite():
+    matrix_21 = coverage.load_matrix(REPO / "coverage" / "v21.yaml")
+    assert {"B01", "B01.FR.02", "Q01", "R01", "S01", "FR.03", "OCPP-J:4.2.3"} <= set(matrix_21)
+    assert coverage.MATRIX_FILES["2.1"] == "v21.yaml"
+    assert coverage.VERSION_TITLES["2.1"] == "OCPP 2.1"
+
+
+def test_the_readme_table_has_a_section_for_ocpp_21():
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    assert "#### OCPP 2.1\n" in readme
+    assert "| Q Bidirectional Power Transfer |" in readme
+
+
 def test_markdown_flag_prints_the_table(workdir):
     result = run_coverage(workdir, "--markdown")
     assert result.exit_code == 0
@@ -259,6 +288,20 @@ def test_extractor_reads_section_numbers_from_synthetic_texts():
     assert tool.ids(text, "1.6") == ["1.6:4.2", "1.6:4.2.1", "1.6:7.2"]
     assert tool.ids(text, "1.6-j") == ["1.6J:3.1", "1.6J:4.2", "1.6J:4.2.1", "1.6J:6.1"]
     assert tool.ids(text, "2.0.1-j") == ["OCPP-J:3.1", "OCPP-J:4.2", "OCPP-J:4.2.1", "OCPP-J:6.1"]
+
+
+def test_extractor_knows_the_ocpp_21_blocks_and_chapters():
+    tool = load_tool()
+    text = (
+        "    Q01 - V2X Authorization . . . . 508\n    S01 - Battery Swap . . . . 570\n"
+        "    T01 - not a block . . . 1\n"
+        "Q01.FR.02 row\nS01.FR.10 row\nT01.FR.01 row\nFR.07 (2.1) generic\n"
+        "3.2. Maintaining support\n4.2.4. SEND\n1.1. Intro\n"
+    )
+    assert tool.ids(text, "2.1") == ["FR.07", "Q01", "Q01.FR.02", "S01", "S01.FR.10"]
+    assert tool.ids(text, "2.1-j") == ["OCPP-J:3.2", "OCPP-J:4.2.4"]
+    # 2.0.1 keeps the blocks A to P only.
+    assert tool.ids(text, "2.0.1") == ["FR.07"]
 
 
 def test_check_and_write_say_what_they_did(workdir):

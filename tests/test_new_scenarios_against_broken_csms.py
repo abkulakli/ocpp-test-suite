@@ -30,12 +30,15 @@ GARBAGE = {"unexpected": "garbage"}
 HOOK = Path(__file__).parent / "acceptance" / "hooks" / "fake_csms_call.sh"
 
 
+VERSION_DIR = {"1.6": "v16", "2.0.1": "v201", "2.1": "v21"}
+VERSIONS = tuple(VERSION_DIR)
+
+
 def scenarios(ocpp: str) -> dict[str, object]:
-    version = "v16" if ocpp == "1.6" else "v201"
-    return {s.id: s for s in load_scenarios(packaged_root(), version)}
+    return {s.id: s for s in load_scenarios(packaged_root(), VERSION_DIR[ocpp])}
 
 
-SCENARIOS = {"1.6": scenarios("1.6"), "2.0.1": scenarios("2.0.1")}
+SCENARIOS = {ocpp: scenarios(ocpp) for ocpp in VERSIONS}
 
 
 def profile(**hooks: str) -> Profile:
@@ -198,6 +201,22 @@ WIRE_CASES = [
 ]
 
 
+# OCPP 2.1 keeps these rules, so each 2.0.1 row has a 2.1 twin: the same CSMS fault, the v21 id.
+WIRE_CASES += [
+    ("2.1", scenario_id.replace("v201.", "v21.", 1), csms, expected)
+    for ocpp, scenario_id, csms, expected in WIRE_CASES
+    if ocpp == "2.0.1"
+]
+
+
+def test_every_wire_scenario_with_a_row_in_2_0_1_has_the_same_row_in_2_1():
+    rows = {(o, i) for o, i, _, _ in WIRE_CASES}
+    assert {i for o, i in rows if o == "2.1"} == {
+        i.replace("v201.", "v21.", 1) for o, i in rows if o == "2.0.1"
+    }
+    assert {i for o, i in rows if o == "2.1"} <= set(SCENARIOS["2.1"])
+
+
 @pytest.mark.parametrize(("ocpp", "scenario_id", "csms", "expected"), WIRE_CASES)
 async def test_a_wire_scenario_goes_red_on_the_csms_it_is_about(ocpp, scenario_id, csms, expected):
     correct = await verdict(ocpp, scenario_id)
@@ -206,14 +225,11 @@ async def test_a_wire_scenario_goes_red_on_the_csms_it_is_about(ocpp, scenario_i
     assert result.status == expected, (scenario_id, result.status, result.reason)
 
 
-@pytest.mark.parametrize("ocpp", ["1.6", "2.0.1"])
+@pytest.mark.parametrize("ocpp", VERSIONS)
 async def test_a_csms_that_stays_silent_on_an_unknown_message_type_passes(ocpp):
-    for scenario_id, csms in {
-        "1.6": [("v16.rpc.unknown_message_type", CsmsBehavior(malformed_reply="none"))],
-        "2.0.1": [("v201.rpc.unknown_message_type", CsmsBehavior(malformed_reply="none"))],
-    }[ocpp]:
-        result = await verdict(ocpp, scenario_id, csms)
-        assert result.status == "pass", result.reason
+    scenario_id = f"{VERSION_DIR[ocpp]}.rpc.unknown_message_type"
+    result = await verdict(ocpp, scenario_id, CsmsBehavior(malformed_reply="none"))
+    assert result.status == "pass", result.reason
 
 
 def hook_scenarios(ocpp: str) -> list[str]:
@@ -236,7 +252,7 @@ def shrunk(scenario):
 
 @pytest.mark.parametrize(
     ("ocpp", "scenario_id"),
-    [(o, i) for o in ("1.6", "2.0.1") for i in hook_scenarios(o)],
+    [(o, i) for o in VERSIONS for i in hook_scenarios(o)],
 )
 async def test_a_hook_scenario_fails_when_the_csms_never_makes_the_call(ocpp, scenario_id):
     scenario = shrunk(SCENARIOS[ocpp][scenario_id])
@@ -251,11 +267,11 @@ async def test_a_hook_scenario_fails_when_the_csms_never_makes_the_call(ocpp, sc
 
 @pytest.mark.parametrize(
     ("ocpp", "scenario_id"),
-    [(o, i) for o in ("1.6", "2.0.1") for i in hook_scenarios(o)],
+    [(o, i) for o in VERSIONS for i in hook_scenarios(o)],
 )
 async def test_a_hook_scenario_passes_when_the_csms_makes_the_call(ocpp, scenario_id, tmp_path):
     scenario = SCENARIOS[ocpp][scenario_id]
-    version = "v16" if ocpp == "1.6" else "v201"
+    version = VERSION_DIR[ocpp]
     from acceptance.common import HOOKS  # the hook name -> fake CSMS call table
 
     hooks = {}
@@ -291,6 +307,9 @@ NOT_REACHED_BY_THE_MUTATION = {
     "v201.remote_control.request_stop",
     "v201.provisioning.reset_on_idle",
     "v201.provisioning.reset_with_transaction",
+    "v21.remote_control.request_stop",
+    "v21.provisioning.reset_on_idle",
+    "v21.provisioning.reset_with_transaction",
 }
 
 
@@ -305,14 +324,14 @@ def awaits_with_a_match(ocpp: str) -> list[str]:
 
 @pytest.mark.parametrize(
     ("ocpp", "scenario_id"),
-    [(o, i) for o in ("1.6", "2.0.1") for i in awaits_with_a_match(o)],
+    [(o, i) for o in VERSIONS for i in awaits_with_a_match(o)],
 )
 async def test_a_hook_scenario_fails_when_the_csms_calls_with_the_wrong_target(
     ocpp, scenario_id, tmp_path
 ):
     """Same call, other connector, EVSE and parameter: the scenario's match must not accept it."""
     scenario = shrunk(SCENARIOS[ocpp][scenario_id])
-    version = "v16" if ocpp == "1.6" else "v201"
+    version = VERSION_DIR[ocpp]
     from acceptance.common import HOOKS
 
     hooks = {}

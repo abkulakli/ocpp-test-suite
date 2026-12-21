@@ -1,0 +1,18 @@
+id: v21.availability.status_notification_cycle
+title: Every connector state is acknowledged
+ocpp: "2.1"
+spec_refs: [G01]
+summary: The central system acknowledges a StatusNotification for each connector state a station can report, and the connector ends Available again.
+tags: [availability]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Reserved, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Unavailable, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Faulted, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}

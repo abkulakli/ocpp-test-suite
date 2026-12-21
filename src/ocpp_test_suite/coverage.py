@@ -23,8 +23,8 @@ README_START = "<!-- coverage:start -->"
 README_END = "<!-- coverage:end -->"
 
 #: The matrix file name of each OCPP version, inside the coverage directory.
-MATRIX_FILES = {"1.6": "v16.yaml", "2.0.1": "v201.yaml"}
-VERSION_TITLES = {"1.6": "OCPP 1.6", "2.0.1": "OCPP 2.0.1"}
+MATRIX_FILES = {"1.6": "v16.yaml", "2.0.1": "v201.yaml", "2.1": "v21.yaml"}
+VERSION_TITLES = {"1.6": "OCPP 1.6", "2.0.1": "OCPP 2.0.1", "2.1": "OCPP 2.1"}
 
 BLOCKS_16 = (
     "Operations (CP→CS)",
@@ -50,6 +50,13 @@ BLOCKS_201 = {
     "O": "O Display Message",
     "P": "P Data Transfer",
 }
+#: OCPP 2.1 keeps the blocks of 2.0.1 and adds three of its own.
+BLOCKS_21 = {
+    **BLOCKS_201,
+    "Q": "Q Bidirectional Power Transfer",
+    "R": "R DER Control",
+    "S": "S Battery Swapping",
+}
 GENERIC_BLOCK = "Generic requirements"
 OCPP_J_BLOCK = "OCPP-J"
 #: Rows shown below the total instead of inside it (they list only the sections a scenario cites,
@@ -58,9 +65,10 @@ OUTSIDE_TOTAL = frozenset({BLOCKS_16[2]})
 BLOCK_ORDER = {
     "1.6": BLOCKS_16,
     "2.0.1": (*BLOCKS_201.values(), GENERIC_BLOCK, OCPP_J_BLOCK),
+    "2.1": (*BLOCKS_21.values(), GENERIC_BLOCK, OCPP_J_BLOCK),
 }
 
-_USE_CASE = re.compile(r"^([A-P])\d{2}(\.FR\.\d{2})?$")
+_USE_CASE = re.compile(r"^([A-S])\d{2}(\.FR\.\d{2})?$")
 _GENERIC = re.compile(r"^FR\.\d{2}$")
 
 
@@ -122,7 +130,8 @@ def block_of(version: str, ref: str) -> str:
     if _GENERIC.match(ref):
         return GENERIC_BLOCK
     match = _USE_CASE.match(ref)
-    return BLOCKS_201[match.group(1)] if match else "Other"
+    blocks = BLOCKS_21 if version == "2.1" else BLOCKS_201
+    return blocks[match.group(1)] if match and match.group(1) in blocks else "Other"
 
 
 def cited_refs(scenarios: Iterable) -> set[str]:
@@ -170,7 +179,7 @@ def render_markdown(tables: dict[str, list[BlockRow]]) -> str:
         "A packaged scenario cites exactly the requirements it checks, so a requirement that "
         "binds only the charging station is never cited. "
         "Requirements marked not wire-testable are counted apart and left out of the totals. "
-        "In the OCPP 2.0.1 tables a use case and each of its functional requirements are "
+        "In the OCPP 2.0.1 and 2.1 tables a use case and each of its functional requirements are "
         "separate rows, so the totals count both. A row listed below a total is not part of it.",
     ]
     for version, rows in tables.items():

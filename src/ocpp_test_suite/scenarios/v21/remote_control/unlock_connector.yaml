@@ -1,0 +1,18 @@
+id: v21.remote_control.unlock_connector
+title: The central system can unlock a connector
+ocpp: "2.1"
+spec_refs: [F05]
+summary: After the trigger hook runs, the central system sends UnlockConnector for the EVSE connector and the station's answer is checked against the schema.
+tags: [remote_control, remote]
+requires: [hooks.unlock_connector]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: UnlockConnector
+    reply:
+      status: Unlocked
+  - trigger: unlock_connector
+  - await: UnlockConnector
+    within: 30s
+    match:
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
