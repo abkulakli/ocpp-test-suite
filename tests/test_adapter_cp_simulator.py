@@ -48,6 +48,8 @@ class Daemon:
         self.results: dict[str, object] = {}
         self.logs: list[dict] = []
         self.tool_errors: dict[str, str] = {}
+        #: Errors served once each, in order, before the call is answered normally.
+        self.error_queue: dict[str, list[str]] = {}
         self.rpc_methods: list[str] = []
         self.sse = False
         self.wrap: str | None = None
@@ -55,6 +57,8 @@ class Daemon:
         self.session: str | None = None
         self.session_seen: list[str | None] = []
         self.after: dict[str, list[dict]] = {}
+        #: Log entries added by successive calls of a tool, one list per call.
+        self.after_queue: dict[str, list[list[dict]]] = {}
         router.post(MCP).mock(side_effect=self._answer)
 
     def _reply(self, request, payload: dict) -> httpx.Response:
@@ -77,11 +81,22 @@ class Daemon:
             return httpx.Response(202)
         name, args = body["params"]["name"], body["params"]["arguments"]
         self.calls.append((name, args))
+        if name == "cp_delete":
+            self.logs = []  # the daemon keeps a log per station and drops it with the station
         self.logs.extend(self.after.get(name, []))
+        if self.after_queue.get(name):
+            self.logs.extend(self.after_queue[name].pop(0))
         key = f"{name}:{args.get('method')}" if name == "call_method" else name
+        if self.error_queue.get(name):
+            self.tool_errors[name] = self.error_queue[name].pop(0)
+            queued = True
+        else:
+            queued = False
         key = key if key in self.tool_errors else name
         if key in self.tool_errors:
             content = {"content": [{"type": "text", "text": self.tool_errors[key]}]}
+            if queued:
+                del self.tool_errors[name]
             content["isError"] = True
             return self._reply(request, {"jsonrpc": "2.0", "id": body["id"], "result": content})
         if name == "get_logs":
@@ -717,3 +732,74 @@ async def test_a_close_with_no_reason_still_names_one(daemon):
     daemon.logs = [entry("WebSocket closed: code=1006", "WebSocket")]
     with pytest.raises(AdapterSetupError, match="no reason given"):
         await make().open_station(SPEC)
+
+
+# --- a station id the CSMS has not yet released -------------------------------------------
+
+REFUSED = "connect_failed: Connection failed: code=1002 reason=Expected 101 status code"
+
+
+async def released(daemon, **kwargs) -> CpSimulatorAdapter:
+    """An adapter that has opened and closed CP-1, as it has between two scenarios."""
+    daemon.logs = connected_log()
+    adapter = make(**kwargs)
+    await adapter.close_station(await adapter.open_station(SPEC))
+    return adapter
+
+
+async def test_a_refused_connect_right_after_the_id_was_released_is_retried(daemon):
+    adapter = await released(daemon, settle_timeout=5)
+    creates = len(daemon.called("cp_create"))
+    daemon.error_queue["cp_connect"] = [REFUSED, REFUSED]
+    daemon.after["cp_connect"] = connected_log()
+    assert await adapter.open_station(SPEC) == "CP-1"
+    assert len(daemon.called("cp_create")) - creates == 3
+    # every refused attempt's station is removed before the next one is created
+    assert len(daemon.called("cp_delete")) == 3
+
+
+async def test_a_handshake_close_event_right_after_the_id_was_released_is_retried(daemon):
+    adapter = await released(daemon, settle_timeout=5)
+    creates = len(daemon.called("cp_create"))
+    refusal = entry(
+        "WebSocket closed: code=1006, reason=server rejected WebSocket connection: HTTP 401"
+    )
+    daemon.after_queue["cp_connect"] = [[refusal], connected_log()]
+    assert await adapter.open_station(SPEC) == "CP-1"
+    assert len(daemon.called("cp_create")) - creates == 2
+
+
+async def test_the_connect_retry_is_bounded_by_the_settle_timeout(daemon):
+    adapter = await released(daemon, settle_timeout=0.05, poll_interval=0.01)
+    daemon.tool_errors["cp_connect"] = REFUSED
+    creates = len(daemon.called("cp_create"))
+    with pytest.raises(AdapterSetupError, match="Expected 101"):
+        await adapter.open_station(SPEC)
+    assert len(daemon.called("cp_create")) - creates >= 2
+
+
+async def test_a_first_refused_connect_is_not_retried(daemon):
+    daemon.tool_errors["cp_connect"] = REFUSED
+    with pytest.raises(AdapterSetupError, match="Expected 101"):
+        await make(settle_timeout=5).open_station(SPEC)
+    assert len(daemon.called("cp_create")) == 1
+
+
+async def test_other_connect_failures_are_not_retried_even_for_a_released_id(daemon):
+    adapter = await released(daemon, settle_timeout=5)
+    creates = len(daemon.called("cp_create"))
+    daemon.tool_errors["cp_connect"] = "connect_failed: Connection failed: code=1006 reason=refused"
+    with pytest.raises(AdapterSetupError, match="refused"):
+        await adapter.open_station(SPEC)
+    assert len(daemon.called("cp_create")) - creates == 1
+
+
+async def test_a_station_deleted_after_a_failed_open_counts_as_released(daemon):
+    daemon.tool_errors["cp_connect"] = "connect_failed: nope"
+    adapter = make(settle_timeout=5)
+    with pytest.raises(AdapterSetupError):
+        await adapter.open_station(SPEC)
+    del daemon.tool_errors["cp_connect"]
+    daemon.after["cp_connect"] = connected_log()
+    daemon.error_queue["cp_connect"] = [REFUSED]
+    assert await adapter.open_station(SPEC) == "CP-1"
