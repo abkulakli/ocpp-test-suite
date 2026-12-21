@@ -23,3 +23,10 @@
     CitrineOS answers a truncated frame with a CallError whose code is InternalError. The
     scenario accepts the format and protocol error codes that OCPP-J 4.2.3 lists for a frame
     that cannot be parsed. The connection stays usable afterwards.
+
+- scenario: v21.rpc.malformed_frame
+  csms: "CitrineOS 2.1.0"
+  reason: >-
+    CitrineOS answers a truncated frame with a CallError whose code is InternalError, as it does
+    over OCPP 2.0.1. The scenario accepts the format and protocol error codes that OCPP-J 4.2.3
+    lists for a frame that cannot be parsed. The connection stays usable afterwards.

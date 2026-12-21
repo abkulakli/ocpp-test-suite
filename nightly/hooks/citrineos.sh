@@ -1,12 +1,14 @@
 #!/bin/sh
-# Trigger hooks for CitrineOS (OCPP 2.0.1). Each hook asks CitrineOS's REST API to send one
+# Trigger hooks for CitrineOS (OCPP 2.0.1 and 2.1). Each hook asks CitrineOS's REST API to send one
 # CSMS request to the charge point; the profile in nightly/profiles/citrineos.yaml calls this
 # script.
 #
 #   nightly/hooks/citrineos.sh <hook name>
 #
 # Inputs from ocpp-test: OCPP_CP_ID, OCPP_EVSE_ID, OCPP_CONNECTOR_ID, OCPP_ID_TOKEN,
-# OCPP_TRANSACTION_ID. Optional input from you: CITRINEOS_API (default http://127.0.0.1:18080).
+# OCPP_TRANSACTION_ID. Optional input from you: CITRINEOS_API (default http://127.0.0.1:18080)
+# and CITRINEOS_OCPP, the OCPP version whose REST routes are called: 2.0.1 (default) or 2.1.
+# The 2.1 profile sets it on every hook.
 #
 # CitrineOS answers "sent" as soon as it has written the call to the station's socket, not when
 # the station replied, so this script returns at that point; the suite then waits for the call
@@ -19,6 +21,11 @@ cp=${OCPP_CP_ID:?OCPP_CP_ID is set by ocpp-test}
 evse=${OCPP_EVSE_ID:-1}
 connector=${OCPP_CONNECTOR_ID:-1}
 tenant=1
+ocpp=${CITRINEOS_OCPP:-2.0.1}
+case "$ocpp" in
+  2.0.1|2.1) ;;
+  *) echo "citrineos.sh: CITRINEOS_OCPP must be 2.0.1 or 2.1, got '$ocpp'" >&2; exit 2 ;;
+esac
 
 case "$hook" in
   request_start)
@@ -81,7 +88,7 @@ esac
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
 code=$(curl -sS -m 20 -o "$out" -w '%{http_code}' -H 'Content-Type: application/json' -d "$body" \
-  "$base/ocpp/2.0.1/$path?identifier=$cp&tenantId=$tenant") || {
+  "$base/ocpp/$ocpp/$path?identifier=$cp&tenantId=$tenant") || {
   echo "citrineos.sh: $path: no answer from $base" >&2
   exit 1
 }

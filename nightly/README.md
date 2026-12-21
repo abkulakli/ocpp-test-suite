@@ -1,6 +1,6 @@
 # Examples: running the suite against your own central system
 
-This folder shows how to run the suite against a central system on your own machine. It uses two open-source ones as examples: SteVe for OCPP 1.6J and CitrineOS for OCPP 2.0.1. They show that the suite works with any central system, so the same steps apply to yours. They are not a conformance gate. SimItNow, the simulator the shipped adapter drives, runs in the cloud, so each run needs a tunnel from a public address to the local central system. The steps below are one run per central system.
+This folder shows how to run the suite against a central system on your own machine. It uses two open-source ones as examples: SteVe for OCPP 1.6J and CitrineOS for OCPP 2.0.1 and 2.1. They show that the suite works with any central system, so the same steps apply to yours. They are not a conformance gate. SimItNow, the simulator the shipped adapter drives, runs in the cloud, so each run needs a tunnel from a public address to the local central system. The steps below are one run per central system.
 
 Nothing here opens a tunnel or starts a container by itself. A tunnel exposes a local central system to the internet, so you start it only for the run and stop it right after.
 
@@ -15,7 +15,7 @@ The results of the run with these two examples are in [docs/e2e-phase1.md](../do
 | `citrineos/docker-compose.yml` | CitrineOS 2.1.0 (image `ghcr.io/citrineos/citrineos-server:v2.1.0`), RabbitMQ and PostGIS, pinned by digest. |
 | `citrineos/seed.sh` | Adds the valid identifier token to the CitrineOS database. |
 | `citrineos/count_messages.sh` | Counts the frames CitrineOS stored for a charge point id. |
-| `profiles/steve.yaml`, `profiles/citrineos.yaml` | One profile per central system: tokens, station identity and hooks. |
+| `profiles/steve.yaml`, `profiles/citrineos.yaml`, `profiles/citrineos-21.yaml` | One profile per central system and OCPP version: tokens, station identity and hooks. The 2.1 profile sets `CITRINEOS_OCPP=2.1` on every hook, so the hooks call CitrineOS's 2.1 routes. |
 | `hooks/steve.sh`, `hooks/citrineos.sh` | The trigger hooks. Each one calls the central system's own REST API. |
 | `check_handshake.sh` | Checks that a WebSocket endpoint completes the OCPP handshake. |
 | `known_deviations.yaml` | Scenarios that fail because of the central system, with a reason and, when one exists, an issue link. |
@@ -23,8 +23,8 @@ The results of the run with these two examples are in [docs/e2e-phase1.md](../do
 | Central system | OCPP | Host port | What is on it |
 | --- | --- | --- | --- |
 | SteVe | 1.6J | `127.0.0.1:18180` | Web page, REST API and the WebSocket, all on one port. |
-| CitrineOS | 2.0.1 | `127.0.0.1:18081` | The OCPP WebSocket (security profile 0). This is the port to tunnel. |
-| CitrineOS | 2.0.1 | `127.0.0.1:18080` | REST API. **Never tunnel this port.** It runs without authentication. |
+| CitrineOS | 2.0.1 and 2.1 | `127.0.0.1:18081` | The OCPP WebSocket (security profile 0). This is the port to tunnel. |
+| CitrineOS | 2.0.1 and 2.1 | `127.0.0.1:18080` | REST API. **Never tunnel this port.** It runs without authentication. |
 
 Both ports are bound to the loopback address, so only the tunnel makes a central system reachable from outside.
 
@@ -121,6 +121,32 @@ The first start downloads the images. After that, SteVe takes about two minutes 
 
    The station adds its own id to the URL, so CitrineOS sees `/OTSCIT201`. If the simulator does not accept a URL without a path, use `wss://PUBLIC_HOST/` and note the finding.
 
+## Run: CitrineOS, OCPP 2.1
+
+CitrineOS serves OCPP 2.1 on the same two ports, so steps 1 and 2 of the OCPP 2.0.1 run above apply unchanged. CitrineOS records the OCPP version of the first connection of a charge point id, so use another id for 2.1 than for 2.0.1.
+
+1. Check the handshake with a throwaway id. The command should print `status=101 subprotocol=ocpp2.1`:
+
+   ```bash
+   nightly/check_handshake.sh ws://127.0.0.1:18081/HANDSHAKE-21-LOCAL ocpp2.1
+   ```
+
+2. Run the suite with the 2.1 profile. The example uses the `ocpp-cp-simulator` adapter on the same Docker network as CitrineOS, so no tunnel is needed. Start the daemon on that network, then point the adapter at it:
+
+   ```bash
+   docker run -d --name ocpp21-sim --network ots-citrineos_default -p 127.0.0.1:9711:9700 \
+     ghcr.io/shiv3/ocpp-cp-simulator:latest
+   export OCPP_CP_SIMULATOR_URL=http://127.0.0.1:9711
+   ocpp-test run --simulator ocpp-cp-simulator \
+     --csms-url ws://citrine:8081 \
+     --cp-id OTSCIT21 --ocpp 2.1 \
+     --profile nightly/profiles/citrineos-21.yaml \
+     --junit reports/citrineos-21.xml --html reports/citrineos-21.html
+   docker rm -f ocpp21-sim
+   ```
+
+   With the hosted adapter, tunnel port `18081` as in the 2.0.1 run and use `--csms-url wss://PUBLIC_HOST`.
+
 ## Opening a tunnel
 
 Start the tunnel only when the central system is up and the handshake works locally, and only for the run. The tunnel is a separate terminal; leave it running until the run ends.
@@ -147,7 +173,7 @@ cloudflared tunnel --url http://127.0.0.1:18081      # CitrineOS
 
 It prints an address ending in `.trycloudflare.com`. That host name is `PUBLIC_HOST`.
 
-Both tunnels pass WebSocket upgrades and the `ocpp1.6` and `ocpp2.0.1` subprotocol headers. A new run usually means a new address, so repeat the handshake check each time. For the general rules (exposure, TLS, subprotocol), see [docs/tunnel.md](../docs/tunnel.md).
+Both tunnels pass WebSocket upgrades and the `ocpp1.6`, `ocpp2.0.1` and `ocpp2.1` subprotocol headers. A new run usually means a new address, so repeat the handshake check each time. For the general rules (exposure, TLS, subprotocol), see [docs/tunnel.md](../docs/tunnel.md).
 
 What the tunnel exposes:
 
@@ -199,7 +225,7 @@ If you keep a results page, put the numbers there.
 | What you see | What it means |
 | --- | --- |
 | `check_handshake.sh` prints `status=404` | SteVe does not know the charge point id. Run `nightly/steve/seed.sh`. |
-| `check_handshake.sh` prints `status=401` on CitrineOS | CitrineOS still holds an earlier connection of the same id. Wait a second and retry. If the suite hits this between two scenarios, the reconnect delay is too short for this central system: note it with your results. |
+| `check_handshake.sh` prints `status=401` on CitrineOS | CitrineOS still holds an earlier connection of the same id. Wait a few seconds and retry. Both shipped adapters retry a refusal of this kind between two scenarios, within their settle timeout; if a run still stops with it, the central system needs longer: note it with your results. |
 | Registration is never answered on a tunnel | Check the tunnel's own log first, then the handshake through it. |
 | A SteVe hook exits 1 with `No stations are eligible` | The station is not connected at that moment. |
 | A CitrineOS hook exits 1 with `No connection found` | The same. |

@@ -1,0 +1,41 @@
+# Profile for the CitrineOS rig (OCPP 2.1). The same rig as citrineos.yaml; the hooks call the
+# 2.1 REST routes of CitrineOS. Run `ocpp-test` from the repository root: the
+# hooks are relative paths. Setup: nightly/README.md.
+station:
+  vendor: OpenOCPPTest
+  model: VirtualCP
+  serial: OTS-CITRINE-21
+
+# CitrineOS accepts only hexadecimal ISO14443 tokens (8 or 14 characters). nightly/citrineos/seed.sh
+# adds the valid one; the invalid one is well-formed and unknown, which CitrineOS answers with
+# Unknown.
+id_tokens:
+  valid: A1B2C3D4
+  invalid: 0BADF00D
+id_token_type: ISO14443
+
+connector_id: 1
+evse_id: 1
+expected_boot_status: Accepted
+
+default_timeout: 10
+hooks_timeout: 30
+
+hooks:
+  request_start: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh request_start
+  request_stop: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh request_stop
+  reset_on_idle: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh reset_on_idle
+  reset_with_transaction: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh reset_with_transaction
+  get_variables: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh get_variables
+  set_variables: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh set_variables
+  trigger_status_notification: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh trigger_status_notification
+  change_availability_inoperative: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh change_availability_inoperative
+  change_availability_operative: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh change_availability_operative
+  clear_cache: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh clear_cache
+  unlock_connector: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh unlock_connector
+  data_transfer: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh data_transfer
+  get_local_list_version: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh get_local_list_version
+  trigger_heartbeat: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh trigger_heartbeat
+  get_base_report: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh get_base_report
+  get_composite_schedule: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh get_composite_schedule
+  get_log: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh get_log
