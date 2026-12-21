@@ -574,7 +574,7 @@ def test_the_coverage_docs_say_a_requirement_needs_the_csms_side_checked():
     rule = "only when a scenario checks the CSMS's behavior"
     assert rule in render_markdown({})
     assert rule in (repo / "README.md").read_text(encoding="utf-8")
-    for name in ("v16.yaml", "v201.yaml"):
+    for name in ("v16.yaml", "v201.yaml", "v21.yaml"):
         header = (repo / "coverage" / name).read_text(encoding="utf-8").split("requirements:")[0]
         assert rule in " ".join(header.replace("# ", " ").split()), name
     guide = (repo / "docs" / "writing-scenarios.md").read_text(encoding="utf-8")

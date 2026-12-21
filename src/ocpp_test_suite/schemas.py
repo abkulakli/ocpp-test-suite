@@ -1,11 +1,11 @@
 """Validate OCPP message payloads against the bundled JSON schemas.
 
-The schemas live in ``schemas/v16`` and ``schemas/v201`` next to this module. They are copied
-from the MIT-licensed ``ocpp`` package by ``tools/sync_schemas.py`` and attributed in
-``NOTICE``; the ``ocpp`` package itself is not needed at runtime.
+The schemas live in ``schemas/v16``, ``schemas/v201`` and ``schemas/v21`` next to this module.
+They are copied from the MIT-licensed ``ocpp`` package by ``tools/sync_schemas.py`` and
+attributed in ``NOTICE``; the ``ocpp`` package itself is not needed at runtime.
 
 File names follow the source package: OCPP 1.6 uses ``<Action>.json`` for a request and
-``<Action>Response.json`` for a response; OCPP 2.0.1 uses ``<Action>Request.json`` and
+``<Action>Response.json`` for a response; OCPP 2.0.1 and 2.1 use ``<Action>Request.json`` and
 ``<Action>Response.json``.
 """
 
@@ -21,14 +21,16 @@ from jsonschema import Draft6Validator
 
 _ROOT = Path(__file__).with_name("schemas")
 _ACTION = re.compile(r"[A-Za-z0-9]+")
-_DIRS = {"1.6": "v16", "v16": "v16", "2.0.1": "v201", "v201": "v201"}
+_DIRS = {"1.6": "v16", "v16": "v16", "2.0.1": "v201", "v201": "v201", "2.1": "v21", "v21": "v21"}
 
 
 def _version_dir(version: str) -> str:
     try:
         return _DIRS[version]
     except KeyError:
-        raise ValueError(f"unsupported OCPP version {version!r}; use '1.6' or '2.0.1'") from None
+        raise ValueError(
+            f"unsupported OCPP version {version!r}; use '1.6', '2.0.1' or '2.1'"
+        ) from None
 
 
 def _file_name(vdir: str, action: str, kind: str) -> str:

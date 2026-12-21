@@ -1,9 +1,9 @@
 """Load scenario YAML files into :class:`~ocpp_test_suite.model.Scenario` objects.
 
-Layout: ``<root>/<vdir>/**/*.yaml`` (or ``.yml``) where ``vdir`` is ``v16`` (OCPP 1.6) or ``v201``
-(OCPP 2.0.1). Files below a ``_fragments`` directory are not scenarios; they hold step lists
-that scenarios pull in with ``include: _fragments/<file>.yaml`` (a path relative to
-``<root>/<vdir>/``).
+Layout: ``<root>/<vdir>/**/*.yaml`` (or ``.yml``) where ``vdir`` is ``v16`` (OCPP 1.6), ``v201``
+(OCPP 2.0.1) or ``v21`` (OCPP 2.1). Files below a ``_fragments`` directory are not scenarios;
+they hold step lists that scenarios pull in with ``include: _fragments/<file>.yaml`` (a path
+relative to ``<root>/<vdir>/``).
 
 Every problem in a user-supplied file raises :class:`ScenarioFileError`, which names the file
 and, for step problems, the step as ``steps[<index>]`` (0-based). It is a
@@ -46,8 +46,8 @@ FRAGMENTS_DIR = "_fragments"
 _SUFFIXES = ("*.yaml", "*.yml")
 
 #: Version directory name -> the ``ocpp`` value scenarios in it must declare.
-VERSION_DIRS = {"v16": "1.6", "v201": "2.0.1"}
-_ALIASES = {"1.6": "v16", "2.0.1": "v201"}
+VERSION_DIRS = {"v16": "1.6", "v201": "2.0.1", "v21": "2.1"}
+_ALIASES = {"1.6": "v16", "2.0.1": "v201", "2.1": "v21"}
 
 #: Step kind keys, in the order used to describe them in messages.
 STEP_KINDS = (
@@ -282,8 +282,8 @@ def load_scenarios(
 ) -> list[Scenario]:
     """Load the scenarios of one OCPP version from ``<root>/<vdir>/``, sorted by id.
 
-    ``version`` is the directory name (``v16``, ``v201``) or the OCPP version (``1.6``,
-    ``2.0.1``). ``select`` keeps scenarios whose id contains any of the given substrings;
+    ``version`` is the directory name (``v16``, ``v201``, ``v21``) or the OCPP version (``1.6``,
+    ``2.0.1``, ``2.1``). ``select`` keeps scenarios whose id contains any of the given substrings;
     ``tags`` keeps scenarios that carry all of the given tags. Every file is validated even
     when it is filtered out, so a broken file is never silently ignored.
     """

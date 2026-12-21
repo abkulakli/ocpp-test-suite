@@ -24,11 +24,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # One charge point id per version, so the two jobs never connect as the same station.
+          # One charge point id per version, so the jobs never connect as the same station.
           - ocpp: "1.6"
             cp-id: CI-TEST-16
           - ocpp: "2.0.1"
             cp-id: CI-TEST-201
+          - ocpp: "2.1"
+            cp-id: CI-TEST-21
     steps:
       - uses: actions/checkout@v4 # only needed for the profile file
 

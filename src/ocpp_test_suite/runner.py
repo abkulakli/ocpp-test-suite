@@ -32,16 +32,16 @@ class RunOutcome:
 
 
 def packaged_root() -> Path:
-    """The scenario root shipped inside the package (it holds ``v16/`` and ``v201/``)."""
+    """The scenario root shipped inside the package (it holds ``v16/``, ``v201/`` and ``v21/``)."""
     return Path(str(resources.files("ocpp_test_suite").joinpath("scenarios")))
 
 
 def _checked_dir(root: Path) -> Path:
-    """A ``--scenarios-dir`` that exists and holds ``v16/`` or ``v201/``, or a SetupError."""
+    """A ``--scenarios-dir`` that exists and holds a version folder, or a SetupError."""
     if not root.is_dir():
         raise SetupError(f"Scenarios directory not found: {root}")
     if not any((root / vdir).is_dir() for vdir in VERSION_DIRS):
-        raise SetupError(f"Scenarios directory {root} has no v16/ or v201/ subdirectory")
+        raise SetupError(f"Scenarios directory {root} has no v16/, v201/ or v21/ subdirectory")
     return root
 
 

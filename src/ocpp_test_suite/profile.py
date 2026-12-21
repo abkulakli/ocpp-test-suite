@@ -11,7 +11,8 @@ import yaml
 
 from ocpp_test_suite.adapters import SetupError
 
-#: The token types OCPP 2.0.1 allows in an ``idToken`` (``IdTokenEnumType``).
+#: The token types OCPP 2.0.1 allows in an ``idToken`` (``IdTokenEnumType``). OCPP 2.1 takes any
+#: string of up to 20 characters, but the same names work there.
 ID_TOKEN_TYPES = (
     "Central",
     "eMAID",
@@ -41,7 +42,7 @@ class Profile:
     hooks: dict[str, str] = field(default_factory=dict)
     hooks_timeout: float = 30.0
     security_profile: int = 0
-    #: The ``type`` of every ``idToken`` the OCPP 2.0.1 scenarios send.
+    #: The ``type`` of every ``idToken`` the OCPP 2.0.1 scenarios send (2.0.1 and 2.1).
     id_token_type: str = "ISO14443"
 
     def context(self) -> dict[str, Any]:

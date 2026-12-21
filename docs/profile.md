@@ -10,9 +10,9 @@ A profile describes the station the suite simulates and the CSMS it talks to. Pa
 | --- | --- | --- |
 | `station` | vendor `OpenOCPPTest`, model `VirtualCP`, serial `OTS-0001` | Identity sent in the registration message. Set `vendor`, `model` and `serial`; keys you leave out keep the default. |
 | `id_tokens` | none | Named identifier tokens. The packaged scenarios use `valid` and `invalid`; add more for your own scenarios. See below. |
-| `id_token_type` | `ISO14443` | The `type` of every `idToken` the OCPP 2.0.1 scenarios send. One of `Central`, `eMAID`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `MacAddress`, `NoAuthorization`. OCPP 1.6 has no token types and ignores it. |
+| `id_token_type` | `ISO14443` | The `type` of every `idToken` the OCPP 2.0.1 and 2.1 scenarios send. One of `Central`, `eMAID`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `MacAddress`, `NoAuthorization`. OCPP 1.6 has no token types and ignores it. |
 | `connector_id` | `1` | Connector the scenarios use. |
-| `evse_id` | `1` | EVSE the OCPP 2.0.1 scenarios use. |
+| `evse_id` | `1` | EVSE the OCPP 2.0.1 and 2.1 scenarios use. |
 | `expected_boot_status` | `Accepted` | The registration status that counts as success. See below. |
 | `default_timeout` | `5` | Seconds a step waits for the CSMS to answer when the scenario sets no limit. |
 | `hooks` | none | Trigger hooks, by name. See below. |
@@ -30,7 +30,7 @@ A scenario lists what it needs in `requires` (for example `id_token.valid` or `h
 `id_tokens.invalid` must be a token your CSMS will refuse. The authorize-invalid scenario passes when the CSMS answers with one of these statuses:
 
 - OCPP 1.6: `Invalid`, `Blocked` or `Expired`.
-- OCPP 2.0.1: `Invalid`, `Unknown`, `Blocked` or `Expired`.
+- OCPP 2.0.1 and 2.1: `Invalid`, `Unknown`, `Blocked` or `Expired`.
 
 Any other status, `Accepted` included, fails the scenario. Pick a string that cannot belong to a real user.
 
@@ -93,7 +93,7 @@ OCPP 1.6:
 | `get_composite_schedule` | GetCompositeSchedule for the connector |
 | `get_diagnostics` | GetDiagnostics with an upload location |
 
-OCPP 2.0.1:
+OCPP 2.0.1 and 2.1 (the OCPP 2.1 scenarios use the same hooks, so one profile serves both when the commands do not depend on the version):
 
 | Hook | The CSMS should then send |
 | --- | --- |
@@ -115,11 +115,11 @@ OCPP 2.0.1:
 | `get_composite_schedule` | GetCompositeSchedule for the EVSE |
 | `get_log` | GetLog with an upload location |
 
-The two OCPP 2.0.1 reset hooks may send either reset type. The OCPP 1.6 reset hooks send the type their name says.
+The two OCPP 2.0.1 and 2.1 reset hooks may send either reset type. The OCPP 1.6 reset hooks send the type their name says.
 
 ### Remote stop
 
-The OCPP 1.6 `remote_stop` hook and the OCPP 2.0.1 `request_stop` hook must use `OCPP_TRANSACTION_ID`. The scenario checks that the CSMS asks to stop the transaction the suite started, so a hook that stops "the latest transaction" or a hard-coded id fails it.
+The OCPP 1.6 `remote_stop` hook and the OCPP 2.0.1 and 2.1 `request_stop` hook must use `OCPP_TRANSACTION_ID`. The scenario checks that the CSMS asks to stop the transaction the suite started, so a hook that stops "the latest transaction" or a hard-coded id fails it.
 
 ```yaml
 hooks:

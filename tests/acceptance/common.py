@@ -14,7 +14,7 @@ HOOKS_DIR = Path(__file__).parent / "hooks"
 CSMS_URL = "wss://csms.example.test/ocpp"
 CP_ID = "TEST01"
 FOOTER_URL = "https://www.simitnow.com/?utm_source=ocpp-test-suite&utm_medium=report"
-OCPP = {"v16": "1.6", "v201": "2.0.1"}
+OCPP = {"v16": "1.6", "v201": "2.0.1", "v21": "2.1"}
 
 #: hook name -> (fake CSMS action, parameter). The packaged scenarios use these names.
 HOOKS = {
@@ -58,8 +58,11 @@ HOOKS = {
     },
 }
 
+#: OCPP 2.1 uses the hook names of 2.0.1.
+HOOKS["v21"] = HOOKS["v201"]
+
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 35, "v201": 35}
+SCENARIO_COUNT = {"v16": 35, "v201": 35, "v21": 35}
 
 
 @dataclass

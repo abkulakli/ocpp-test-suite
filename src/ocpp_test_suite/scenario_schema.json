@@ -8,11 +8,11 @@
   "properties": {
     "id": {
       "type": "string",
-      "pattern": "^v(16|201)\\.[a-z0-9_]+\\.[a-z0-9_]+$",
-      "description": "<v16|v201>.<group>.<name>, lower case"
+      "pattern": "^v(16|201|21)\\.[a-z0-9_]+\\.[a-z0-9_]+$",
+      "description": "<v16|v201|v21>.<group>.<name>, lower case"
     },
     "title": { "type": "string", "minLength": 1 },
-    "ocpp": { "enum": ["1.6", "2.0.1"] },
+    "ocpp": { "enum": ["1.6", "2.0.1", "2.1"] },
     "spec_refs": {
       "type": "array",
       "minItems": 1,

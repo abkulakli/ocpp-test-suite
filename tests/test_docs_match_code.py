@@ -85,7 +85,7 @@ def test_the_pip_quickstart_names_the_real_flags_and_a_known_version():
     run = next(c for c in _bash_commands(pip_block) if c[:2] == ["ocpp-test", "run"])
     flags = {a for a in run if a.startswith("--")}
     assert flags == {"--csms-url", "--cp-id", "--ocpp"}
-    assert run[run.index("--ocpp") + 1] in ("1.6", "2.0.1")
+    assert run[run.index("--ocpp") + 1] in ("1.6", "2.0.1", "2.1")
 
 
 def test_the_docker_quickstart_mounts_the_images_working_directory():

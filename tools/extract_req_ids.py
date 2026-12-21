@@ -5,6 +5,8 @@ Nothing read from it is stored except the ids this tool prints.
 
     python tools/extract_req_ids.py spec.txt --version 2.0.1      # B01, B01.FR.01, FR.01 ...
     python tools/extract_req_ids.py spec.txt --version 2.0.1-j    # OCPP-J:4.2.3 ...
+    python tools/extract_req_ids.py spec.txt --version 2.1        # B01, Q01.FR.01, FR.07 ...
+    python tools/extract_req_ids.py spec.txt --version 2.1-j      # OCPP-J:4.2.3 ...
     python tools/extract_req_ids.py spec.txt --version 1.6        # 1.6:4.1, 1.6:5.3 ...
     python tools/extract_req_ids.py spec.txt --version 1.6-j      # 1.6J:4.2.3 ...
 
@@ -13,6 +15,8 @@ Which sections count as requirements is a choice made here and nowhere else:
 * ``2.0.1``: use case ids (``B01``) from the table of contents, requirement ids
   (``B01.FR.02``, ``FR.03``) from the rows that define them. An id that is only named in a
   cross-reference list (one such id exists) is not listed.
+* ``2.1`` reads the same way and also takes the blocks Q, R and S that 2.1 adds. ``2.1-j``
+  reads the OCPP-J guide of 2.1 like ``2.0.1-j``.
 * ``2.0.1-j`` and ``1.6-j``: numbered sections of chapters 3 and up (1.6-j: 3 to 7).
 * ``1.6``: numbered sections of the operations chapters 4 and 5, plus the data type section
   numbers in ``EXTRA_1_6`` that a scenario cites.
@@ -27,9 +31,9 @@ from pathlib import Path
 
 #: A requirement is defined where its id starts a table row. An id that only appears inside a
 #: sentence or a cross-reference list is not a requirement of its own and is not listed.
-FR_ID = re.compile(r"^\s*([A-P]\d{2}\.FR\.\d{2})(?:\s|$)", re.MULTILINE)
+FR_ID = re.compile(r"^\s*([A-S]\d{2}\.FR\.\d{2})(?:\s|$)", re.MULTILINE)
 GENERIC_FR_ID = re.compile(r"^\s*(FR\.\d{2})(?:\s|$)", re.MULTILINE)
-USE_CASE_TOC = re.compile(r"^\s*([A-P]\d{2}) - \S")
+USE_CASE_TOC = re.compile(r"^\s*([A-S]\d{2}) - \S")
 #: A numbered section heading, in the table of contents or in the body.
 SECTION = re.compile(r"^\s*(\d+(?:\.\d+)+)\.?\s+[A-Z]")
 TOP_SECTION = re.compile(r"^(\d+)\.\s+[A-Z]")
@@ -42,11 +46,13 @@ def _sort_key(section: str) -> tuple[int, ...]:
     return tuple(int(part) for part in section.split("."))
 
 
-def part2_ids(text: str) -> list[str]:
+def part2_ids(text: str, last_block: str = "P") -> list[str]:
+    """Use case, requirement and generic ids; blocks run from A to ``last_block``."""
     use_cases = {m.group(1) for line in text.splitlines() if (m := USE_CASE_TOC.match(line))}
     fr_ids = set(FR_ID.findall(text))
     generic = set(GENERIC_FR_ID.findall(text))
-    return sorted(use_cases | fr_ids | generic)
+    found = use_cases | fr_ids | generic
+    return sorted(i for i in found if i.startswith("FR.") or i[0] <= last_block)
 
 
 def sections(text: str, chapters: range) -> list[str]:
@@ -61,7 +67,9 @@ def sections(text: str, chapters: range) -> list[str]:
 def ids(text: str, version: str) -> list[str]:
     if version == "2.0.1":
         return part2_ids(text)
-    if version == "2.0.1-j":
+    if version == "2.1":
+        return part2_ids(text, "S")
+    if version in ("2.0.1-j", "2.1-j"):
         return [f"OCPP-J:{s}" for s in sections(text, range(3, 10))]
     if version == "1.6-j":
         return [f"1.6J:{s}" for s in sections(text, range(3, 8))]
@@ -74,7 +82,8 @@ def ids(text: str, version: str) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("spec", type=Path, help="text of the specification (pdftotext -layout)")
-    parser.add_argument("--version", required=True, choices=["1.6", "1.6-j", "2.0.1", "2.0.1-j"])
+    versions = ["1.6", "1.6-j", "2.0.1", "2.0.1-j", "2.1", "2.1-j"]
+    parser.add_argument("--version", required=True, choices=versions)
     args = parser.parse_args(argv)
     for requirement in ids(args.spec.read_text(encoding="utf-8"), args.version):
         print(requirement)

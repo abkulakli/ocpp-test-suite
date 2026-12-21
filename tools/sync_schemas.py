@@ -13,7 +13,7 @@ import shutil
 import sys
 from pathlib import Path
 
-VERSIONS = ("v16", "v201")
+VERSIONS = ("v16", "v201", "v21")
 ROOT = Path(__file__).resolve().parent.parent
 DEST = ROOT / "src" / "ocpp_test_suite" / "schemas"
 NOTICE = ROOT / "NOTICE"

@@ -139,6 +139,16 @@ def test_required_inputs_only(invoke):
     ]
 
 
+def test_the_ocpp_input_passes_2_1_on_and_the_cli_accepts_it(invoke):
+    proc, args = invoke({**REQUIRED, "ocpp": "2.1"})
+    assert proc.returncode == 0, proc.stderr
+    assert args[args.index("--ocpp") + 1] == "2.1"
+    choices = _run_params()["--ocpp"].type.choices
+    assert "2.1" in choices
+    description = ACTION["inputs"]["ocpp"]["description"]
+    assert all(version in description for version in choices)
+
+
 def test_empty_optional_inputs_add_no_flags(invoke):
     inputs = {**REQUIRED, **{name: "" for name in FLAGS if name not in REQUIRED}}
     proc, args = invoke(inputs)

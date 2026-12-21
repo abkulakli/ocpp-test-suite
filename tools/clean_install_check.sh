@@ -37,8 +37,8 @@ cli="$work/venv/bin/ocpp-test"
 step "--version"
 "$cli" --version | grep -q '^ocpp-test [0-9]' || fail "--version does not print the version"
 
-step "the packaged scenarios are found, for both OCPP versions"
-for version in 1.6 2.0.1; do
+step "the packaged scenarios are found, for every OCPP version"
+for version in 1.6 2.0.1 2.1; do
   count=$("$cli" list --ocpp "$version" | grep -c '^v' || true)
   [ "$count" -ge 30 ] || fail "list --ocpp $version shows only $count scenarios"
 done

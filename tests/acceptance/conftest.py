@@ -7,7 +7,7 @@ the module at call time (``adapters.load_adapter(name)``), not import it by name
 
 Contracts these specs pin for the code that comes later:
 
-* Scenario ids look like ``<v16|v201>.<group>.<name>``; JUnit ``<testcase name=...>`` is the
+* Scenario ids look like ``<v16|v201|v21>.<group>.<name>``; JUnit ``<testcase name=...>`` is the
   scenario id, a failure is a ``<failure>`` child, a skip a ``<skipped message=...>`` child,
   a warning a pass whose ``<system-out>`` starts with ``WARN``.
 * Setup errors print ``Setup error: <message>`` and exit 2, with no usage text.

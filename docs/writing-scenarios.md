@@ -13,9 +13,11 @@ my-scenarios/
       boot.yaml
   v201/
     ...
+  v21/
+    ...
 ```
 
-Run them next to the packaged ones with `--scenarios-dir my-scenarios`. The folder must hold `v16/`, `v201/` or both. Files end in `.yaml` or `.yml`. Files below a `_fragments` folder are step lists, not scenarios. A scenario id that exists twice, in your folder and in the package, is an error.
+Run them next to the packaged ones with `--scenarios-dir my-scenarios`. The folder must hold `v16/`, `v201/`, `v21/` or any of them. Files end in `.yaml` or `.yml`. Files below a `_fragments` folder are step lists, not scenarios. A scenario id that exists twice, in your folder and in the package, is an error.
 
 `ocpp-test list --ocpp 1.6 --scenarios-dir my-scenarios` loads and validates every file without contacting a simulator, so run it after each edit. A mistake in a file is reported with the file name and the step number (`steps[3]`).
 
@@ -38,9 +40,9 @@ steps:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `id` | yes | `<v16\|v201>.<group>.<name>`: lower-case letters, digits and underscores. It starts with `v16.` or `v201.`, matching the version folder the file sits in. The group in the id is not tied to a folder name. |
+| `id` | yes | `<v16\|v201\|v21>.<group>.<name>`: lower-case letters, digits and underscores. It starts with `v16.`, `v201.` or `v21.`, matching the version folder the file sits in. The group in the id is not tied to a folder name. |
 | `title` | yes | One line for the report. |
-| `ocpp` | yes | `"1.6"` or `"2.0.1"`, matching the folder. |
+| `ocpp` | yes | `"1.6"`, `"2.0.1"` or `"2.1"`, matching the folder. |
 | `spec_refs` | yes | The requirements the scenario checks, by id or section number (`B01`, `F03.FR.01`, `1.6:4.8`). Cite them; do not copy specification text into a scenario. Cite a requirement only when the scenario checks the CSMS's behavior for it: a requirement that binds only the charging station is not covered by a scenario that merely sends the simulator's traffic to the CSMS. |
 | `summary` | yes | One sentence in your own words saying what passes. |
 | `tags` | no | Words you can select with `--tag`. |

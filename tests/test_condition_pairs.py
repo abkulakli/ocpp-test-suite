@@ -157,8 +157,8 @@ class _StubAdapter:
         return [f for f in self._frames if f.seq > after_seq]
 
 
-async def _problems_for(direction: str, text: str) -> list[tuple[str, str]]:
-    log = FrameLog(_StubAdapter([Frame(1, 1.0, direction, text)]), "h", "1.6", False)
+async def _problems_for(direction: str, text: str, ocpp: str = "1.6") -> list[tuple[str, str]]:
+    log = FrameLog(_StubAdapter([Frame(1, 1.0, direction, text)]), "h", ocpp, False)
     await log.pull()
     return log.problems
 
@@ -168,6 +168,24 @@ async def test_a_malformed_frame_is_a_failure_only_when_the_csms_sent_it():
     assert [level for level, _ in found] == ["fail"]
     assert "malformed frame" in found[0][1]
     assert await _problems_for("to_csms", "not json") == [], "the scenario injected it"
+
+
+async def test_a_2_1_central_system_may_send_a_call_result_error_and_a_send_frame():
+    for text in ('[5,"u","FormatViolation","",{}]', '[6,"u","NotifyPeriodicEventStream",{}]'):
+        assert await _problems_for("from_csms", text, "2.1") == []
+        found = await _problems_for("from_csms", text, "2.0.1")
+        assert [level for level, _ in found] == ["fail"], "2.0.1 has no such message type"
+
+
+async def test_a_call_result_error_counts_as_an_error_answer():
+    log = FrameLog(
+        _StubAdapter([Frame(1, 1.0, "from_csms", '[5,"u","FormatViolation","",{}]')]),
+        "h",
+        "2.1",
+        False,
+    )
+    await log.pull()
+    assert [e.code for _, e in log.errors] == ["FormatViolation"]
 
 
 # -- the JUnit and terminal reports ----

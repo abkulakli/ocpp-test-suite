@@ -1,0 +1,15 @@
+id: v21.provisioning.data_transfer_from_csms
+title: The central system can send vendor data to the station
+ocpp: "2.1"
+spec_refs: [P02]
+summary: After the trigger hook runs, the central system sends DataTransfer and the station's answer is checked against the schema.
+tags: [provisioning, remote, data_transfer]
+requires: [hooks.data_transfer]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: DataTransfer
+    reply:
+      status: Accepted
+  - trigger: data_transfer
+  - await: DataTransfer
+    within: 30s

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from ocpp_test_suite.adapters import Adapter, Frame
-from ocpp_test_suite.frames import Call, CallError, CallResult, FrameError, parse_frame
+from ocpp_test_suite.frames import Call, CallError, CallResult, FrameError, Send, parse_frame
 from ocpp_test_suite.schemas import known_actions, validate
 
 
@@ -90,7 +90,7 @@ class FrameLog:
                     self.stray_closes.append(frame)
             return
         try:
-            message = parse_frame(frame.text)
+            message = parse_frame(frame.text, self.ocpp)
         except FrameError as exc:
             if frame.direction == "from_csms":
                 self.problem("fail", f"the CSMS sent a malformed frame ({exc.reason})")
@@ -113,6 +113,8 @@ class FrameLog:
                 self.replies[message.uid] = (frame, message)
             if action is not None:
                 self._check_schema(action, "response", frame, message.payload, origin)
+        elif isinstance(message, Send):
+            return  # nothing is answered, and a SEND action has no request schema of its own
         elif not from_station:
             self.replies[message.uid] = (frame, message)
             self.errors.append((frame, message))

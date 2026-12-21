@@ -226,6 +226,12 @@ async def test_open_maps_the_ocpp_version(daemon):
     assert daemon.called("cp_create")[0]["ocppVersion"] == "OCPP-2.0.1"
 
 
+async def test_open_maps_ocpp_21_to_the_daemons_version_name(daemon):
+    daemon.logs = connected_log()
+    await make().open_station(StationSpec(CSMS, "CP-3", "2.1", None, 0, {}))
+    assert daemon.called("cp_create")[0]["ocppVersion"] == "OCPP-2.1"
+
+
 async def test_a_password_becomes_basic_auth_of_the_station(daemon):
     daemon.logs = connected_log()
     spec = StationSpec(CSMS, "CP-1", "1.6", "pw", 1, {})
@@ -776,6 +782,10 @@ async def test_the_connect_retry_is_bounded_by_the_settle_timeout(daemon):
     with pytest.raises(AdapterSetupError, match="Expected 101"):
         await adapter.open_station(SPEC)
     assert len(daemon.called("cp_create")) - creates >= 2
+
+
+def test_the_default_settle_time_outlasts_a_csms_that_takes_five_seconds_to_notice():
+    assert CpSimulatorAdapter()._settle_timeout >= 10
 
 
 async def test_a_first_refused_connect_is_not_retried(daemon):

@@ -52,3 +52,15 @@ def test_the_sync_tool_refuses_to_run_without_the_mit_text(tmp_path):
     tool.check_notice(REPO / "NOTICE")  # the real file passes
     with pytest.raises(SystemExit):
         tool.check_notice(tmp_path / "missing")
+
+
+def test_the_sync_tool_copies_every_version_the_suite_ships_from_the_ocpp_package():
+    tool = load_sync_tool()
+    assert tool.VERSIONS == ("v16", "v201", "v21")
+    assert "ocpp==2.2.0" in (REPO / "tools" / "sync_schemas.py").read_text(encoding="utf-8")
+
+
+def test_every_shipped_schema_folder_is_covered_by_the_notice_source():
+    folders = sorted(p.name for p in (REPO / "src" / "ocpp_test_suite" / "schemas").iterdir())
+    assert folders == ["v16", "v201", "v21"]
+    assert "version 2.2.0" in NOTICE

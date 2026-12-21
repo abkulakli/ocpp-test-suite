@@ -147,7 +147,7 @@ class CpSimulatorAdapter:
         *,
         poll_interval: float = 0.25,
         connect_timeout: float = 20.0,
-        settle_timeout: float = 5.0,
+        settle_timeout: float = 15.0,
     ) -> None:
         """Build the adapter.
 
@@ -155,7 +155,8 @@ class CpSimulatorAdapter:
         ``http`` is an optional client to use instead of a private one. ``poll_interval`` and
         ``connect_timeout`` (seconds) control how a connection is awaited. ``settle_timeout``
         is how long a refused connect is retried when the CSMS may not yet have noticed that
-        this adapter closed the same station id a moment ago.
+        this adapter closed the same station id a moment ago (CitrineOS takes about five
+        seconds to drop a connection it did not see close cleanly).
         """
         chosen = base_url or os.environ.get(URL_ENV) or DEFAULT_BASE_URL
         _check_url(chosen)

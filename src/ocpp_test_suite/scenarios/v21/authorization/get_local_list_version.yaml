@@ -1,0 +1,15 @@
+id: v21.authorization.get_local_list_version
+title: The central system can read the station's local list version
+ocpp: "2.1"
+spec_refs: [D02]
+summary: After the trigger hook runs, the central system sends GetLocalListVersion and the station's answer is checked against the schema.
+tags: [authorization, remote, local_list]
+requires: [hooks.get_local_list_version]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetLocalListVersion
+    reply:
+      versionNumber: 0
+  - trigger: get_local_list_version
+  - await: GetLocalListVersion
+    within: 30s
