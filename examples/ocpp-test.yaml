@@ -9,12 +9,12 @@ station:
   serial: EX-0001
 
 # A token your CSMS accepts, and one it must refuse. The invalid one has to be a refusal
-# (Invalid, Blocked or Expired in OCPP 1.6; also Unknown in OCPP 2.0.1).
+# (Invalid, Blocked or Expired in OCPP 1.6; also Unknown in OCPP 2.0.1 and 2.1).
 id_tokens:
   valid: REPLACE-WITH-A-TOKEN-YOUR-CSMS-ACCEPTS
   invalid: REPLACE-WITH-A-TOKEN-NOBODY-OWNS
 
-# OCPP 2.0.1 only: the type sent with every token.
+# OCPP 2.0.1 and 2.1 only: the type sent with every token.
 id_token_type: ISO14443
 
 connector_id: 1
@@ -66,7 +66,7 @@ hooks:
   get_diagnostics: >-
     curl -fsS -X POST "https://csms.example.com/admin/get-diagnostics?cp=$OCPP_CP_ID"
 
-  # OCPP 2.0.1
+  # OCPP 2.0.1 and 2.1 (the 2.1 scenarios use the same hooks)
   request_start: >-
     curl -fsS -X POST https://csms.example.com/admin/request-start
     -d "cp=$OCPP_CP_ID" -d "evse=$OCPP_EVSE_ID" -d "token=$OCPP_ID_TOKEN"
