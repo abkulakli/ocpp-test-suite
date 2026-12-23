@@ -278,7 +278,7 @@ def test_profile_doc_states_the_review_contracts():
         "`id_tokens.expired`",
         "`id_tokens.blocked`",
         "`id_tokens.sibling`",
-        "Use a test CSMS: hooks can create reservations, charging profiles and certificates",
+        "Use a test CSMS: a hook may create state in the CSMS",
         "exit with code 0",
         "`hooks_timeout`",
         "after the hook started",

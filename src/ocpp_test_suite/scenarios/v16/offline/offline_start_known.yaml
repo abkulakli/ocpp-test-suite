@@ -35,4 +35,6 @@ steps:
       timestamp: "{{now}}"
       reason: Local
   - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Finishing, timestamp: "{{now}}"}
+  - send: StatusNotification
     payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}

@@ -164,7 +164,7 @@ The one failure is the same deviation as in 2.0.1. CitrineOS handles the connect
 | `v21.transactions.transaction_invalid_token` | - | pass |  |
 | `v21.transactions.transaction_meter_values` | - | pass |  |
 
-## The same OCPP 1.6 run through the local adapter
+## An earlier OCPP 1.6 run through the local adapter
 
 An earlier run of the `ocpp-cp-simulator` adapter covered the 35 OCPP 1.6 scenarios that existed
 then, against the same SteVe: 35 of 35 pass, in 33 seconds, with the daemon image `ghcr.io/shiv3/ocpp-cp-simulator:latest` (version

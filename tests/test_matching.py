@@ -66,6 +66,8 @@ def test_mismatches(expected, actual, needle):
         ({"t": {"$future": True}}, {"t": "2999-01-01T00:00:00"}, True),
         ({"t": {"$future": True}}, {"t": "2000-01-01T00:00:00Z"}, False),
         ({"t": {"$future": True}}, {"t": "2000-01-01T00:00:00"}, False),
+        ({"t": {"$future": True}}, {"t": "2999-01-01t00:00:00z"}, True),
+        ({"t": {"$future": True}}, {"t": "2000-01-01t00:00:00z"}, False),
         ({"t": {"$future": True}}, {"t": "not a time"}, False),
         ({"t": {"$future": True}}, {"t": 5}, False),
         ({"t": {"$future": True}}, {}, False),

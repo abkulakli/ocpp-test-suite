@@ -104,7 +104,8 @@ def _is_empty(value: Any) -> bool:
 def _is_future(value: Any) -> bool:
     if not isinstance(value, str):
         return False
-    moment = unix_seconds(value)
+    # RFC 3339 allows a lower-case "t" and "z"; the reader knows the upper-case ones.
+    moment = unix_seconds(value.upper())
     # unix_seconds answers "now" for text it cannot read, so read the clock after it.
     return moment > time.time()
 

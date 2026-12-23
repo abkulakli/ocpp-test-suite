@@ -63,6 +63,8 @@ steps:
           status: Accepted
   - capture:
       transaction_id: $.transactionId
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Charging, timestamp: "{{now}}"}
   - send: StopTransaction
     payload:
       transactionId: "{{transaction_id}}"

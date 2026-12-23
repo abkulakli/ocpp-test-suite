@@ -14,4 +14,6 @@ steps:
     payload: {connectorId: "{{profile.connector_id}}", errorCode: ConnectorLockFailure, status: Faulted, info: Cable lock did not engage, timestamp: "{{now}}"}
   - send: Heartbeat
   - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Preparing, timestamp: "{{now}}"}
+  - send: StatusNotification
     payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}
