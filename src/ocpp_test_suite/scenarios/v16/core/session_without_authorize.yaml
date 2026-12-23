@@ -1,0 +1,37 @@
+id: v16.core.session_without_authorize
+title: A blocked token arrives in StartTransaction without an Authorize
+ocpp: "1.6"
+spec_refs: ["1.6:4.8", "1.6:7.2"]
+summary: The central system checks the token in a StartTransaction that had no Authorize before it, refuses a blocked one and answers the stop that follows.
+tags: [core, transaction, authorization]
+requires: [id_token.blocked]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Preparing, timestamp: "{{now}}"}
+  # The station trusted its own stored authorization, so it asks nothing first.
+  - send: StartTransaction
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{id_token.blocked}}"
+      meterStart: 0
+      timestamp: "{{now}}"
+    expect:
+      match:
+        idTagInfo:
+          status:
+            $any_of: [Blocked, Invalid, Expired]
+  - capture:
+      transaction_id: $.transactionId
+  - send: StopTransaction
+    payload:
+      transactionId: "{{transaction_id}}"
+      idTag: "{{id_token.blocked}}"
+      meterStop: 0
+      timestamp: "{{now}}"
+      reason: DeAuthorized
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Finishing, timestamp: "{{now}}"}
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}
+  - send: Heartbeat

@@ -7,10 +7,12 @@ station:
   serial: OTS-STEVE-1
 
 # SteVe answers Accepted for a known tag and Invalid for an unknown one.
-# nightly/steve/seed.sh adds the valid tag.
+# nightly/steve/seed.sh adds the valid, expired and blocked tags.
 id_tokens:
   valid: OTS-VALID-01
   invalid: OTS-INVALID-01
+  expired: OTS-EXPIRED-01
+  blocked: OTS-BLOCKED-01
 
 connector_id: 1
 expected_boot_status: Accepted

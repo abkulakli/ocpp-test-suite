@@ -22,9 +22,12 @@ REPO = Path(__file__).resolve().parents[1]
 
 V16_IDS = {
     "v16.connection.reconnect_reboot",
+    "v16.core.authorize_blocked",
+    "v16.core.authorize_expired",
     "v16.core.authorize_invalid",
     "v16.core.authorize_valid",
     "v16.core.boot_accepted",
+    "v16.core.cable_pulled_on_ev_side",
     "v16.core.change_availability",
     "v16.core.change_configuration",
     "v16.core.clear_cache",
@@ -37,19 +40,28 @@ V16_IDS = {
     "v16.core.get_diagnostics",
     "v16.core.get_local_list_version",
     "v16.core.heartbeat",
+    "v16.core.lock_failure",
     "v16.core.meter_values_outside_transaction",
     "v16.core.remote_start",
     "v16.core.remote_stop",
     "v16.core.reserve_now",
     "v16.core.reset_hard",
     "v16.core.reset_soft",
+    "v16.core.session_plug_first",
+    "v16.core.session_token_first",
+    "v16.core.session_without_authorize",
     "v16.core.start_transaction_invalid_tag",
     "v16.core.status_notification",
     "v16.core.status_notification_cycle",
     "v16.core.status_notification_fault",
     "v16.core.stop_transaction_minimal",
+    "v16.core.token_then_no_plug",
     "v16.core.transaction_full",
     "v16.core.unlock_connector",
+    "v16.offline.offline_start_known",
+    "v16.offline.offline_start_unknown",
+    "v16.offline.offline_whole_session",
+    "v16.offline.power_loss_stop",
     "v16.remote_trigger.trigger_heartbeat",
     "v16.remote_trigger.trigger_status_notification",
     "v16.rpc.malformed_frame",
@@ -98,7 +110,7 @@ def covered_refs() -> set[str]:
 
 def test_the_packaged_v16_scenarios_are_exactly_the_documented_ones(v16):
     ids = [s.id for s in v16]
-    assert len(ids) == len(set(ids)) == 35
+    assert len(ids) == len(set(ids)) == 47
     assert set(ids) == V16_IDS
 
 

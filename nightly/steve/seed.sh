@@ -1,8 +1,9 @@
 #!/bin/sh
-# Register the test charge point and the valid identifier token in a running SteVe.
+# Register the test charge point and the identifier tokens in a running SteVe.
 # SteVe refuses a charge point it does not know, and it has no REST call to add one, so the
 # charge point goes in through the admin page's own form (sign in, read the form's CSRF token,
-# post it). The token goes in through the REST API.
+# post it). The tokens go in through the REST API: the valid one, OTS-EXPIRED-01 (its expiry
+# date passes a few seconds after it is added) and OTS-BLOCKED-01 (allowed no transaction).
 #
 #   STEVE_PASSWORD=... nightly/steve/seed.sh [charge point id] [valid token]
 #
@@ -54,14 +55,23 @@ case "$code" in
   *) echo "seed.sh: adding the charge point answered: $code" >&2; exit 1 ;;
 esac
 
+add_tag() { # token json-fields
+  code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' -u "admin:$STEVE_PASSWORD" \
+    -H 'Content-Type: application/json' \
+    -d "{\"idTag\":\"$1\",$2,\"note\":\"ocpp-test-suite end-to-end run\"}" \
+    "$base/api/v1/ocppTags")
+  case "$code" in
+    201) echo "token $1 added" ;;
+    4??) echo "token $1 not added (it may exist already, HTTP $code)" ;;
+    *) echo "seed.sh: adding the token $1 answered $code" >&2; exit 1 ;;
+  esac
+}
+
 # maxActiveTransactionCount is raised so a transaction left open by a failed run does not
 # make SteVe refuse the token in the next one.
-code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' -u "admin:$STEVE_PASSWORD" \
-  -H 'Content-Type: application/json' \
-  -d "{\"idTag\":\"$token\",\"maxActiveTransactionCount\":100,\"note\":\"ocpp-test-suite end-to-end run\"}" \
-  "$base/api/v1/ocppTags")
-case "$code" in
-  201) echo "token $token added" ;;
-  4??) echo "token $token not added (it may exist already, HTTP $code)" ;;
-  *) echo "seed.sh: adding the token answered $code" >&2; exit 1 ;;
-esac
+add_tag "$token" '"maxActiveTransactionCount":100'
+# A date that is still ahead when the tag is added and past when the scenarios run.
+expiry=$(python3 -I -c 'from datetime import datetime, timedelta, timezone
+print((datetime.now(timezone.utc) + timedelta(seconds=5)).strftime("%Y-%m-%dT%H:%M:%S"))')
+add_tag OTS-EXPIRED-01 "\"maxActiveTransactionCount\":100,\"expiryDate\":\"$expiry\""
+add_tag OTS-BLOCKED-01 '"maxActiveTransactionCount":0'

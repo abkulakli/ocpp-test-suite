@@ -62,6 +62,23 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v16.rpc.unknown_message_type` | - | pass |  |
 | `v16.rpc.unsolicited_call_result` | - | pass |  |
 
+### Waiting for a rig run
+
+These OCPP 1.6 scenarios were added after the run above. They pass against the fake central system in the tests and have no SteVe result yet:
+
+- `v16.core.authorize_blocked`
+- `v16.core.authorize_expired`
+- `v16.core.cable_pulled_on_ev_side`
+- `v16.core.lock_failure`
+- `v16.core.session_plug_first`
+- `v16.core.session_token_first`
+- `v16.core.session_without_authorize`
+- `v16.core.token_then_no_plug`
+- `v16.offline.offline_start_known`
+- `v16.offline.offline_start_unknown`
+- `v16.offline.offline_whole_session`
+- `v16.offline.power_loss_stop`
+
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
 34 of 35 pass and 1 is a deviation, in 80 seconds.

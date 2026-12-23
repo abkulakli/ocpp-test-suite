@@ -26,7 +26,7 @@ import json
 import os
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -42,6 +42,8 @@ from ocpp_test_suite.adapters import (
 
 PLANS_URL = "https://plans.example.test/pricing"
 DEFAULT_VALID_TOKENS = ("VALID-TOKEN-1",)
+#: Tokens the CSMS knows and refuses with a status of their own.
+DEFAULT_REFUSED_TOKENS = {"EXPIRED-TOKEN-1": "Expired", "BLOCKED-TOKEN-1": "Blocked"}
 
 
 @dataclass
@@ -82,8 +84,10 @@ class CsmsBehavior:
     quota_after_stations: int | None = None
     #: False: open_station fails as if the simulator could not reach the CSMS.
     reachable: bool = True
-    #: Tokens the CSMS accepts; every other token is answered Invalid.
+    #: Tokens the CSMS accepts; every other token is answered Invalid, or with its own status
+    #: when ``refused_tokens`` names it.
     valid_tokens: tuple[str, ...] = DEFAULT_VALID_TOKENS
+    refused_tokens: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_REFUSED_TOKENS))
     #: What the CSMS does with a CallResult for a call it never made: "ignore" (correct) or
     #: "close" (it drops the connection).
     unsolicited_result_reply: str = "ignore"
@@ -397,12 +401,12 @@ class FakeStation:
                 if v == "v16"
                 else (payload.get("idToken") or {}).get("idToken")
             )
-            status = "Accepted" if token in b.valid_tokens else "Invalid"
+            status = self._token_status(token)
             return {"idTagInfo" if v == "v16" else "idTokenInfo": {"status": status}}
         if action == "StartTransaction":
             self.adapter.next_transaction_id += 1
             self.last_transaction_id = self.adapter.next_transaction_id
-            status = "Accepted" if payload.get("idTag") in b.valid_tokens else "Invalid"
+            status = self._token_status(payload.get("idTag"))
             return {"transactionId": self.last_transaction_id, "idTagInfo": {"status": status}}
         if action == "StopTransaction":
             return {"idTagInfo": {"status": "Accepted"}}
@@ -418,6 +422,11 @@ class FakeStation:
         if action == "DataTransfer":
             return {"status": "UnknownVendorId"}
         return {}
+
+    def _token_status(self, token: str) -> str:
+        if token in self.behavior.valid_tokens:
+            return "Accepted"
+        return self.behavior.refused_tokens.get(token, "Invalid")
 
     def _describe(self, text: str) -> str:
         """CallError description; a leaky simulator appends the credentials it holds."""

@@ -1,0 +1,39 @@
+id: v16.offline.offline_whole_session
+title: A whole session that happened offline is delivered later
+ocpp: "1.6"
+spec_refs: ["1.6:4.8", "1.6:4.10"]
+summary: The central system accepts a queued StartTransaction and answers the queued StopTransaction of a session that began and ended while the station was offline.
+tags: [offline, transaction]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - disconnect: true
+  - capture:
+      started_at: "{{now}}"
+  - sleep: 2s
+  - capture:
+      stopped_at: "{{now}}"
+  - sleep: 2s
+  - reconnect: true
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}
+  - send: StartTransaction
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStart: 0
+      timestamp: "{{started_at}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted
+  - capture:
+      transaction_id: $.transactionId
+  - send: StopTransaction
+    payload:
+      transactionId: "{{transaction_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStop: 900
+      timestamp: "{{stopped_at}}"
+      reason: Local
+  - send: Heartbeat

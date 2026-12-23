@@ -10,13 +10,20 @@ never calls and the awaited action is named in the failure.
 from __future__ import annotations
 
 import dataclasses
+import json
 import shlex
+import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
+import yaml
+from click.testing import CliRunner
 from fake_adapter import CsmsBehavior, FakeAdapter
 
+from ocpp_test_suite import adapters
 from ocpp_test_suite.adapters import StationSpec
+from ocpp_test_suite.cli import main
 from ocpp_test_suite.executor import Timing, run_scenario
 from ocpp_test_suite.loader import load_scenarios
 from ocpp_test_suite.model import Await
@@ -26,6 +33,8 @@ from ocpp_test_suite.runner import packaged_root
 FAST = Timing(poll_interval=0.01, grace=0.3, boot_interval_bounds=(0.0, 0.05))
 VALID = "VALID-TOKEN-1"
 INVALID = "INVALID-TOKEN-1"
+EXPIRED = "EXPIRED-TOKEN-1"
+BLOCKED = "BLOCKED-TOKEN-1"
 GARBAGE = {"unexpected": "garbage"}
 HOOK = Path(__file__).parent / "acceptance" / "hooks" / "fake_csms_call.sh"
 
@@ -43,7 +52,7 @@ SCENARIOS = {ocpp: scenarios(ocpp) for ocpp in VERSIONS}
 
 def profile(**hooks: str) -> Profile:
     return Profile(
-        id_tokens={"valid": VALID, "invalid": INVALID},
+        id_tokens={"valid": VALID, "invalid": INVALID, "expired": EXPIRED, "blocked": BLOCKED},
         hooks=hooks,
         hooks_timeout=5,
         default_timeout=1,
@@ -70,6 +79,67 @@ def broken(action: str, mutate, when=lambda payload: True):
         station.reply_for = reply_for
 
     return script
+
+
+def stateful(change):
+    """A CSMS script that sees every call: ``change(action, payload, reply, seen)`` returns the
+    reply to send. ``seen`` holds the (action, payload) pairs that came before this one."""
+
+    async def script(station):
+        correct = station.default_reply
+        seen = []
+
+        def reply_for(called, payload):
+            reply = change(called, payload, correct(called, payload), seen)
+            seen.append((called, payload))
+            return reply
+
+        station.reply_for = reply_for
+
+    return script
+
+
+def backdated(payload) -> bool:
+    """Whether the message was stamped well before the CSMS received it (it was queued)."""
+    stamp = payload.get("timestamp")
+    if stamp is None:
+        return False
+    return time.time() - datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() > 0.8
+
+
+def with_status(reply, status: str):
+    return {**reply, "idTagInfo": {"status": status}}
+
+
+def refuses_to_authorize_a_plugged_connector(action, payload, reply, seen):
+    plugged = any(a == "StatusNotification" and p["status"] == "Preparing" for a, p in seen)
+    return with_status(reply, "Invalid") if action == "Authorize" and plugged else reply
+
+
+def takes_authorize_for_a_transaction(action, payload, reply, seen):
+    authorized = any(a == "Authorize" for a, _ in seen)
+    if action == "StartTransaction" and authorized:
+        return with_status(reply, "ConcurrentTx")
+    return reply
+
+
+def holds_the_token_after_authorize(action, payload, reply, seen):
+    authorized = any(a == "Authorize" for a, _ in seen)
+    if action == "Authorize" and authorized:
+        return with_status(reply, "ConcurrentTx")
+    return reply
+
+
+def keeps_an_unplugged_transaction_open(action, payload, reply, seen):
+    open_still = any(p.get("reason") == "EVDisconnected" for _, p in seen)
+    if action == "StartTransaction" and open_still:
+        return with_status(reply, "ConcurrentTx")
+    return reply
+
+
+def forgets_transactions_on_reboot(action, payload, reply, seen):
+    rebooted = sum(a == "BootNotification" for a, _ in seen) > 1
+    return None if action == "StopTransaction" and rebooted else reply
 
 
 async def verdict(ocpp: str, scenario_id: str, behavior=None, prof: Profile | None = None):
@@ -198,6 +268,100 @@ WIRE_CASES = [
     ("1.6", "v16.rpc.unknown_message_type", broken("Heartbeat", lambda r: GARBAGE), "fail"),
     ("2.0.1", "v201.rpc.unsolicited_call_result", broken("Heartbeat", lambda r: GARBAGE), "fail"),
     ("2.0.1", "v201.rpc.unknown_message_type", broken("Heartbeat", lambda r: GARBAGE), "fail"),
+    (
+        "1.6",
+        "v16.core.session_plug_first",
+        stateful(refuses_to_authorize_a_plugged_connector),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.core.session_token_first",
+        stateful(takes_authorize_for_a_transaction),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.core.token_then_no_plug",
+        stateful(holds_the_token_after_authorize),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.core.cable_pulled_on_ev_side",
+        stateful(keeps_an_unplugged_transaction_open),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.core.cable_pulled_on_ev_side",
+        broken("StopTransaction", lambda r: None, lambda p: p.get("reason") == "EVDisconnected"),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.core.session_without_authorize",
+        CsmsBehavior(valid_tokens=(VALID, BLOCKED)),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.core.authorize_expired",
+        CsmsBehavior(refused_tokens={}),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.core.authorize_blocked",
+        CsmsBehavior(refused_tokens={}),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.core.lock_failure",
+        broken(
+            "StatusNotification",
+            lambda r: GARBAGE,
+            lambda p: p.get("errorCode") == "ConnectorLockFailure",
+        ),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.offline.power_loss_stop",
+        stateful(forgets_transactions_on_reboot),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.offline.offline_start_known",
+        broken("StartTransaction", lambda r: with_status(r, "Invalid"), backdated),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.offline.offline_start_unknown",
+        broken("StartTransaction", lambda r: with_status(r, "Accepted"), backdated),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.offline.offline_start_unknown",
+        broken("StopTransaction", lambda r: None, lambda p: p.get("reason") == "DeAuthorized"),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.offline.offline_whole_session",
+        broken("StartTransaction", lambda r: None, backdated),
+        "fail",
+    ),
+    (
+        "1.6",
+        "v16.offline.offline_whole_session",
+        broken("StopTransaction", lambda r: None, backdated),
+        "fail",
+    ),
 ]
 
 
@@ -346,3 +510,52 @@ async def test_a_hook_scenario_fails_when_the_csms_calls_with_the_wrong_target(
     adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
     result = await run_scenario(scenario, adapter, spec(ocpp), profile(**hooks), False, timing=FAST)
     assert result.status == "fail", (scenario_id, result.reason)
+
+
+async def test_a_backdated_start_is_stopped_with_the_id_the_csms_chose():
+    async def slow_start_987(station):
+        correct = station.default_reply
+        prompt = station.behavior
+
+        def reply_for(action, payload):
+            reply = correct(action, payload)
+            station.behavior = prompt
+            if action == "StartTransaction" and backdated(payload):
+                station.behavior = dataclasses.replace(prompt, reply_delay_s=0.5)
+                return {**reply, "transactionId": 987}
+            return reply
+
+        station.reply_for = reply_for
+
+    adapter = FakeAdapter(slow_start_987)
+    scenario = SCENARIOS["1.6"]["v16.offline.offline_whole_session"]
+    result = await run_scenario(scenario, adapter, spec("1.6"), profile(), False, timing=FAST)
+
+    assert result.status == "pass", result.reason
+    stops = [
+        json.loads(text)[3]
+        for station in adapter.stations.values()
+        for direction, text in station.emitted
+        if direction == "to_csms" and '"StopTransaction"' in text
+    ]
+    assert [stop["transactionId"] for stop in stops] == [987]
+
+
+def test_a_profile_without_expired_and_blocked_tokens_skips_those_scenarios(tmp_path, monkeypatch):
+    path = tmp_path / "ocpp-test.yaml"
+    path.write_text(yaml.safe_dump({"id_tokens": {"valid": VALID, "invalid": INVALID}}))
+    monkeypatch.setattr(adapters, "load_adapter", lambda name: FakeAdapter())
+    ids = ("v16.core.authorize_expired", "v16.core.authorize_blocked")
+    result = CliRunner().invoke(
+        main,
+        [
+            "run", "--csms-url", "wss://csms.example.test/ocpp", "--cp-id", "CP1",
+            "--ocpp", "1.6", "--simulator", "fake", "--no-color",
+            "--profile", str(path), "--select", ids[0], "--select", ids[1],
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    for scenario_id in ids:
+        assert f"SKIP  {scenario_id}" in result.output
+    needs = result.output.split("Skipped scenarios need: ")[1].splitlines()[0]
+    assert "id_token.expired" in needs and "id_token.blocked" in needs
