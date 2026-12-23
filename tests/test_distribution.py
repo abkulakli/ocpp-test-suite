@@ -33,7 +33,8 @@ PROSE_FILES = [
     REPO / "Dockerfile",
     REPO / ".github" / "workflows" / "release.yml",
 ]
-BANNED = re.compile(r"certif|complian|official|turkey", re.IGNORECASE)
+# "certificate" is a thing OCPP handles, not a claim about this tool; every other form stays banned.
+BANNED = re.compile(r"certif(?!icates?\b)|complian|official|turkey", re.IGNORECASE)
 
 DISCLAIMER = (
     "ocpp-test-suite is an independent project. It is not affiliated with or endorsed by the "
@@ -141,6 +142,13 @@ def test_the_readme_coverage_block_is_current():
     assert result.exit_code == 0, result.output
 
 
+def test_the_word_guard_allows_the_noun_certificate_and_nothing_near_it():
+    for allowed in ("a client certificate", "charging profiles and certificates"):
+        assert not BANNED.search(allowed), allowed
+    for claim in ("Certified", "certification", "certifies", "we certify", "certificated"):
+        assert BANNED.search(claim), claim
+
+
 @pytest.mark.parametrize("path", PROSE_FILES, ids=lambda p: str(p.relative_to(REPO)))
 def test_no_endorsement_words(path):
     text = path.read_text(encoding="utf-8")
@@ -242,6 +250,11 @@ def test_profile_doc_states_the_review_contracts():
         "OCPP_ID_TOKEN",
         "OCPP_TRANSACTION_ID",
         "must use `OCPP_TRANSACTION_ID`",
+        "OCPP_RESERVATION_ID",
+        "`id_tokens.expired`",
+        "`id_tokens.blocked`",
+        "`id_tokens.sibling`",
+        "Use a test CSMS: hooks can create reservations, charging profiles and certificates",
         "exit with code 0",
         "`hooks_timeout`",
         "after the hook started",

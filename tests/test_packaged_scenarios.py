@@ -7,7 +7,11 @@ from pathlib import Path
 
 import pytest
 import yaml
+from click.testing import CliRunner
+from fake_adapter import FakeAdapter
 
+from ocpp_test_suite import adapters
+from ocpp_test_suite.cli import main
 from ocpp_test_suite.loader import FRAGMENTS_DIR, load_scenarios
 from ocpp_test_suite.model import Await, Capture, Send, SendRaw, SetReply, Sleep, Trigger
 from ocpp_test_suite.runner import packaged_root
@@ -74,9 +78,10 @@ V16_HOOKS = {
     "get_diagnostics",
 }
 
-PROFILE_KEYS = {"id_token.valid", "id_token.invalid"} | {f"hooks.{name}" for name in V16_HOOKS}
+ID_TOKENS = ("valid", "invalid", "expired", "blocked", "sibling")
+PROFILE_KEYS = {f"id_token.{name}" for name in ID_TOKENS} | {f"hooks.{name}" for name in V16_HOOKS}
 
-REF = re.compile(r"^(1\.6|1\.6J):\d+(\.\d+)*$")
+REF = re.compile(r"^(1\.6|1\.6J|1\.6S):\d+(\.\d+)*$")
 FORBIDDEN_WORDS = re.compile(r"certified|complian|official|simitnow", re.IGNORECASE)
 
 
@@ -114,6 +119,48 @@ def test_refs_have_the_edition_and_section_form(v16):
     for s in v16:
         for ref in s.spec_refs:
             assert REF.match(ref), (s.id, ref)
+
+
+def test_the_ref_form_accepts_the_security_extension():
+    assert REF.match("1.6S:4.1")
+    assert not REF.match("1.6X:4.1")
+
+
+def test_the_optional_token_names_are_documented_requirements():
+    assert {"id_token.expired", "id_token.blocked", "id_token.sibling"} <= PROFILE_KEYS
+
+
+def test_a_profile_without_a_newer_hook_skips_its_scenario_and_exits_0(tmp_path, monkeypatch):
+    """A profile written for today's hooks keeps working when a scenario needs another one."""
+    scenario = tmp_path / "mine" / "v16" / "reservation" / "cancel.yaml"
+    scenario.parent.mkdir(parents=True)
+    scenario.write_text(
+        "id: v16.reservation.cancel\n"
+        "title: A title\n"
+        'ocpp: "1.6"\n'
+        'spec_refs: ["1.6:5.2"]\n'
+        "summary: One sentence.\n"
+        "requires: [hooks.cancel_reservation]\n"
+        "steps:\n"
+        "  - trigger: cancel_reservation\n",
+        encoding="utf-8",
+    )
+    profile = tmp_path / "ocpp-test.yaml"
+    profile.write_text(yaml.safe_dump({"hooks": dict.fromkeys(V16_HOOKS, "true")}))
+    monkeypatch.setattr(adapters, "load_adapter", lambda name: FakeAdapter())
+    result = CliRunner().invoke(
+        main,
+        [
+            "run", "--csms-url", "wss://csms.example.test/ocpp", "--cp-id", "CP1",
+            "--ocpp", "1.6", "--simulator", "fake", "--no-color",
+            "--profile", str(profile),
+            "--scenarios-dir", str(tmp_path / "mine"),
+            "--select", "v16.reservation.cancel",
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert "SKIP  v16.reservation.cancel" in result.output
+    assert "Skipped scenarios need: hooks.cancel_reservation\n" in result.output
 
 
 def test_requires_and_hooks_use_documented_names(v16):

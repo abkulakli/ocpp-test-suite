@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
 import time
@@ -454,6 +455,7 @@ async def test_hook_env_failure_timeout(tmp_path):
         "OCPP_CONNECTOR_ID": "2",
         "OCPP_ID_TOKEN": "TOK",
         "OCPP_TRANSACTION_ID": "Accepted",
+        "OCPP_RESERVATION_ID": "",
     }
 
     failing = Profile(hooks={"h": "echo 'admin api down' >&2; exit 3"}, default_timeout=1)
@@ -789,3 +791,40 @@ async def test_an_unexpected_call_error_names_its_description_only_when_it_has_o
     )
     assert "CallError NotImplemented" in without_text.reason
     assert "NotImplemented:" not in without_text.reason
+
+
+async def test_hook_gets_the_captured_reservation_id(tmp_path):
+    out = tmp_path / "id.txt"
+    hook = f'printf %s "$OCPP_RESERVATION_ID" > {shlex.quote(str(out))}'
+    result, _ = await run(
+        Send("BootNotification", BOOT, Expect(match={"status": "Accepted"})),
+        Capture({"reservation_id": "$.status"}),
+        Trigger("h"),
+        profile=Profile(hooks={"h": hook}),
+    )
+    assert result.status == "pass", result.reason
+    assert out.read_text() == "Accepted"
+
+
+async def test_the_fake_hook_script_queues_the_reservation_id(tmp_path):
+    queue = shlex.quote(str(tmp_path))
+    hook = f"FAKE_CSMS_QUEUE={queue} sh {HOOK} CancelReservation"
+    result, _ = await run(
+        Capture({"reservation_id": "{{connector_id}}"}),
+        Trigger("h"),
+        profile=Profile(connector_id=7, hooks={"h": hook}),
+    )
+    assert result.status == "pass", result.reason
+    assert json.loads((tmp_path / "CP1.jsonl").read_text())["reservation_id"] == "7"
+
+
+async def test_a_skip_for_missing_profile_keys_carries_them():
+    result, _ = await run(Trigger("remote_start"), requires=("id_token.valid",))
+    assert result.status == "skipped"
+    assert result.needs == ("id_token.valid", "hooks.remote_start")
+
+
+async def test_a_skip_for_a_missing_capability_carries_no_profile_key():
+    adapter = FakeAdapter(capabilities=frozenset())
+    result, _ = await run(Send("Heartbeat"), adapter=adapter)
+    assert result.status == "skipped" and result.needs == ()

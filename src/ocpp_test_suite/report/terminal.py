@@ -63,6 +63,9 @@ def render_terminal(results: list[ScenarioResult], meta: RunMeta, color: bool) -
         "",
         f"{c['pass']} passed, {c['fail']} failed, {c['warn']} {warn}, {c['skipped']} skipped "
         f"in {m.duration_s:.1f}s",
-        f"{FOOTER_TEXT} {FOOTER_URL}",
     ]
+    needed = sorted({key for res in view.results for key in res.needs})
+    if needed:
+        lines.append(f"Skipped scenarios need: {', '.join(needed)}")
+    lines.append(f"{FOOTER_TEXT} {FOOTER_URL}")
     return "\n".join(lines) + "\n"
