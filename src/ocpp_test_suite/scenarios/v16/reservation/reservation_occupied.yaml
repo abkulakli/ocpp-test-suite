@@ -2,7 +2,7 @@ id: v16.reservation.reservation_occupied
 title: A reservation meets an occupied connector
 ocpp: "1.6"
 spec_refs: ["1.6:5.13", "1.6:4.6", "1.6:4.1", "1.6:4.8", "1.6:4.10"]
-summary: After the station answers ReserveNow with Occupied, the central system accepts a transaction on that connector that carries no reservation id.
+summary: After the station answers ReserveNow for the connector with Occupied, the central system answers a Heartbeat, authorizes the valid identifier and accepts a transaction that carries no reservation id.
 tags: [remote, reservation, transaction]
 requires: [id_token.valid, hooks.reserve_now]
 steps:

@@ -22,10 +22,12 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 1.6 on SteVe 3.15.0
 
-47 of 47 pass. Run on 2026-12-24, twice, both with exit code 0: with the `ocpp-cp-simulator` adapter in 67.7 seconds and with the `simitnow` adapter in 78.1 seconds.
+64 of 64 pass. Run on 2026-12-24, twice, both with exit code 0: with the `ocpp-cp-simulator` adapter in 80.6 seconds and with the `simitnow` adapter in 114.8 seconds.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
+| `v16.configuration.setting_not_supported` | change_configuration | pass |  |
+| `v16.configuration.setting_refused` | change_configuration | pass |  |
 | `v16.connection.reconnect_reboot` | - | pass |  |
 | `v16.core.authorize_blocked` | - | pass |  |
 | `v16.core.authorize_expired` | - | pass |  |
@@ -63,16 +65,31 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v16.core.token_then_no_plug` | - | pass |  |
 | `v16.core.transaction_full` | - | pass |  |
 | `v16.core.unlock_connector` | unlock_connector | pass |  |
+| `v16.diagnostics.diagnostics_failed` | get_diagnostics | pass |  |
+| `v16.local_list.list_version_unsupported` | get_local_list_version | pass |  |
 | `v16.offline.offline_start_known` | - | pass |  |
 | `v16.offline.offline_start_unknown` | - | pass |  |
 | `v16.offline.offline_whole_session` | - | pass |  |
 | `v16.offline.power_loss_stop` | - | pass |  |
+| `v16.remote.remote_start_no_plug` | remote_start | pass |  |
+| `v16.remote.remote_start_plugged` | remote_start | pass |  |
+| `v16.remote.remote_start_refused` | remote_start | pass |  |
+| `v16.remote.remote_start_unplugged` | remote_start | pass |  |
+| `v16.remote.remote_stop_refused` | remote_stop | pass |  |
 | `v16.remote_trigger.trigger_heartbeat` | trigger_heartbeat | pass |  |
 | `v16.remote_trigger.trigger_status_notification` | trigger_status_notification | pass |  |
+| `v16.reservation.reservation_faulted` | reserve_now | pass |  |
+| `v16.reservation.reservation_occupied` | reserve_now | pass |  |
+| `v16.reservation.reservation_refused` | reserve_now | pass |  |
+| `v16.reservation.reservation_unavailable` | reserve_now | pass |  |
+| `v16.reservation.reservation_used` | reserve_now | pass |  |
 | `v16.rpc.malformed_frame` | - | pass |  |
 | `v16.rpc.unknown_action` | - | pass |  |
 | `v16.rpc.unknown_message_type` | - | pass |  |
 | `v16.rpc.unsolicited_call_result` | - | pass |  |
+| `v16.unlock.unlock_during_session` | unlock_connector | pass |  |
+| `v16.unlock.unlock_failed` | unlock_connector | pass |  |
+| `v16.unlock.unlock_idle_not_supported` | unlock_connector | pass |  |
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 

@@ -1,5 +1,5 @@
 id: v16.configuration.setting_not_supported
-title: The station does not support the setting the CSMS changes
+title: A change of a setting the station does not support
 ocpp: "1.6"
 spec_refs: ["1.6:5.3", "1.6:4.6"]
 summary: After the station answers ChangeConfiguration with NotSupported, the central system still answers a Heartbeat.

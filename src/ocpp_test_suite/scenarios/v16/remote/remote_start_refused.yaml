@@ -2,7 +2,7 @@ id: v16.remote.remote_start_refused
 title: The station refuses a remote start
 ocpp: "1.6"
 spec_refs: ["1.6:5.11", "1.6:4.6"]
-summary: After the station answers RemoteStartTransaction with Rejected, the central system still answers a Heartbeat.
+summary: After the station rejects a RemoteStartTransaction that names this connector or none, the central system still answers a Heartbeat.
 tags: [remote]
 requires: [hooks.remote_start]
 steps:

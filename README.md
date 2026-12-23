@@ -113,7 +113,7 @@ id_tokens:
   valid: TOKEN-THAT-WORKS
   invalid: TOKEN-THE-CSMS-REFUSES
 hooks:
-  remote_start: curl -fsS -X POST "https://csms.example.com/admin/start?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN"
+  remote_start: curl -sS -X POST "https://csms.example.com/admin/start?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN"
 ```
 
 Some checks need the CSMS to call the station: a remote start, a reset, a variable read. The suite cannot make your CSMS do that, so a hook does it. A hook is a shell command you write, often a `curl` against your CSMS admin API. A scenario whose hook is missing is skipped.

@@ -2,7 +2,7 @@ id: v16.remote.remote_start_unplugged
 title: A remote start where the cable comes afterwards
 ocpp: "1.6"
 spec_refs: ["1.6:5.11", "1.6:4.1", "1.6:4.8", "1.6:4.10"]
-summary: After RemoteStartTransaction the central system authorizes the identifier it sent and still accepts the transaction when the cable is plugged in later.
+summary: A RemoteStartTransaction naming this connector or none is followed by an accepted Authorize for its identifier and, once the cable is in, an accepted transaction.
 tags: [remote, transaction]
 requires: [hooks.remote_start]
 steps:

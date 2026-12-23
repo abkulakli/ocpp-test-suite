@@ -55,7 +55,7 @@ Use a test CSMS: a hook may create state in the CSMS, for example a reservation,
 ```yaml
 hooks:
   remote_start: >-
-    curl -fsS -X POST https://csms.example.com/admin/remote-start
+    curl -sS -X POST https://csms.example.com/admin/remote-start
     -d "cp=$OCPP_CP_ID" -d "token=$OCPP_ID_TOKEN" -d "connector=$OCPP_CONNECTOR_ID"
 ```
 
@@ -75,6 +75,7 @@ hooks:
   | `OCPP_RESERVATION_ID` | The value the scenario captured under the name `reservation_id`, or empty. An id captured under another name does not reach the hook. |
 
 - It must exit with code 0 and finish within `hooks_timeout` seconds (30 by default). A non-zero exit, a start failure or a timeout fails the scenario, and the report shows the exit code and the end of stderr. A timed-out hook is killed together with its children.
+- Exit 0 once the request has reached the station, whatever the station answered. Some scenarios have the station refuse, so a hook that fails on a refusal fails them. `curl -f` exits non-zero on a 4xx or 5xx status: leave it out if your admin API reports a refusal that way.
 - An `await` step after a trigger only counts CSMS calls that arrived after the hook started. A call the CSMS made earlier, after registration for example, cannot stand in for the one the hook is meant to cause.
 - A hook may return as soon as your CSMS has accepted the request; the CSMS call can arrive after the hook exits. The suite waits up to 30 seconds for it.
 
@@ -126,13 +127,17 @@ OCPP 2.0.1 and 2.1 (the OCPP 2.1 scenarios use the same hooks, so one profile se
 
 The two OCPP 2.0.1 and 2.1 reset hooks may send either reset type. The OCPP 1.6 reset hooks send the type their name says.
 
+### Unlock during a transaction
+
+`v16.unlock.unlock_during_session` is for a CSMS that lets an operator unlock a connector while a transaction runs. OCPP 1.6 section 5.18 advises against using UnlockConnector to stop a transaction, so a CSMS may refuse to send it, and the scenario then fails. No option leaves out a single scenario: `--select` and `--tag` only name what to run, and a profile without the `unlock_connector` hook skips every OCPP 1.6 scenario that uses it.
+
 ### Remote stop
 
 The OCPP 1.6 `remote_stop` hook and the OCPP 2.0.1 and 2.1 `request_stop` hook must use `OCPP_TRANSACTION_ID`. The scenario checks that the CSMS asks to stop the transaction the suite started, so a hook that stops "the latest transaction" or a hard-coded id fails it.
 
 ```yaml
 hooks:
-  remote_stop: curl -fsS -X POST "https://csms.example.com/admin/remote-stop?cp=$OCPP_CP_ID&tx=$OCPP_TRANSACTION_ID"
+  remote_stop: curl -sS -X POST "https://csms.example.com/admin/remote-stop?cp=$OCPP_CP_ID&tx=$OCPP_TRANSACTION_ID"
 ```
 
 If a remote stop or a stop request fails, the transaction can stay open on your CSMS. A CSMS that allows one transaction per token will then refuse a later scenario that starts another one with the same token. Close the open transaction in the CSMS, or use a fresh `id_tokens.valid`, before you run again.
