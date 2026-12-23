@@ -14,6 +14,7 @@ from ocpp_test_suite import adapters
 from ocpp_test_suite.cli import main
 from ocpp_test_suite.loader import FRAGMENTS_DIR, load_scenarios
 from ocpp_test_suite.model import Await, Capture, Send, SendRaw, SetReply, Sleep, Trigger
+from ocpp_test_suite.profile import Profile
 from ocpp_test_suite.runner import packaged_root
 from ocpp_test_suite.schemas import known_actions
 
@@ -127,7 +128,38 @@ def test_the_ref_form_accepts_the_security_extension():
 
 
 def test_the_optional_token_names_are_documented_requirements():
-    assert {"id_token.expired", "id_token.blocked", "id_token.sibling"} <= PROFILE_KEYS
+    names = ("expired", "blocked", "sibling")
+    with_them = Profile(id_tokens={name: f"TOKEN-{name}" for name in names})
+    without_them = Profile(id_tokens={"valid": "A", "invalid": "B"})
+    doc = (REPO / "docs" / "profile.md").read_text(encoding="utf-8")
+    for name in names:
+        assert f"id_token.{name}" in PROFILE_KEYS
+        assert with_them.has(f"id_token.{name}"), name
+        assert not without_them.has(f"id_token.{name}"), name
+        assert f"`id_tokens.{name}`" in doc, name
+
+
+#: The OCPP 1.6 hooks a profile could name before the newer batches. Frozen on purpose: it stands
+#: for a user's existing profile, so do not add to it when ``V16_HOOKS`` grows.
+HOOKS_BEFORE_NEW_BATCHES = (
+    "remote_start",
+    "remote_stop",
+    "reset_soft",
+    "reset_hard",
+    "get_configuration",
+    "change_configuration",
+    "trigger_status_notification",
+    "change_availability_inoperative",
+    "change_availability_operative",
+    "clear_cache",
+    "unlock_connector",
+    "data_transfer",
+    "get_local_list_version",
+    "trigger_heartbeat",
+    "reserve_now",
+    "get_composite_schedule",
+    "get_diagnostics",
+)
 
 
 def test_a_profile_without_a_newer_hook_skips_its_scenario_and_exits_0(tmp_path, monkeypatch):
@@ -146,7 +178,7 @@ def test_a_profile_without_a_newer_hook_skips_its_scenario_and_exits_0(tmp_path,
         encoding="utf-8",
     )
     profile = tmp_path / "ocpp-test.yaml"
-    profile.write_text(yaml.safe_dump({"hooks": dict.fromkeys(V16_HOOKS, "true")}))
+    profile.write_text(yaml.safe_dump({"hooks": dict.fromkeys(HOOKS_BEFORE_NEW_BATCHES, "true")}))
     monkeypatch.setattr(adapters, "load_adapter", lambda name: FakeAdapter())
     result = CliRunner().invoke(
         main,

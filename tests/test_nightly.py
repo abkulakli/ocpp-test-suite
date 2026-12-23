@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_distribution import BANNED
 
 from ocpp_test_suite.model import Trigger
 from ocpp_test_suite.profile import load_profile
@@ -19,7 +20,6 @@ from ocpp_test_suite.runner import collect_scenarios
 REPO = Path(__file__).resolve().parents[1]
 NIGHTLY = REPO / "nightly"
 E2E = REPO / "docs" / "e2e-phase1.md"
-BANNED = re.compile(r"certif|complian|official|turkey", re.IGNORECASE)
 CSMS = {
     "steve": ("1.6", NIGHTLY / "hooks" / "steve.sh"),
     "citrineos": ("2.0.1", NIGHTLY / "hooks" / "citrineos.sh"),

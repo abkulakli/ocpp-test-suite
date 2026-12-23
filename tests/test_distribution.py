@@ -33,8 +33,17 @@ PROSE_FILES = [
     REPO / "Dockerfile",
     REPO / ".github" / "workflows" / "release.yml",
 ]
-# "certificate" is a thing OCPP handles, not a claim about this tool; every other form stays banned.
-BANNED = re.compile(r"certif(?!icates?\b)|complian|official|turkey", re.IGNORECASE)
+# "certificate" is a thing OCPP handles. It stays banned where it words a claim about this tool,
+# and so does every other form of the word. tests/test_nightly.py uses the same pattern.
+BANNED = re.compile(
+    r"certif(?!icates?\b)"
+    r"|certificates?\s+of\s+\w"
+    r"|(?:conformance|conformity)[\s-]+certificate"
+    r"|certificate-ready"
+    r"|issues?\s+a\s+certificate"
+    r"|complian|official|turkey",
+    re.IGNORECASE,
+)
 
 DISCLAIMER = (
     "ocpp-test-suite is an independent project. It is not affiliated with or endorsed by the "
@@ -145,7 +154,22 @@ def test_the_readme_coverage_block_is_current():
 def test_the_word_guard_allows_the_noun_certificate_and_nothing_near_it():
     for allowed in ("a client certificate", "charging profiles and certificates"):
         assert not BANNED.search(allowed), allowed
-    for claim in ("Certified", "certification", "certifies", "we certify", "certificated"):
+    for allowed in ("a manufacturer root certificate", "Get the installed certificates"):
+        assert not BANNED.search(allowed), allowed
+    for claim in (
+        "Certified",
+        "certification",
+        "certifies",
+        "we certify",
+        "certificated",
+        "a certificate of conformance",
+        "Certificates of\nquality",
+        "a conformance certificate",
+        "conformity certificates",
+        "certificate-ready",
+        "we issue a certificate",
+        "the tool issues a certificate",
+    ):
         assert BANNED.search(claim), claim
 
 
