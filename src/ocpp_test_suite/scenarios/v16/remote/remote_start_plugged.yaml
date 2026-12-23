@@ -1,0 +1,52 @@
+id: v16.remote.remote_start_plugged
+title: A remote start with the cable already plugged in
+ocpp: "1.6"
+spec_refs: ["1.6:5.11", "1.6:4.8", "1.6:4.10"]
+summary: With the cable in, the central system sends RemoteStartTransaction without a charging profile of a purpose other than TxProfile, and accepts the transaction started and stopped with the identifier it sent.
+tags: [remote, transaction]
+requires: [hooks.remote_start]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Preparing, timestamp: "{{now}}"}
+  - set_reply: RemoteStartTransaction
+    reply:
+      status: Accepted
+  - trigger: remote_start
+  - await: RemoteStartTransaction
+    within: 30s
+    match:
+      connectorId:
+        $any_of: ["{{profile.connector_id}}", {$empty: true}]
+      chargingProfile:
+        $any_of:
+          - {$empty: true}
+          - {chargingProfilePurpose: TxProfile}
+  - capture:
+      remote_id_tag: $.idTag
+  - send: StartTransaction
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{remote_id_tag}}"
+      meterStart: 0
+      timestamp: "{{now}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted
+  - capture:
+      transaction_id: $.transactionId
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Charging, timestamp: "{{now}}"}
+  - sleep: 1s
+  - send: StopTransaction
+    payload:
+      transactionId: "{{transaction_id}}"
+      idTag: "{{remote_id_tag}}"
+      meterStop: 500
+      timestamp: "{{now}}"
+      reason: Local
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Finishing, timestamp: "{{now}}"}
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}

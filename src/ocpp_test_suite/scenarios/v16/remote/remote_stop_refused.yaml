@@ -1,0 +1,54 @@
+id: v16.remote.remote_stop_refused
+title: The station refuses a remote stop
+ocpp: "1.6"
+spec_refs: ["1.6:5.12", "1.6:4.7", "1.6:4.10", "1.6:4.6"]
+summary: After the station answers RemoteStopTransaction with Rejected, the central system still takes meter values and the later stop of that transaction.
+tags: [remote, transaction]
+requires: [id_token.valid, hooks.remote_stop]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Preparing, timestamp: "{{now}}"}
+  - send: StartTransaction
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStart: 0
+      timestamp: "{{now}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted
+  - capture:
+      transaction_id: $.transactionId
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Charging, timestamp: "{{now}}"}
+  - set_reply: RemoteStopTransaction
+    reply:
+      status: Rejected
+  - trigger: remote_stop
+  - await: RemoteStopTransaction
+    within: 30s
+    match:
+      transactionId: "{{transaction_id}}"
+  - send: Heartbeat
+  # The transaction goes on until the driver ends it at the station.
+  - send: MeterValues
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      transactionId: "{{transaction_id}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue: [{value: "250"}]
+  - sleep: 1s
+  - send: StopTransaction
+    payload:
+      transactionId: "{{transaction_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStop: 500
+      timestamp: "{{now}}"
+      reason: Local
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Finishing, timestamp: "{{now}}"}
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}

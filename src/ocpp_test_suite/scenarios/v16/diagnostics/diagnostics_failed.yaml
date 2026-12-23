@@ -1,0 +1,23 @@
+id: v16.diagnostics.diagnostics_failed
+title: A diagnostics upload fails
+ocpp: "1.6"
+spec_refs: ["1.6:5.9", "1.6:4.4", "1.6:4.6"]
+summary: The central system sends GetDiagnostics, then answers the reports that the upload is running and has failed, and a Heartbeat.
+tags: [remote, diagnostics]
+requires: [hooks.get_diagnostics]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetDiagnostics
+    reply:
+      fileName: diagnostics.zip
+  - trigger: get_diagnostics
+  - await: GetDiagnostics
+    within: 30s
+  - send: DiagnosticsStatusNotification
+    payload:
+      status: Uploading
+  - sleep: 1s
+  - send: DiagnosticsStatusNotification
+    payload:
+      status: UploadFailed
+  - send: Heartbeat

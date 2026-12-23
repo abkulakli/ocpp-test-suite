@@ -21,6 +21,8 @@ from ocpp_test_suite.schemas import known_actions
 REPO = Path(__file__).resolve().parents[1]
 
 V16_IDS = {
+    "v16.configuration.setting_not_supported",
+    "v16.configuration.setting_refused",
     "v16.connection.reconnect_reboot",
     "v16.core.authorize_blocked",
     "v16.core.authorize_expired",
@@ -58,16 +60,31 @@ V16_IDS = {
     "v16.core.token_then_no_plug",
     "v16.core.transaction_full",
     "v16.core.unlock_connector",
+    "v16.diagnostics.diagnostics_failed",
+    "v16.local_list.list_version_unsupported",
     "v16.offline.offline_start_known",
     "v16.offline.offline_start_unknown",
     "v16.offline.offline_whole_session",
     "v16.offline.power_loss_stop",
+    "v16.remote.remote_start_no_plug",
+    "v16.remote.remote_start_plugged",
+    "v16.remote.remote_start_refused",
+    "v16.remote.remote_start_unplugged",
+    "v16.remote.remote_stop_refused",
     "v16.remote_trigger.trigger_heartbeat",
     "v16.remote_trigger.trigger_status_notification",
+    "v16.reservation.reservation_faulted",
+    "v16.reservation.reservation_occupied",
+    "v16.reservation.reservation_refused",
+    "v16.reservation.reservation_unavailable",
+    "v16.reservation.reservation_used",
     "v16.rpc.malformed_frame",
     "v16.rpc.unknown_action",
     "v16.rpc.unknown_message_type",
     "v16.rpc.unsolicited_call_result",
+    "v16.unlock.unlock_during_session",
+    "v16.unlock.unlock_failed",
+    "v16.unlock.unlock_idle_not_supported",
 }
 
 #: The hook names the profile documents for OCPP 1.6 (keys of ``hooks:`` in ocpp-test.yaml).
@@ -110,7 +127,7 @@ def covered_refs() -> set[str]:
 
 def test_the_packaged_v16_scenarios_are_exactly_the_documented_ones(v16):
     ids = [s.id for s in v16]
-    assert len(ids) == len(set(ids)) == 47
+    assert len(ids) == len(set(ids)) == 64
     assert set(ids) == V16_IDS
 
 

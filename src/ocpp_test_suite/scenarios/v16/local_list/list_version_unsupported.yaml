@@ -1,0 +1,16 @@
+id: v16.local_list.list_version_unsupported
+title: The station has no local authorization list
+ocpp: "1.6"
+spec_refs: ["1.6:5.10", "1.6:4.6"]
+summary: After the station answers GetLocalListVersion with -1, the central system still answers a Heartbeat.
+tags: [remote, local_list]
+requires: [hooks.get_local_list_version]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetLocalListVersion
+    reply:
+      listVersion: -1
+  - trigger: get_local_list_version
+  - await: GetLocalListVersion
+    within: 30s
+  - send: Heartbeat

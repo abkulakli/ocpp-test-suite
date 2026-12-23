@@ -1,0 +1,18 @@
+id: v16.unlock.unlock_idle_not_supported
+title: A connector without a lock is asked to unlock
+ocpp: "1.6"
+spec_refs: ["1.6:5.18", "1.6:4.6"]
+summary: After the station answers UnlockConnector for the connector with NotSupported, the central system still answers a Heartbeat.
+tags: [remote, unlock]
+requires: [hooks.unlock_connector]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: UnlockConnector
+    reply:
+      status: NotSupported
+  - trigger: unlock_connector
+  - await: UnlockConnector
+    within: 30s
+    match:
+      connectorId: "{{profile.connector_id}}"
+  - send: Heartbeat

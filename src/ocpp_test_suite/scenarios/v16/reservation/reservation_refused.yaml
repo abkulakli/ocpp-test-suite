@@ -1,0 +1,20 @@
+id: v16.reservation.reservation_refused
+title: The station does not take reservations
+ocpp: "1.6"
+spec_refs: ["1.6:5.13", "1.6:4.6"]
+summary: After the station answers ReserveNow with Rejected, the central system still answers a Heartbeat.
+tags: [remote, reservation]
+requires: [hooks.reserve_now]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ReserveNow
+    reply:
+      status: Rejected
+  - trigger: reserve_now
+  - await: ReserveNow
+    within: 30s
+    match:
+      connectorId: "{{profile.connector_id}}"
+  - capture:
+      reservation_id: $.reservationId
+  - send: Heartbeat

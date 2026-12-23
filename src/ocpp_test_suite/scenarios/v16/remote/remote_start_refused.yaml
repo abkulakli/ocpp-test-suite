@@ -1,0 +1,19 @@
+id: v16.remote.remote_start_refused
+title: The station refuses a remote start
+ocpp: "1.6"
+spec_refs: ["1.6:5.11", "1.6:4.6"]
+summary: After the station answers RemoteStartTransaction with Rejected, the central system still answers a Heartbeat.
+tags: [remote]
+requires: [hooks.remote_start]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: RemoteStartTransaction
+    reply:
+      status: Rejected
+  - trigger: remote_start
+  - await: RemoteStartTransaction
+    within: 30s
+    match:
+      connectorId:
+        $any_of: ["{{profile.connector_id}}", {$empty: true}]
+  - send: Heartbeat

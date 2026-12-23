@@ -1,0 +1,56 @@
+id: v16.reservation.reservation_occupied
+title: A reservation meets an occupied connector
+ocpp: "1.6"
+spec_refs: ["1.6:5.13", "1.6:4.6", "1.6:4.1", "1.6:4.8", "1.6:4.10"]
+summary: After the station answers ReserveNow with Occupied, the central system accepts a transaction on that connector that carries no reservation id.
+tags: [remote, reservation, transaction]
+requires: [id_token.valid, hooks.reserve_now]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ReserveNow
+    reply:
+      status: Occupied
+  - trigger: reserve_now
+  - await: ReserveNow
+    within: 30s
+    match:
+      connectorId: "{{profile.connector_id}}"
+  - capture:
+      reservation_id: $.reservationId
+  # A driver had just plugged in.
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Preparing, timestamp: "{{now}}"}
+  - send: Heartbeat
+  - send: Authorize
+    payload:
+      idTag: "{{id_token.valid}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted
+  - send: StartTransaction
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStart: 0
+      timestamp: "{{now}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted
+  - capture:
+      transaction_id: $.transactionId
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Charging, timestamp: "{{now}}"}
+  - sleep: 1s
+  - send: StopTransaction
+    payload:
+      transactionId: "{{transaction_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStop: 500
+      timestamp: "{{now}}"
+      reason: Local
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Finishing, timestamp: "{{now}}"}
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}

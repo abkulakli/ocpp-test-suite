@@ -62,7 +62,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 47, "v201": 35, "v21": 35}
+SCENARIO_COUNT = {"v16": 64, "v201": 35, "v21": 35}
 
 
 @dataclass

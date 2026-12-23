@@ -9,7 +9,13 @@ steps:
   - include: _fragments/boot.yaml
   - set_reply: GetCompositeSchedule
     reply:
-      status: Rejected
+      status: Accepted
+      connectorId: "{{profile.connector_id}}"
+      scheduleStart: "{{now}}"
+      chargingSchedule:
+        chargingRateUnit: A
+        chargingSchedulePeriod:
+          - {startPeriod: 0, limit: 16}
   - trigger: get_composite_schedule
   - await: GetCompositeSchedule
     within: 30s
