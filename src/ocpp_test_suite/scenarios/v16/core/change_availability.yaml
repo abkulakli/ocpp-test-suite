@@ -1,5 +1,5 @@
 id: v16.core.change_availability
-title: The central system can take a connector out of service and back
+title: A connector is taken out of service and brought back by the CSMS
 ocpp: "1.6"
 spec_refs: ["1.6:5.2"]
 summary: After the trigger hooks run, the central system sends ChangeAvailability for the connector, first as Inoperative and then as Operative, and the station's answers are checked against the schema.

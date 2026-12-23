@@ -1,5 +1,5 @@
 id: v16.core.change_configuration
-title: The central system can change the station configuration
+title: A configuration change from the CSMS reaches the station
 ocpp: "1.6"
 spec_refs: ["1.6:5.3"]
 summary: After the trigger hook runs, the central system sends ChangeConfiguration and the station's answer is checked against the schema.

@@ -1,5 +1,5 @@
 id: v16.core.get_composite_schedule
-title: The central system can ask for the composite charging schedule
+title: The CSMS asks for the composite charging schedule
 ocpp: "1.6"
 spec_refs: ["1.6:5.7"]
 summary: After the trigger hook runs, the central system sends GetCompositeSchedule for the connector and the station's answer is checked against the schema.

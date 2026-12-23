@@ -1,5 +1,5 @@
 id: v16.remote_trigger.trigger_status_notification
-title: The central system can ask for a status report
+title: The CSMS asks the station to report its status
 ocpp: "1.6"
 spec_refs: ["1.6:5.17"]
 summary: After the trigger hook runs, the central system sends TriggerMessage asking for a StatusNotification.

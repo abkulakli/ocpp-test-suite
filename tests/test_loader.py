@@ -475,6 +475,32 @@ def test_bad_any_of_is_a_scenario_error_naming_the_step(tmp_path, alternatives, 
     assert needle in info.value.message
 
 
+def test_presence_and_time_operators_load_also_inside_any_of(tmp_path):
+    match = "{a: {$empty: true}, b: {$not_empty: true}, c: {$any_of: [{$future: true}, x]}}"
+    steps = f"  - send: Heartbeat\n    expect:\n      match: {match}"
+    (send,) = load_one(tmp_path, steps)[0].steps
+    assert send.expect.match["c"] == {"$any_of": [{"$future": True}, "x"]}
+
+
+@pytest.mark.parametrize("operator", ["$empty", "$not_empty", "$future"])
+@pytest.mark.parametrize(
+    ("template", "needle"),
+    [
+        ("{{{op}: false}}", "must be true"),
+        ("{{{op}: 1}}", "must be true"),
+        ("{{{op}: true, x: 1}}", "no other keys"),
+        ("{{$any_of: [{{{op}: false}}]}}", "must be true"),
+    ],
+)
+def test_a_bad_operator_is_a_scenario_error_naming_it(tmp_path, operator, template, needle):
+    value = template.format(op=operator)
+    steps = f"  - send: Heartbeat\n    expect:\n      match:\n        s: {value}"
+    with pytest.raises(ScenarioFileError) as info:
+        load_one(tmp_path, steps)
+    assert "steps[0]" in info.value.message
+    assert operator in info.value.message and needle in info.value.message
+
+
 def test_a_key_that_merely_starts_with_a_dollar_is_not_checked(tmp_path):
     steps = "  - send: Heartbeat\n    expect:\n      match:\n        $other: 1"
     assert load_one(tmp_path, steps)

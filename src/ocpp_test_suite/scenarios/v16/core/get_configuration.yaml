@@ -1,5 +1,5 @@
 id: v16.core.get_configuration
-title: The central system can read the station configuration
+title: The CSMS reads how the station is configured
 ocpp: "1.6"
 spec_refs: ["1.6:5.8"]
 summary: After the trigger hook runs, the central system sends GetConfiguration and the station's answer is checked against the schema.

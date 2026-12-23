@@ -1,5 +1,5 @@
 id: v16.core.remote_stop
-title: The central system can stop a transaction remotely
+title: The CSMS stops a transaction remotely
 ocpp: "1.6"
 spec_refs: ["1.6:5.12", "1.6:4.8", "1.6:4.10"]
 summary: With a transaction running, the central system sends RemoteStopTransaction for that transaction after the trigger hook runs.

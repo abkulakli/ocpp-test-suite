@@ -1,8 +1,8 @@
 id: v16.core.reset_soft
-title: The central system can request a soft reset
+title: The CSMS asks for a soft reset
 ocpp: "1.6"
 spec_refs: ["1.6:5.14"]
-summary: After the trigger hook runs, the central system sends a Reset request of type Soft.
+summary: After the trigger hook runs, the CSMS calls Reset with type Soft.
 tags: [core, remote]
 requires: [hooks.reset_soft]
 steps:

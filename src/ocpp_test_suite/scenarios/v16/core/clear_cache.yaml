@@ -1,5 +1,5 @@
 id: v16.core.clear_cache
-title: The central system can clear the station's authorization cache
+title: The CSMS empties the station's authorization cache
 ocpp: "1.6"
 spec_refs: ["1.6:5.4"]
 summary: After the trigger hook runs, the central system sends ClearCache and the station's answer is checked against the schema.

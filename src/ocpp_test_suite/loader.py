@@ -24,7 +24,7 @@ import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
-from ocpp_test_suite._matching import ANY_OF
+from ocpp_test_suite._matching import ANY_OF, EMPTY, FUTURE, NOT_EMPTY
 from ocpp_test_suite.adapters import SetupError
 from ocpp_test_suite.model import (
     Await,
@@ -148,9 +148,16 @@ def _build_step(kind: str, raw: dict) -> Step | Include:
     return Include(raw["include"])
 
 
-def _any_of_problem(value: Any, path: str = "match") -> str | None:
-    """Why a ``$any_of`` inside ``value`` is malformed, or ``None`` when all are fine."""
+def _operator_problem(value: Any, path: str = "match") -> str | None:
+    """Why a match operator inside ``value`` is malformed, or ``None`` when all are fine."""
     if isinstance(value, dict):
+        for operator in (EMPTY, NOT_EMPTY, FUTURE):
+            if operator not in value:
+                continue
+            if value[operator] is not True:
+                return f"{path}: {operator} must be true"
+            if len(value) > 1:
+                return f"{path}: an object with {operator} must have no other keys"
         if ANY_OF in value:
             alternatives = value[ANY_OF]
             if not isinstance(alternatives, list) or not alternatives:
@@ -158,12 +165,12 @@ def _any_of_problem(value: Any, path: str = "match") -> str | None:
             if len(value) > 1:
                 return f"{path}: an object with {ANY_OF} must have no other keys"
         for key, item in value.items():
-            problem = _any_of_problem(item, f"{path}.{key}")
+            problem = _operator_problem(item, f"{path}.{key}")
             if problem:
                 return problem
     elif isinstance(value, list):
         for index, item in enumerate(value):
-            problem = _any_of_problem(item, f"{path}[{index}]")
+            problem = _operator_problem(item, f"{path}[{index}]")
             if problem:
                 return problem
     return None
@@ -187,7 +194,7 @@ def _parse_step(raw: Any, path: Path, index: int) -> Step | Include:
     if problem:
         raise ScenarioFileError(path, f"{where} ({kind}): {problem}")
     match = raw.get("match") if kind == "await" else (raw.get("expect") or {}).get("match")
-    problem = _any_of_problem(match)
+    problem = _operator_problem(match)
     if problem:
         raise ScenarioFileError(path, f"{where} ({kind}): {problem}")
     return _build_step(kind, raw)

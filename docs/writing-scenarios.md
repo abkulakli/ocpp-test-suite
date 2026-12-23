@@ -161,6 +161,24 @@ match:
 
 An object with `$any_of` has no other keys, and the list is not empty.
 
+Three more operators check a value without naming it. Each is written as `true` and is the only key of its object:
+
+- `$empty` wants nothing: the key is absent, or its value is `null` or an empty string, list or object. `0` and `false` are values.
+- `$not_empty` wants a key that is present with a value that is none of those.
+- `$future` wants a timestamp later than the clock of the machine that runs the suite. A timestamp without a zone is read as UTC. Text that is not a timestamp does not match.
+
+```yaml
+match:
+  localAuthorizationList:
+    $empty: true
+  idTag:
+    $not_empty: true
+  expiryDate:
+    $future: true
+```
+
+They also work as alternatives inside `$any_of`.
+
 ## Placeholders
 
 `{{name}}` and `{{a.b}}` inside any string are replaced when the step runs. A string that is exactly one placeholder keeps the value's type, so `connectorId: "{{profile.connector_id}}"` sends a number. A placeholder inside longer text becomes text.

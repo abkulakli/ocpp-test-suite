@@ -1,8 +1,8 @@
 id: v16.core.reset_hard
-title: The central system can request a hard reset
+title: The CSMS asks for a hard reset
 ocpp: "1.6"
 spec_refs: ["1.6:5.14"]
-summary: After the trigger hook runs, the central system sends a Reset request of type Hard.
+summary: After the trigger hook runs, the CSMS calls Reset with type Hard.
 tags: [core, remote]
 requires: [hooks.reset_hard]
 steps:
