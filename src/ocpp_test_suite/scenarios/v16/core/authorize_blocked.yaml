@@ -1,0 +1,21 @@
+id: v16.core.authorize_blocked
+title: A blocked token is refused as Blocked
+ocpp: "1.6"
+spec_refs: ["1.6:4.1", "1.6:7.2"]
+summary: The central system answers Authorize for a blocked token with the status Blocked and keeps serving the station.
+tags: [core, authorization]
+requires: [id_token.blocked]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Preparing, timestamp: "{{now}}"}
+  - send: Authorize
+    payload:
+      idTag: "{{id_token.blocked}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Blocked
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}
+  - send: Heartbeat

@@ -7,9 +7,14 @@ from pathlib import Path
 
 import pytest
 import yaml
+from click.testing import CliRunner
+from fake_adapter import FakeAdapter
 
+from ocpp_test_suite import adapters
+from ocpp_test_suite.cli import main
 from ocpp_test_suite.loader import FRAGMENTS_DIR, load_scenarios
 from ocpp_test_suite.model import Await, Capture, Send, SendRaw, SetReply, Sleep, Trigger
+from ocpp_test_suite.profile import Profile
 from ocpp_test_suite.runner import packaged_root
 from ocpp_test_suite.schemas import known_actions
 
@@ -17,9 +22,12 @@ REPO = Path(__file__).resolve().parents[1]
 
 V16_IDS = {
     "v16.connection.reconnect_reboot",
+    "v16.core.authorize_blocked",
+    "v16.core.authorize_expired",
     "v16.core.authorize_invalid",
     "v16.core.authorize_valid",
     "v16.core.boot_accepted",
+    "v16.core.cable_pulled_on_ev_side",
     "v16.core.change_availability",
     "v16.core.change_configuration",
     "v16.core.clear_cache",
@@ -32,19 +40,28 @@ V16_IDS = {
     "v16.core.get_diagnostics",
     "v16.core.get_local_list_version",
     "v16.core.heartbeat",
+    "v16.core.lock_failure",
     "v16.core.meter_values_outside_transaction",
     "v16.core.remote_start",
     "v16.core.remote_stop",
     "v16.core.reserve_now",
     "v16.core.reset_hard",
     "v16.core.reset_soft",
+    "v16.core.session_plug_first",
+    "v16.core.session_token_first",
+    "v16.core.start_transaction_blocked_tag",
     "v16.core.start_transaction_invalid_tag",
     "v16.core.status_notification",
     "v16.core.status_notification_cycle",
     "v16.core.status_notification_fault",
     "v16.core.stop_transaction_minimal",
+    "v16.core.token_then_no_plug",
     "v16.core.transaction_full",
     "v16.core.unlock_connector",
+    "v16.offline.offline_start_known",
+    "v16.offline.offline_start_unknown",
+    "v16.offline.offline_whole_session",
+    "v16.offline.power_loss_stop",
     "v16.remote_trigger.trigger_heartbeat",
     "v16.remote_trigger.trigger_status_notification",
     "v16.rpc.malformed_frame",
@@ -74,9 +91,10 @@ V16_HOOKS = {
     "get_diagnostics",
 }
 
-PROFILE_KEYS = {"id_token.valid", "id_token.invalid"} | {f"hooks.{name}" for name in V16_HOOKS}
+ID_TOKENS = ("valid", "invalid", "expired", "blocked", "sibling")
+PROFILE_KEYS = {f"id_token.{name}" for name in ID_TOKENS} | {f"hooks.{name}" for name in V16_HOOKS}
 
-REF = re.compile(r"^(1\.6|1\.6J):\d+(\.\d+)*$")
+REF = re.compile(r"^(1\.6|1\.6J|1\.6S):\d+(\.\d+)*$")
 FORBIDDEN_WORDS = re.compile(r"certified|complian|official|simitnow", re.IGNORECASE)
 
 
@@ -92,7 +110,7 @@ def covered_refs() -> set[str]:
 
 def test_the_packaged_v16_scenarios_are_exactly_the_documented_ones(v16):
     ids = [s.id for s in v16]
-    assert len(ids) == len(set(ids)) == 35
+    assert len(ids) == len(set(ids)) == 47
     assert set(ids) == V16_IDS
 
 
@@ -114,6 +132,79 @@ def test_refs_have_the_edition_and_section_form(v16):
     for s in v16:
         for ref in s.spec_refs:
             assert REF.match(ref), (s.id, ref)
+
+
+def test_the_ref_form_accepts_the_security_extension():
+    assert REF.match("1.6S:4.1")
+    assert not REF.match("1.6X:4.1")
+
+
+def test_the_optional_token_names_are_documented_requirements():
+    names = ("expired", "blocked", "sibling")
+    with_them = Profile(id_tokens={name: f"TOKEN-{name}" for name in names})
+    without_them = Profile(id_tokens={"valid": "A", "invalid": "B"})
+    doc = (REPO / "docs" / "profile.md").read_text(encoding="utf-8")
+    for name in names:
+        assert f"id_token.{name}" in PROFILE_KEYS
+        assert with_them.has(f"id_token.{name}"), name
+        assert not without_them.has(f"id_token.{name}"), name
+        assert f"`id_tokens.{name}`" in doc, name
+
+
+#: The OCPP 1.6 hooks a profile could name before the newer batches. Frozen on purpose: it stands
+#: for a user's existing profile, so do not add to it when ``V16_HOOKS`` grows.
+HOOKS_BEFORE_NEW_BATCHES = (
+    "remote_start",
+    "remote_stop",
+    "reset_soft",
+    "reset_hard",
+    "get_configuration",
+    "change_configuration",
+    "trigger_status_notification",
+    "change_availability_inoperative",
+    "change_availability_operative",
+    "clear_cache",
+    "unlock_connector",
+    "data_transfer",
+    "get_local_list_version",
+    "trigger_heartbeat",
+    "reserve_now",
+    "get_composite_schedule",
+    "get_diagnostics",
+)
+
+
+def test_a_profile_without_a_newer_hook_skips_its_scenario_and_exits_0(tmp_path, monkeypatch):
+    """A profile written for today's hooks keeps working when a scenario needs another one."""
+    scenario = tmp_path / "mine" / "v16" / "reservation" / "cancel.yaml"
+    scenario.parent.mkdir(parents=True)
+    scenario.write_text(
+        "id: v16.reservation.cancel\n"
+        "title: A title\n"
+        'ocpp: "1.6"\n'
+        'spec_refs: ["1.6:5.2"]\n'
+        "summary: One sentence.\n"
+        "requires: [hooks.cancel_reservation]\n"
+        "steps:\n"
+        "  - trigger: cancel_reservation\n",
+        encoding="utf-8",
+    )
+    profile = tmp_path / "ocpp-test.yaml"
+    profile.write_text(yaml.safe_dump({"hooks": dict.fromkeys(HOOKS_BEFORE_NEW_BATCHES, "true")}))
+    monkeypatch.setattr(adapters, "load_adapter", lambda name: FakeAdapter())
+    result = CliRunner().invoke(
+        main,
+        [
+            "run", "--csms-url", "wss://csms.example.test/ocpp", "--cp-id", "CP1",
+            "--ocpp", "1.6", "--simulator", "fake", "--no-color",
+            "--profile", str(profile),
+            "--scenarios-dir", str(tmp_path / "mine"),
+            "--select", "v16.reservation.cancel",
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert "SKIP  v16.reservation.cancel" in result.output
+    assert "Skipped scenarios need: hooks.cancel_reservation\n" in result.output
 
 
 def test_requires_and_hooks_use_documented_names(v16):

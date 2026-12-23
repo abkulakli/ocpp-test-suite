@@ -13,6 +13,9 @@ station:
 id_tokens:
   valid: REPLACE-WITH-A-TOKEN-YOUR-CSMS-ACCEPTS
   invalid: REPLACE-WITH-A-TOKEN-NOBODY-OWNS
+  # Optional: tokens your CSMS knows and refuses as Expired and as Blocked.
+  # expired: REPLACE-WITH-AN-EXPIRED-TOKEN
+  # blocked: REPLACE-WITH-A-BLOCKED-TOKEN
 
 # OCPP 2.0.1 and 2.1 only: the type sent with every token.
 id_token_type: ISO14443

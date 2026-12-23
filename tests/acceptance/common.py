@@ -62,7 +62,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 35, "v201": 35, "v21": 35}
+SCENARIO_COUNT = {"v16": 47, "v201": 35, "v21": 35}
 
 
 @dataclass
@@ -149,7 +149,12 @@ def write_profile(
             commands[name] = command_line
     profile = {
         "station": {"vendor": "OpenOCPPTest", "model": "VirtualCP", "serial": "OTS-0001"},
-        "id_tokens": {"valid": "VALID-TOKEN-1", "invalid": "INVALID-TOKEN-1"},
+        "id_tokens": {
+            "valid": "VALID-TOKEN-1",
+            "invalid": "INVALID-TOKEN-1",
+            "expired": "EXPIRED-TOKEN-1",
+            "blocked": "BLOCKED-TOKEN-1",
+        },
         "connector_id": 1,
         "evse_id": 1,
         "default_timeout": 3,

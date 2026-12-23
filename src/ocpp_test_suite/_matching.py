@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
+
+from ocpp_test_suite._iso import unix_seconds
 
 #: The single key of an alternatives object: ``{"$any_of": [a, b]}``.
 ANY_OF = "$any_of"
+#: The single key of an operator object, whose value is ``true``: ``{"$empty": true}``.
+EMPTY = "$empty"
+NOT_EMPTY = "$not_empty"
+FUTURE = "$future"
 
 
 def _same_scalar(expected: Any, actual: Any) -> bool:
@@ -23,7 +30,24 @@ def mismatch(expected: Any, actual: Any, path: str = "$") -> str | None:
     Anything else must be equal. An object whose only key is ``$any_of`` holds a list of
     alternatives; the actual value may match any one of them (for a field the specification
     allows several values for).
+
+    ``{"$empty": true}`` wants nothing: an absent key, ``null``, or an empty string, list or
+    object. ``{"$not_empty": true}`` wants a present value that is none of those.
+    ``{"$future": true}`` wants a timestamp later than now; one without a zone is read as UTC.
     """
+    operator = _operator(expected)
+    if operator == EMPTY:
+        if _is_empty(actual):
+            return None
+        return f"{_name(path)}: expected nothing, got {_short(actual)}"
+    if operator == NOT_EMPTY:
+        if not _is_empty(actual):
+            return None
+        return f"{_name(path)}: expected a value, got {_short(actual)}"
+    if operator == FUTURE:
+        if _is_future(actual):
+            return None
+        return f"{_name(path)}: expected a time in the future, got {_short(actual)}"
     options = expected.get(ANY_OF) if isinstance(expected, dict) and len(expected) == 1 else None
     if isinstance(options, list):
         problems = [mismatch(option, actual, path) for option in options]
@@ -35,6 +59,8 @@ def mismatch(expected: Any, actual: Any, path: str = "$") -> str | None:
             return f"{_name(path)}: expected an object, got {_short(actual)}"
         for key, want in expected.items():
             if key not in actual:
+                if _accepts_absent(want):
+                    continue
                 return f"{_name(path, key)}: missing"
             problem = mismatch(want, actual[key], f"{path}.{key}")
             if problem:
@@ -50,6 +76,38 @@ def mismatch(expected: Any, actual: Any, path: str = "$") -> str | None:
     if _same_scalar(expected, actual):
         return None
     return f"{_name(path)}: expected {_short(expected)}, got {_short(actual)}"
+
+
+def _operator(expected: Any) -> str | None:
+    """The operator ``expected`` stands for, or ``None`` when it is an ordinary value."""
+    if isinstance(expected, dict) and len(expected) == 1:
+        key, value = next(iter(expected.items()))
+        if key in (EMPTY, NOT_EMPTY, FUTURE) and value is True:
+            return key
+    return None
+
+
+def _accepts_absent(expected: Any) -> bool:
+    if _operator(expected) == EMPTY:
+        return True
+    if isinstance(expected, dict) and len(expected) == 1:
+        options = expected.get(ANY_OF)
+        return isinstance(options, list) and any(_accepts_absent(option) for option in options)
+    return False
+
+
+def _is_empty(value: Any) -> bool:
+    # 0 and false are values.
+    return value is None or (isinstance(value, str | list | dict) and not value)
+
+
+def _is_future(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    # RFC 3339 allows a lower-case "t" and "z"; the reader knows the upper-case ones.
+    moment = unix_seconds(value.upper())
+    # unix_seconds answers "now" for text it cannot read, so read the clock after it.
+    return moment > time.time()
 
 
 def _name(path: str, key: str | None = None) -> str:

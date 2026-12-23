@@ -26,6 +26,7 @@ Write the test first: a failing test, then the change that makes it pass.
 ## Adding or changing a scenario
 
 - Scenario files are in `src/ocpp_test_suite/scenarios/<v16|v201|v21>/<group>/`. [docs/writing-scenarios.md](docs/writing-scenarios.md) describes the format.
+- Say in the pull request which documents you wrote the scenario from. No text or code may come from another test suite or a published test case document.
 - Cite requirements in `spec_refs` by id or section number. Do not paste text from the OCPP specifications; they belong to the Open Charge Alliance. Describe the behaviour in your own words.
 - Add every requirement the scenario covers to the matrix in `coverage/` (`v16.yaml`, `v201.yaml` or `v21.yaml`), then refresh the README table with `ocpp-test coverage --write`. `ocpp-test coverage --check` fails on an unknown id and on a stale table.
 - A check that depends on something only your CSMS can do (starting a remote action, for instance) goes through a trigger hook and a `requires` entry, so it is skipped, not failed, where the hook is missing.

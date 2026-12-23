@@ -43,7 +43,7 @@ steps:
 | `id` | yes | `<v16\|v201\|v21>.<group>.<name>`: lower-case letters, digits and underscores. It starts with `v16.`, `v201.` or `v21.`, matching the version folder the file sits in. The group in the id is not tied to a folder name. |
 | `title` | yes | One line for the report. |
 | `ocpp` | yes | `"1.6"`, `"2.0.1"` or `"2.1"`, matching the folder. |
-| `spec_refs` | yes | The requirements the scenario checks, by id or section number (`B01`, `F03.FR.01`, `1.6:4.8`). Cite them; do not copy specification text into a scenario. Cite a requirement only when the scenario checks the CSMS's behavior for it: a requirement that binds only the charging station is not covered by a scenario that merely sends the simulator's traffic to the CSMS. |
+| `spec_refs` | yes | The requirements the scenario checks, by id or section number (`B01`, `F03.FR.01`, `1.6:4.8`; `1.6J:` marks the OCPP-J 1.6 guide and `1.6S:` the OCPP 1.6 security extension). Cite them; do not copy specification text into a scenario. Cite a requirement only when the scenario checks the CSMS's behavior for it: a requirement that binds only the charging station is not covered by a scenario that merely sends the simulator's traffic to the CSMS. |
 | `summary` | yes | One sentence in your own words saying what passes. |
 | `tags` | no | Words you can select with `--tag`. |
 | `requires` | no | Profile keys the scenario needs, such as `id_token.valid` or `hooks.remote_start`. A missing key skips the scenario. A `trigger` step adds its hook to this list on its own. |
@@ -161,6 +161,24 @@ match:
 
 An object with `$any_of` has no other keys, and the list is not empty.
 
+Three more operators check a value without naming it. Each is written as `true` and is the only key of its object:
+
+- `$empty` wants nothing: the key is absent, or its value is `null` or an empty string, list or object. `0` and `false` are values.
+- `$not_empty` wants a key that is present with a value that is none of those.
+- `$future` wants a timestamp later than the clock of the machine that runs the suite. A timestamp without a zone is read as UTC. Text that is not a timestamp does not match.
+
+```yaml
+match:
+  localAuthorizationList:
+    $empty: true
+  idTag:
+    $not_empty: true
+  expiryDate:
+    $future: true
+```
+
+They also work as alternatives inside `$any_of`.
+
 ## Placeholders
 
 `{{name}}` and `{{a.b}}` inside any string are replaced when the step runs. A string that is exactly one placeholder keeps the value's type, so `connectorId: "{{profile.connector_id}}"` sends a number. A placeholder inside longer text becomes text.
@@ -171,6 +189,7 @@ An object with `$any_of` has no other keys, and the list is not empty.
 | `uuid` | A fresh UUID on every use. Capture it to keep one. |
 | `station.vendor`, `station.model`, `station.serial` | From the profile. |
 | `id_token.valid`, `id_token.invalid` | From the profile. |
+| `id_token.expired`, `id_token.blocked` | From the profile, which may leave them out. A scenario that uses one lists it in `requires`. |
 | `profile.connector_id`, `profile.evse_id`, `profile.id_token_type` | From the profile. |
 | `cp_id` | The charge point id. |
 | any `capture` name | The captured value. |

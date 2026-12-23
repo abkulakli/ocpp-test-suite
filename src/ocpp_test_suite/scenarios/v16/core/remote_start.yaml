@@ -1,8 +1,8 @@
 id: v16.core.remote_start
-title: The central system can start a transaction remotely
+title: The CSMS starts a transaction remotely
 ocpp: "1.6"
 spec_refs: ["1.6:5.11"]
-summary: After the trigger hook runs, the central system sends a RemoteStartTransaction request, and the station's answer is checked against the schema.
+summary: After the trigger hook runs, the CSMS calls RemoteStartTransaction and the station's answer is checked against the schema.
 tags: [core, remote]
 requires: [hooks.remote_start]
 steps:

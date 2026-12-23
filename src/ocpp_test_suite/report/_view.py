@@ -68,6 +68,7 @@ class ResultView:
     spec_refs: tuple[str, ...]
     frames: tuple[FrameView, ...]
     duration_s: float
+    needs: tuple[str, ...] = ()
 
     @property
     def classname(self) -> str:
@@ -117,6 +118,7 @@ def build_view(results: list[ScenarioResult], meta: RunMeta) -> RunView:
                 FrameView(f.seq, f.at, f.direction, _frame_text(f, secrets)) for f in res.frames
             ),
             duration_s=res.duration_s,
+            needs=tuple(r(key) for key in res.needs),
         )
         for res in results
     )

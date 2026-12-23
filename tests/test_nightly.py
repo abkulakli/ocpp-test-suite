@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_distribution import BANNED
 
 from ocpp_test_suite.model import Trigger
 from ocpp_test_suite.profile import load_profile
@@ -19,7 +20,6 @@ from ocpp_test_suite.runner import collect_scenarios
 REPO = Path(__file__).resolve().parents[1]
 NIGHTLY = REPO / "nightly"
 E2E = REPO / "docs" / "e2e-phase1.md"
-BANNED = re.compile(r"certif|complian|official|turkey", re.IGNORECASE)
 CSMS = {
     "steve": ("1.6", NIGHTLY / "hooks" / "steve.sh"),
     "citrineos": ("2.0.1", NIGHTLY / "hooks" / "citrineos.sh"),
@@ -332,11 +332,14 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 105
+    assert len(results) == 117
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]
         outcomes[cells[0].strip("`")] = cells[2]
+    assert set(outcomes) == {
+        s.id for ocpp in ("1.6", "2.0.1", "2.1") for s in collect_scenarios(ocpp)
+    }
     assert set(outcomes.values()) <= {"pass", "deviation", "not drivable"}
     entries = yaml.safe_load((NIGHTLY / "known_deviations.yaml").read_text(encoding="utf-8"))
     deviations = {e["scenario"] for e in entries}

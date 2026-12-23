@@ -1,5 +1,5 @@
 id: v16.remote_trigger.trigger_heartbeat
-title: The central system can ask for a heartbeat
+title: The CSMS asks the station for a heartbeat
 ocpp: "1.6"
 spec_refs: ["1.6:5.17"]
 summary: After the trigger hook runs, the central system sends TriggerMessage asking for a Heartbeat, and the station's Heartbeat is answered.

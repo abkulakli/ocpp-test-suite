@@ -9,7 +9,7 @@ A profile describes the station the suite simulates and the CSMS it talks to. Pa
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `station` | vendor `OpenOCPPTest`, model `VirtualCP`, serial `OTS-0001` | Identity sent in the registration message. Set `vendor`, `model` and `serial`; keys you leave out keep the default. |
-| `id_tokens` | none | Named identifier tokens. The packaged scenarios use `valid` and `invalid`; add more for your own scenarios. See below. |
+| `id_tokens` | none | Named identifier tokens. `valid` and `invalid` are the main two; `expired`, `blocked` and `sibling` are optional. No packaged scenario uses `sibling` yet. See below. |
 | `id_token_type` | `ISO14443` | The `type` of every `idToken` the OCPP 2.0.1 and 2.1 scenarios send. One of `Central`, `eMAID`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `MacAddress`, `NoAuthorization`. OCPP 1.6 has no token types and ignores it. |
 | `connector_id` | `1` | Connector the scenarios use. |
 | `evse_id` | `1` | EVSE the OCPP 2.0.1 and 2.1 scenarios use. |
@@ -23,7 +23,7 @@ A scenario lists what it needs in `requires` (for example `id_token.valid` or `h
 
 ## Identifier tokens
 
-`id_tokens` may hold extra named tokens (say `blocked`) for custom scenarios, which read them as `{{id_token.blocked}}`. Every value must be a non-empty string. The packaged scenarios use only `valid` and `invalid`.
+Every value in `id_tokens` must be a non-empty string. You may add names of your own for custom scenarios, which read them as `{{id_token.<name>}}`.
 
 `id_tokens.valid` is a token your CSMS accepts. The authorization and transaction scenarios use it.
 
@@ -34,6 +34,12 @@ A scenario lists what it needs in `requires` (for example `id_token.valid` or `h
 
 Any other status, `Accepted` included, fails the scenario. Pick a string that cannot belong to a real user.
 
+Three more names are optional. A scenario that requires one of them is skipped when it is not set.
+
+- `id_tokens.expired` is a token your CSMS knows and answers as `Expired`.
+- `id_tokens.blocked` is a token your CSMS knows and answers as `Blocked`.
+- `id_tokens.sibling` is a second accepted token that has the same parent id as `valid`. No packaged scenario uses it yet.
+
 ## Registration status
 
 The suite assumes `expected_boot_status: Accepted` for the full set. Registration is a setup step: if the CSMS answers anything else, the run stops with a setup error, because nothing after it would mean much. A `Pending` answer is retried up to three times, waiting the interval the CSMS gave (between 1 and 30 seconds).
@@ -43,6 +49,8 @@ Set `Pending` or `Rejected` only for a run that targets the registration behavio
 ## Trigger hooks
 
 Some checks need your CSMS to start something: a remote start, a reset, a variable read. The suite has no way to make your CSMS do that, so you supply a shell command per action. When a scenario reaches its trigger step, the suite runs your command and then waits for the CSMS call that the command should cause.
+
+Use a test CSMS: a hook may create state in the CSMS, for example a reservation, and that state can stay after the run.
 
 ```yaml
 hooks:
@@ -64,6 +72,7 @@ hooks:
   | `OCPP_CONNECTOR_ID` | `connector_id` from the profile. |
   | `OCPP_ID_TOKEN` | `id_tokens.valid`, or empty when it is not set. |
   | `OCPP_TRANSACTION_ID` | The id of the transaction the scenario started, or empty when none has started. |
+  | `OCPP_RESERVATION_ID` | The value the scenario captured under the name `reservation_id`, or empty. An id captured under another name does not reach the hook. |
 
 - It must exit with code 0 and finish within `hooks_timeout` seconds (30 by default). A non-zero exit, a start failure or a timeout fails the scenario, and the report shows the exit code and the end of stderr. A timed-out hook is killed together with its children.
 - An `await` step after a trigger only counts CSMS calls that arrived after the hook started. A call the CSMS made earlier, after registration for example, cannot stand in for the one the hook is meant to cause.

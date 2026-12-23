@@ -1,5 +1,5 @@
 id: v16.core.reserve_now
-title: The central system can reserve a connector
+title: The CSMS reserves a connector
 ocpp: "1.6"
 spec_refs: ["1.6:5.13"]
 summary: After the trigger hook runs, the central system sends ReserveNow for the connector and the valid identifier, and the station's answer is checked against the schema.

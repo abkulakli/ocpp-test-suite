@@ -322,3 +322,19 @@ def test_write_fails_only_when_the_markers_are_missing_not_for_a_bad_matrix(work
     (workdir / "README.md").write_text("# none\n", encoding="utf-8")
     result = run_coverage(workdir, "--write")
     assert result.exit_code == 1 and "coverage:start" in result.output
+
+
+def test_the_ocpp_16_security_refs_have_their_own_block_inside_the_total():
+    assert coverage.block_of("1.6", "1.6S:4.1") == "Security extension"
+    assert coverage.block_of("1.6", "1.6:4.1") == "Operations (CP→CS)"
+    rows = coverage.summarize("1.6", matrix(**{"1.6:4.1": {}, "1.6S:4.1": {}}), {"1.6S:4.1"})
+    assert [(r.block, r.covered, r.total) for r in rows] == [
+        ("Operations (CP→CS)", 0, 1),
+        ("Security extension", 1, 1),
+    ]
+    assert "| **Total** | 1 | 2 | 50% | 0 |" in coverage.render_markdown({"1.6": rows})
+
+
+def test_a_security_block_without_entries_adds_no_row():
+    rows = coverage.summarize("1.6", matrix(**{"1.6:4.1": {}}), set())
+    assert [r.block for r in rows] == ["Operations (CP→CS)"]

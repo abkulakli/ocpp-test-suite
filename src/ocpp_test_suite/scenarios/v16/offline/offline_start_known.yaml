@@ -1,0 +1,40 @@
+id: v16.offline.offline_start_known
+title: A transaction started offline with an accepted token
+ocpp: "1.6"
+spec_refs: ["1.6:4.8", "1.6:4.10"]
+summary: The central system accepts a StartTransaction that was queued while the station was offline and answers the later stop.
+tags: [offline, transaction]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - disconnect: true
+  - capture:
+      started_at: "{{now}}"
+  - sleep: 3s
+  - reconnect: true
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Charging, timestamp: "{{now}}"}
+  - send: StartTransaction
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStart: 0
+      timestamp: "{{started_at}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted
+  - capture:
+      transaction_id: $.transactionId
+  - sleep: 1s
+  - send: StopTransaction
+    payload:
+      transactionId: "{{transaction_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStop: 700
+      timestamp: "{{now}}"
+      reason: Local
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Finishing, timestamp: "{{now}}"}
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}

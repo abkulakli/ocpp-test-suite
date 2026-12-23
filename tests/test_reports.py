@@ -23,7 +23,9 @@ def frame(seq: int, text: str, direction: str = "to_csms") -> Frame:
     return Frame(seq=seq, at=1000.0 + seq, direction=direction, text=text)
 
 
-def result(sid, status="pass", reason="", refs=(), frames=(), title=None) -> ScenarioResult:
+def result(
+    sid, status="pass", reason="", refs=(), frames=(), title=None, needs=()
+) -> ScenarioResult:
     return ScenarioResult(
         scenario_id=sid,
         title=title or f"Title of {sid}",
@@ -32,6 +34,7 @@ def result(sid, status="pass", reason="", refs=(), frames=(), title=None) -> Sce
         spec_refs=tuple(refs),
         frames=list(frames),
         duration_s=0.25,
+        needs=tuple(needs),
     )
 
 
@@ -401,3 +404,48 @@ def test_junit_plans_link_appears_once_and_only_when_it_adds_something():
     assert "Plans:" not in out_of(setup_error="Quota exceeded.")
     only_link = out_of(plans_url=PLANS)
     assert only_link.count(f"Plans: {PLANS}") == 1 and "Setup error" not in only_link
+
+
+# --- the profile keys skipped scenarios need ---------------------------------------------
+
+
+def skip(sid, *needs) -> ScenarioResult:
+    return result(sid, "skipped", "needs something", needs=needs)
+
+
+def test_terminal_lists_the_missing_profile_keys_once_and_sorted_after_the_totals():
+    rs = [
+        skip("v16.core.a", "id_token.expired", "hooks.reserve_now"),
+        skip("v16.core.b", "hooks.reserve_now"),
+        skip("v16.core.c", "hooks.reserve_now"),
+        result("v16.core.d"),
+    ]
+    lines = render_terminal(rs, meta(), False).rstrip().splitlines()
+    assert lines[-2] == "Skipped scenarios need: hooks.reserve_now, id_token.expired"
+    assert lines[-3].startswith("1 passed")
+    assert lines[-1] == f"{FOOTER_TEXT} {FOOTER_URL}"
+
+
+@pytest.mark.parametrize(
+    "results",
+    [
+        [result("v16.core.a")],
+        [result("v16.core.a", "skipped", "not supported by fake: send_raw")],
+        [result("v16.core.a", "skipped", "simulator quota exceeded: no more")],
+    ],
+    ids=["nothing skipped", "capability only", "quota"],
+)
+def test_terminal_has_no_needs_line_without_a_missing_profile_key(results):
+    assert "Skipped scenarios need" not in render_terminal(results, meta(), False)
+
+
+def test_missing_keys_change_neither_junit_nor_html():
+    plain = [result("v16.core.a", "skipped", "needs something")]
+    keyed = [skip("v16.core.a", "hooks.reserve_now")]
+    assert render_junit(keyed, meta()) == render_junit(plain, meta())
+    assert render_html(keyed, meta()) == render_html(plain, meta())
+
+
+def test_the_needs_line_is_redacted():
+    out = render_terminal([skip("v16.core.a", "hooks.sekret")], meta(secrets=("sekret",)), False)
+    assert "Skipped scenarios need: hooks.***" in out and "sekret" not in out

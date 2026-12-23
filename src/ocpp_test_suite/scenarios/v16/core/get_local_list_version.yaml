@@ -1,5 +1,5 @@
 id: v16.core.get_local_list_version
-title: The central system can read the station's local list version
+title: The CSMS reads the version of the station's local list
 ocpp: "1.6"
 spec_refs: ["1.6:5.10"]
 summary: After the trigger hook runs, the central system sends GetLocalListVersion and the station's answer is checked against the schema.

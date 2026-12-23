@@ -76,6 +76,8 @@ class ScenarioResult:
     spec_refs: tuple[str, ...]
     frames: list[Frame]
     duration_s: float
+    #: The profile keys that were missing, when that is why the scenario was skipped.
+    needs: tuple[str, ...] = ()
 
 
 class _StepFailed(Exception):
@@ -212,6 +214,7 @@ class _Run:
             "OCPP_CONNECTOR_ID": str(self.profile.connector_id),
             "OCPP_ID_TOKEN": self.profile.id_tokens.get("valid", ""),
             "OCPP_TRANSACTION_ID": str(self.ctx.get("transaction_id", "")),
+            "OCPP_RESERVATION_ID": str(self.ctx.get("reservation_id", "")),
         }
         coroutine = run_hook(
             step.hook, self.profile.hooks[step.hook], env, self.profile.hooks_timeout
@@ -399,9 +402,11 @@ def _unmet_requirements(s: Scenario, profile: Profile) -> list[str]:
     return [key for key in wanted if not profile.has(key)]
 
 
-def _skipped(s: Scenario, reason: str, started: float) -> ScenarioResult:
+def _skipped(
+    s: Scenario, reason: str, started: float, needs: tuple[str, ...] = ()
+) -> ScenarioResult:
     return ScenarioResult(
-        s.id, s.title, "skipped", reason, s.spec_refs, [], time.monotonic() - started
+        s.id, s.title, "skipped", reason, s.spec_refs, [], time.monotonic() - started, needs
     )
 
 
@@ -433,7 +438,8 @@ async def run_scenario(
     started = time.monotonic()
     unmet = _unmet_requirements(s, profile)
     if unmet:
-        return _skipped(s, f"needs {', '.join(unmet)} in ocpp-test.yaml", started)
+        reason = f"needs {', '.join(unmet)} in ocpp-test.yaml"
+        return _skipped(s, reason, started, tuple(unmet))
     missing = sorted(s.needs - adapter.capabilities())
     if missing:
         return _skipped(s, f"not supported by {adapter.name}: {', '.join(missing)}", started)

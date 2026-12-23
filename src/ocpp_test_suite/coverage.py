@@ -31,6 +31,7 @@ BLOCKS_16 = (
     "Operations (CS→CP)",
     "Data types (cited sections only)",
     "OCPP-J",
+    "Security extension",
 )
 BLOCKS_201 = {
     "A": "A Security",
@@ -59,6 +60,8 @@ BLOCKS_21 = {
 }
 GENERIC_BLOCK = "Generic requirements"
 OCPP_J_BLOCK = "OCPP-J"
+#: The OCPP 1.6 security extension; its refs are "1.6S:<section>".
+SECURITY_BLOCK = BLOCKS_16[4]
 #: Rows shown below the total instead of inside it (they list only the sections a scenario cites,
 #: so adding them would flatter the percentage).
 OUTSIDE_TOTAL = frozenset({BLOCKS_16[2]})
@@ -123,6 +126,8 @@ def block_of(version: str, ref: str) -> str:
     if version == "1.6":
         if ref.startswith("1.6J:"):
             return OCPP_J_BLOCK
+        if ref.startswith("1.6S:"):
+            return SECURITY_BLOCK
         chapter = ref.removeprefix("1.6:").split(".")[0]
         return {"4": BLOCKS_16[0], "5": BLOCKS_16[1], "7": BLOCKS_16[2]}.get(chapter, "Other")
     if ref.startswith("OCPP-J:"):

@@ -2,7 +2,7 @@
 
 SteVe and CitrineOS are two examples. They show that the suite works with any central system that speaks the OCPP version under test. They are not a conformance gate, and no issues were filed upstream. SimItNow drove the first two runs. The 2.1 run and the repeat of the 2.0.1 run were driven by the local `ocpp-cp-simulator` adapter.
 
-**Run date:** 2026-12-15. One run per OCPP version, by hand, with the `simitnow` adapter (SimItNow API v1.65.1). The SimItNow stack and the central system ran on one Docker network, so no tunnel was needed. The steps are in [nightly/README.md](../nightly/README.md).
+**Run date:** 2026-12-15. One run per OCPP version, by hand, with the `simitnow` adapter (SimItNow API v1.65.1). The SimItNow stack and the central system ran on one Docker network, so no tunnel was needed. The steps are in [nightly/README.md](../nightly/README.md). The OCPP 1.6 table is from a later run, dated in its section.
 
 ## What the run records
 
@@ -22,14 +22,17 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 1.6 on SteVe 3.15.0
 
-35 of 35 pass, in 44 seconds.
+47 of 47 pass. Run on 2026-12-24, twice, both with exit code 0: with the `ocpp-cp-simulator` adapter in 67.7 seconds and with the `simitnow` adapter in 78.1 seconds.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
 | `v16.connection.reconnect_reboot` | - | pass |  |
+| `v16.core.authorize_blocked` | - | pass |  |
+| `v16.core.authorize_expired` | - | pass |  |
 | `v16.core.authorize_invalid` | - | pass |  |
 | `v16.core.authorize_valid` | - | pass |  |
 | `v16.core.boot_accepted` | - | pass |  |
+| `v16.core.cable_pulled_on_ev_side` | - | pass |  |
 | `v16.core.change_availability` | change_availability_inoperative, change_availability_operative | pass |  |
 | `v16.core.change_configuration` | change_configuration | pass |  |
 | `v16.core.clear_cache` | clear_cache | pass |  |
@@ -42,19 +45,28 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v16.core.get_diagnostics` | get_diagnostics | pass |  |
 | `v16.core.get_local_list_version` | get_local_list_version | pass |  |
 | `v16.core.heartbeat` | - | pass |  |
+| `v16.core.lock_failure` | - | pass |  |
 | `v16.core.meter_values_outside_transaction` | - | pass |  |
 | `v16.core.remote_start` | remote_start | pass |  |
 | `v16.core.remote_stop` | remote_stop | pass |  |
 | `v16.core.reserve_now` | reserve_now | pass |  |
 | `v16.core.reset_hard` | reset_hard | pass |  |
 | `v16.core.reset_soft` | reset_soft | pass |  |
+| `v16.core.session_plug_first` | - | pass |  |
+| `v16.core.session_token_first` | - | pass |  |
+| `v16.core.start_transaction_blocked_tag` | - | pass |  |
 | `v16.core.start_transaction_invalid_tag` | - | pass |  |
 | `v16.core.status_notification` | - | pass |  |
 | `v16.core.status_notification_cycle` | - | pass |  |
 | `v16.core.status_notification_fault` | - | pass |  |
 | `v16.core.stop_transaction_minimal` | - | pass |  |
+| `v16.core.token_then_no_plug` | - | pass |  |
 | `v16.core.transaction_full` | - | pass |  |
 | `v16.core.unlock_connector` | unlock_connector | pass |  |
+| `v16.offline.offline_start_known` | - | pass |  |
+| `v16.offline.offline_start_unknown` | - | pass |  |
+| `v16.offline.offline_whole_session` | - | pass |  |
+| `v16.offline.power_loss_stop` | - | pass |  |
 | `v16.remote_trigger.trigger_heartbeat` | trigger_heartbeat | pass |  |
 | `v16.remote_trigger.trigger_status_notification` | trigger_status_notification | pass |  |
 | `v16.rpc.malformed_frame` | - | pass |  |
@@ -152,10 +164,10 @@ The one failure is the same deviation as in 2.0.1. CitrineOS handles the connect
 | `v21.transactions.transaction_invalid_token` | - | pass |  |
 | `v21.transactions.transaction_meter_values` | - | pass |  |
 
-## The same OCPP 1.6 run through the local adapter
+## An earlier OCPP 1.6 run through the local adapter
 
-The `ocpp-cp-simulator` adapter ran the 35 OCPP 1.6 scenarios against the same SteVe: 35 of 35
-pass, in 33 seconds, with the daemon image `ghcr.io/shiv3/ocpp-cp-simulator:latest` (version
+An earlier run of the `ocpp-cp-simulator` adapter covered the 35 OCPP 1.6 scenarios that existed
+then, against the same SteVe: 35 of 35 pass, in 33 seconds, with the daemon image `ghcr.io/shiv3/ocpp-cp-simulator:latest` (version
 `acbecfa-dev`) on the same Docker network as SteVe.
 
 The same adapter ran the OCPP 2.0.1 scenarios against CitrineOS 2.1.0 on 2026-12-21, with the same profile as the first run. The summary line:
