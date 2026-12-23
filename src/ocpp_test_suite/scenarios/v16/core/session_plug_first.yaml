@@ -1,7 +1,7 @@
 id: v16.core.session_plug_first
 title: A session where the cable goes in before the token
 ocpp: "1.6"
-spec_refs: ["1.6:4.1", "1.6:4.8", "1.6:4.9", "1.6:4.10"]
+spec_refs: ["1.6:4.1", "1.6:4.8", "1.6:4.10"]
 summary: With the connector already Preparing, the central system accepts the token, accepts the transaction and answers its stop.
 tags: [core, transaction]
 requires: [id_token.valid]

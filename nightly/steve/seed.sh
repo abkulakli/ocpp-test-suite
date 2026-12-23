@@ -55,16 +55,26 @@ case "$code" in
   *) echo "seed.sh: adding the charge point answered: $code" >&2; exit 1 ;;
 esac
 
+# A refused add is harmless only when the token is already there, which SteVe's token list
+# tells. Anything else stops the script with the answer SteVe gave.
 add_tag() { # token json-fields
-  code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' -u "admin:$STEVE_PASSWORD" \
+  code=$(curl -sS -m 15 -o "$dir/tag.json" -w '%{http_code}' -u "admin:$STEVE_PASSWORD" \
     -H 'Content-Type: application/json' \
     -d "{\"idTag\":\"$1\",$2,\"note\":\"ocpp-test-suite end-to-end run\"}" \
     "$base/api/v1/ocppTags")
   case "$code" in
-    201) echo "token $1 added" ;;
-    4??) echo "token $1 not added (it may exist already, HTTP $code)" ;;
-    *) echo "seed.sh: adding the token $1 answered $code" >&2; exit 1 ;;
+    201) echo "token $1 added"; return ;;
+    4??)
+      if curl -sS -f -m 15 -u "admin:$STEVE_PASSWORD" "$base/api/v1/ocppTags?idTag=$1" |
+        grep -Eq "\"idTag\"[[:space:]]*:[[:space:]]*\"$1\""; then
+        echo "token $1 exists already"
+        return
+      fi ;;
   esac
+  echo "seed.sh: adding the token $1 answered $code:" >&2
+  cat "$dir/tag.json" >&2
+  echo >&2
+  exit 1
 }
 
 # maxActiveTransactionCount is raised so a transaction left open by a failed run does not
@@ -75,3 +85,5 @@ expiry=$(python3 -I -c 'from datetime import datetime, timedelta, timezone
 print((datetime.now(timezone.utc) + timedelta(seconds=5)).strftime("%Y-%m-%dT%H:%M:%S"))')
 add_tag OTS-EXPIRED-01 "\"maxActiveTransactionCount\":100,\"expiryDate\":\"$expiry\""
 add_tag OTS-BLOCKED-01 '"maxActiveTransactionCount":0'
+# Wait until the expiry date above has passed, so the run can start right away.
+sleep 6

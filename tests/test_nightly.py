@@ -325,24 +325,6 @@ def test_known_deviations_entries_have_the_documented_shape():
 # -- the results page ----------------------------------------------------------------------
 
 
-#: Added after the recorded rig runs: the results page lists them without a result. Take an id
-#: out when its result row is written.
-AWAITING_RIG_RUN = {
-    "v16.core.authorize_blocked",
-    "v16.core.authorize_expired",
-    "v16.core.cable_pulled_on_ev_side",
-    "v16.core.lock_failure",
-    "v16.core.session_plug_first",
-    "v16.core.session_token_first",
-    "v16.core.session_without_authorize",
-    "v16.core.token_then_no_plug",
-    "v16.offline.offline_start_known",
-    "v16.offline.offline_start_unknown",
-    "v16.offline.offline_whole_session",
-    "v16.offline.power_loss_stop",
-}
-
-
 def test_the_results_page_records_every_scenario_and_matches_the_deviations_file():
     text = E2E.read_text(encoding="utf-8")
     assert "not run" not in text
@@ -350,15 +332,14 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 105
-    waiting = text.split("### Waiting for a rig run", 1)[1].split("\n## ", 1)[0]
-    listed = {ln.strip("- `") for ln in waiting.splitlines() if ln.startswith("- ")}
-    assert listed == AWAITING_RIG_RUN
-    assert not any(f"| `{sid}`" in text for sid in AWAITING_RIG_RUN)
+    assert len(results) == 117
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]
         outcomes[cells[0].strip("`")] = cells[2]
+    assert set(outcomes) == {
+        s.id for ocpp in ("1.6", "2.0.1", "2.1") for s in collect_scenarios(ocpp)
+    }
     assert set(outcomes.values()) <= {"pass", "deviation", "not drivable"}
     entries = yaml.safe_load((NIGHTLY / "known_deviations.yaml").read_text(encoding="utf-8"))
     deviations = {e["scenario"] for e in entries}

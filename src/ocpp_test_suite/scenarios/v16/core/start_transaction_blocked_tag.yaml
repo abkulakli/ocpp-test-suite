@@ -1,8 +1,8 @@
-id: v16.core.session_without_authorize
-title: A blocked token arrives in StartTransaction without an Authorize
+id: v16.core.start_transaction_blocked_tag
+title: A blocked token is refused in a StartTransaction sent without Authorize
 ocpp: "1.6"
 spec_refs: ["1.6:4.8", "1.6:7.2"]
-summary: The central system checks the token in a StartTransaction that had no Authorize before it, refuses a blocked one and answers the stop that follows.
+summary: The central system refuses a blocked token that first reaches it in StartTransaction, with no Authorize before it, and answers the stop that follows.
 tags: [core, transaction, authorization]
 requires: [id_token.blocked]
 steps:

@@ -49,7 +49,7 @@ V16_IDS = {
     "v16.core.reset_soft",
     "v16.core.session_plug_first",
     "v16.core.session_token_first",
-    "v16.core.session_without_authorize",
+    "v16.core.start_transaction_blocked_tag",
     "v16.core.start_transaction_invalid_tag",
     "v16.core.status_notification",
     "v16.core.status_notification_cycle",

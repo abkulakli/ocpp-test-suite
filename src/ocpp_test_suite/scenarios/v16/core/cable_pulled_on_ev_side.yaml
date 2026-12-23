@@ -1,7 +1,7 @@
 id: v16.core.cable_pulled_on_ev_side
 title: The cable is pulled out of the vehicle during a transaction
 ocpp: "1.6"
-spec_refs: ["1.6:4.8", "1.6:4.9", "1.6:4.10"]
+spec_refs: ["1.6:4.8", "1.6:4.10"]
 summary: The central system answers a stop with reason EVDisconnected and no token, and then accepts a new transaction for the same token.
 tags: [core, transaction]
 requires: [id_token.valid]

@@ -1,5 +1,5 @@
 id: v16.core.lock_failure
-title: A connector lock failure is acknowledged
+title: Each report of a failing connector lock gets an answer
 ocpp: "1.6"
 spec_refs: ["1.6:4.9"]
 summary: The central system acknowledges a ConnectorLockFailure reported first as a warning while Preparing and then as a fault, and the report that clears it.

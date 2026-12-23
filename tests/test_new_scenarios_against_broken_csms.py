@@ -137,7 +137,7 @@ def keeps_an_unplugged_transaction_open(action, payload, reply, seen):
     return reply
 
 
-def forgets_transactions_on_reboot(action, payload, reply, seen):
+def refuses_the_stop_after_a_reboot(action, payload, reply, seen):
     rebooted = sum(a == "BootNotification" for a, _ in seen) > 1
     return None if action == "StopTransaction" and rebooted else reply
 
@@ -300,7 +300,7 @@ WIRE_CASES = [
     ),
     (
         "1.6",
-        "v16.core.session_without_authorize",
+        "v16.core.start_transaction_blocked_tag",
         CsmsBehavior(valid_tokens=(VALID, BLOCKED)),
         "fail",
     ),
@@ -321,7 +321,7 @@ WIRE_CASES = [
         "v16.core.lock_failure",
         broken(
             "StatusNotification",
-            lambda r: GARBAGE,
+            lambda r: None,
             lambda p: p.get("errorCode") == "ConnectorLockFailure",
         ),
         "fail",
@@ -329,7 +329,7 @@ WIRE_CASES = [
     (
         "1.6",
         "v16.offline.power_loss_stop",
-        stateful(forgets_transactions_on_reboot),
+        stateful(refuses_the_stop_after_a_reboot),
         "fail",
     ),
     (
