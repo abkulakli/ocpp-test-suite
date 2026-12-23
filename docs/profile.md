@@ -55,7 +55,7 @@ Use a test CSMS: a hook may create state in the CSMS, for example a reservation,
 ```yaml
 hooks:
   remote_start: >-
-    curl -sS -X POST https://csms.example.com/admin/remote-start
+    curl -fsS -X POST https://csms.example.com/admin/remote-start
     -d "cp=$OCPP_CP_ID" -d "token=$OCPP_ID_TOKEN" -d "connector=$OCPP_CONNECTOR_ID"
 ```
 
@@ -75,7 +75,14 @@ hooks:
   | `OCPP_RESERVATION_ID` | The value the scenario captured under the name `reservation_id`, or empty. An id captured under another name does not reach the hook. |
 
 - It must exit with code 0 and finish within `hooks_timeout` seconds (30 by default). A non-zero exit, a start failure or a timeout fails the scenario, and the report shows the exit code and the end of stderr. A timed-out hook is killed together with its children.
-- Exit 0 once the request has reached the station, whatever the station answered. Some scenarios have the station refuse, so a hook that fails on a refusal fails them. `curl -f` exits non-zero on a 4xx or 5xx status: leave it out if your admin API reports a refusal that way.
+- Exit 0 once the request has reached the station, whatever the station answered. The examples use `curl -f`, so that a wrong password or URL shows as a hook error. The exception is an admin API that answers a station's refusal with an HTTP error: the scenarios in which the station refuses then fail with a hook error. Let the hook accept that one status, here 409, and fail on everything else:
+
+  ```sh
+  code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$URL") &&
+  case $code in 2??|409) ;; *) echo "HTTP $code" >&2; false ;; esac
+  ```
+
+  Put your API's address in place of `$URL`.
 - An `await` step after a trigger only counts CSMS calls that arrived after the hook started. A call the CSMS made earlier, after registration for example, cannot stand in for the one the hook is meant to cause.
 - A hook may return as soon as your CSMS has accepted the request; the CSMS call can arrive after the hook exits. The suite waits up to 30 seconds for it.
 
@@ -137,7 +144,7 @@ The OCPP 1.6 `remote_stop` hook and the OCPP 2.0.1 and 2.1 `request_stop` hook m
 
 ```yaml
 hooks:
-  remote_stop: curl -sS -X POST "https://csms.example.com/admin/remote-stop?cp=$OCPP_CP_ID&tx=$OCPP_TRANSACTION_ID"
+  remote_stop: curl -fsS -X POST "https://csms.example.com/admin/remote-stop?cp=$OCPP_CP_ID&tx=$OCPP_TRANSACTION_ID"
 ```
 
 If a remote stop or a stop request fails, the transaction can stay open on your CSMS. A CSMS that allows one transaction per token will then refuse a later scenario that starts another one with the same token. Close the open transaction in the CSMS, or use a fresh `id_tokens.valid`, before you run again.

@@ -2,7 +2,7 @@ id: v16.remote.remote_start_no_plug
 title: A remote start that no cable follows
 ocpp: "1.6"
 spec_refs: ["1.6:5.11", "1.6:4.1", "1.6:4.6", "1.6:7.2"]
-summary: After an accepted RemoteStartTransaction, naming this connector or none, leads to no transaction, the central system answers a Heartbeat and an Authorize for the identifier it sent with any status but ConcurrentTx.
+summary: The central system names this connector or none in RemoteStartTransaction and, when no transaction follows, answers a Heartbeat and an Authorize for that identifier without ConcurrentTx.
 tags: [remote, authorization]
 requires: [hooks.remote_start]
 steps:
