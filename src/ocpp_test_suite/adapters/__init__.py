@@ -128,19 +128,20 @@ def _forget_refused_attempts(frames: list[Frame], start: int, refusal: re.Patter
     """Drop the closes that refused reconnect attempts left between ``start`` and success.
 
     The executor reads a close that no ``disconnect`` step announced as an unexpected one. A
-    normal close (code 1000) stays: it is the announced one, arriving late.
+    refusal is a close without a code, or one whose reason matches ``refusal``. Any other stays:
+    it may be the announced close arriving late (a drop without a Close frame reads as 1006).
     """
     end = next(
         (i for i in range(start, len(frames)) if frames[i].event == "connected"), len(frames)
     )
 
-    def from_refusal(frame: Frame) -> bool:
+    def refused(frame: Frame) -> bool:
         if frame.event != "closed":
             return False
         detail = frame.detail or {}
-        return detail.get("code") != 1000 or bool(refusal.search(str(detail.get("reason"))))
+        return detail.get("code") is None or bool(refusal.search(str(detail.get("reason"))))
 
-    frames[start:end] = [f for f in frames[start:end] if not from_refusal(f)]
+    frames[start:end] = [f for f in frames[start:end] if not refused(f)]
 
 
 def installed_adapter_names() -> list[str]:

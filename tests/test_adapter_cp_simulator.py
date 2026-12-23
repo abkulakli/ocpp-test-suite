@@ -14,6 +14,7 @@ import pytest
 import respx
 
 from ocpp_test_suite import adapters
+from ocpp_test_suite._framelog import FrameLog
 from ocpp_test_suite.adapters import (
     ALL_CAPABILITIES,
     Adapter,
@@ -967,3 +968,20 @@ async def test_a_close_reason_that_echoes_the_password_does_not_leak_it(daemon):
     with pytest.raises(AdapterSetupError) as info:
         await make().open_station(StationSpec(CSMS, "CP-1", "1.6", "hunter2-pw", 1, {}))
     assert "hunter2-pw" not in info.value.message
+
+
+async def test_a_late_drop_record_still_uses_up_the_disconnects_credit(daemon):
+    adapter, handle = await opened(daemon, settle_timeout=5)
+    await adapter.disconnect(handle)
+    log = FrameLog(adapter, handle, "1.6", False)
+    log.close_credit = 1
+    await log.pull()
+    late = entry("WebSocket closed: code=1006, reason=, wasClean=false")
+    daemon.after_queue["cp_connect"] = [
+        [late, entry(LOG_REFUSAL)],
+        [entry("WebSocket connected successfully")],
+    ]
+    await adapter.reconnect(handle)
+    daemon.logs.append(entry("WebSocket closed: code=1008, reason=policy, wasClean=true"))
+    await log.pull()
+    assert [f.detail["code"] for f in log.stray_closes] == [1008]

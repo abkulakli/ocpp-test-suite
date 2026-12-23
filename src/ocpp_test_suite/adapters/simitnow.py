@@ -159,8 +159,7 @@ class SimItNowAdapter:
         opened, before any request. ``http`` is an optional client to use instead of a private
         one. ``poll_interval`` and ``connect_timeout`` (seconds) control how a station is
         awaited. ``settle_timeout`` is how long a create is retried when the simulator still
-        holds a station id this adapter has just deleted, and how long a reconnect the CSMS
-        refused for the moment is retried.
+        holds a station id this adapter has just deleted.
         """
         chosen = base_url or os.environ.get(BASE_URL_ENV) or DEFAULT_BASE_URL
         _check_api_url(chosen)
@@ -367,11 +366,21 @@ class SimItNowAdapter:
         Opening a station fails on any ``closed`` event. After a reconnect, a ``closed`` event
         that carries a close code belongs to the connection that was dropped on purpose and is
         skipped, unless its reason is a refused handshake; one without a code is a failed
-        attempt.
+        attempt. A temporary refusal does not end a reconnect at once: the station sleeps a
+        backoff and tries again by itself, so the wait goes on and the refusal is reported only
+        if no connection follows.
         """
         csms_url = station.csms_url
         hint = "If your CSMS is on a private network, see docs/tunnel.md about tunnels."
         deadline = time.monotonic() + self._connect_timeout
+        refused: str | None = None
+
+        def failure(reason: str) -> str:
+            return (
+                f"The simulator could not {verb} to your CSMS at {csms_url}: "
+                f"{self._scrub(reason)}. {hint}"
+            )
+
         while True:
             await self._refresh(station)
             for frame in station.frames[scanned:]:
@@ -383,12 +392,15 @@ class SimItNowAdapter:
                 reason = detail.get("reason") or "no reason given"
                 refusal = _TEMPORARY_REFUSAL.search(str(reason))
                 if verb == "connect" or refusal or detail.get("code") is None:
-                    raise (_HandshakeRefused if refusal else AdapterSetupError)(
-                        f"The simulator could not {verb} to your CSMS at {csms_url}: "
-                        f"{self._scrub(str(reason))}. {hint}"
-                    )
+                    if refusal and verb == "reconnect":
+                        refused = str(reason)
+                        continue
+                    error = _HandshakeRefused if refusal else AdapterSetupError
+                    raise error(failure(str(reason)))
             scanned = len(station.frames)
             if time.monotonic() >= deadline:
+                if refused is not None:
+                    raise AdapterSetupError(failure(refused))
                 raise AdapterSetupError(
                     f"The simulator did not {verb} to your CSMS at {csms_url} within "
                     f"{self._connect_timeout:g} seconds. Check the URL and that the charge "
@@ -482,34 +494,16 @@ class SimItNowAdapter:
         The API answers before the WebSocket handshake is done, and a message sent in that
         window gets ``not_connected``. So wait for the next ``connected`` event.
 
-        The CSMS had accepted this station, so a temporary refusal means it has not yet
-        noticed the disconnect. It is retried for ``settle_timeout`` seconds, and the closes of
-        the refused attempts are left out of the frame log.
+        The CSMS may refuse for a moment because it has not noticed the disconnect yet. The
+        station then tries again on its own schedule, which no API call shortens, so this only
+        waits; the closes of the refused attempts are left out of the frame log.
         """
         station = self._station(handle)
         await self._refresh(station)
-        first = mark = len(station.frames)
-        retry_until = time.monotonic() + self._settle_timeout
-        refused = False
-        if not await self._network(handle, "connect"):
-            return
-        while True:
-            try:
-                await self._await_connection(station, mark, "reconnect")
-                break
-            except _HandshakeRefused:
-                if time.monotonic() >= retry_until:
-                    raise
-            refused = True
-            await asyncio.sleep(max(self._poll_interval, 0.2))
-            # The simulator may still count its network as up, where "connect" does nothing.
-            await self._network(handle, "disconnect")
-            # Read what the refused attempt logged, so it cannot answer for the next one.
-            await self._refresh(station)
-            mark = len(station.frames)
-            await self._network(handle, "connect")
-        if refused:
-            _forget_refused_attempts(station.frames, first, _TEMPORARY_REFUSAL)
+        mark = len(station.frames)
+        if await self._network(handle, "connect"):
+            await self._await_connection(station, mark, "reconnect")
+            _forget_refused_attempts(station.frames, mark, _TEMPORARY_REFUSAL)
 
     # --- the frame log ----------------------------------------------------------------
 

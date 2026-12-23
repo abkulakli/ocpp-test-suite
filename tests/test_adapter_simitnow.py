@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+import time
 from dataclasses import replace
 
 import httpx
@@ -1357,40 +1358,62 @@ def test_check_ready_passes_with_a_key():
 
 
 class RefusingStation:
-    """Each connect call logs the next of ``outcomes``; the last one repeats.
+    """A station whose handshake the CSMS refuses for a while, as the simulator behaves.
 
-    ``trailing`` records reach the log only when the adapter makes its next network call, as
-    records of a refused attempt that show up late do.
+    Each attempt logs the next of ``outcomes``; the last one repeats. After a failed attempt the
+    station sleeps ``backoff`` seconds and then tries again by itself; ``disconnect`` and
+    ``connect`` do not cut that sleep short. ``drop`` is what the announced disconnect logs.
     """
 
-    def __init__(self, api, outcomes, *, trailing=()):
-        self.api, self.outcomes, self.trailing = api, list(outcomes), list(trailing)
+    def __init__(self, api, outcomes, *, backoff=0.02, drop=None):
+        self.api, self.outcomes, self.backoff = api, list(outcomes), backoff
+        self.drop = [closed("2-0", code=1006, reason="")] if drop is None else drop
         self.calls: list[str] = []
+        self.next_attempt: float | None = None
         api.post(f"{STATION}/network/disconnect").mock(side_effect=self._disconnect)
         api.post(f"{STATION}/network/connect").mock(side_effect=self._connect)
+        api.get(f"{STATION}/frames").mock(side_effect=self._frames)
 
     def _disconnect(self, request):
         self.calls.append("disconnect")
-        if self.calls == ["disconnect"]:
-            self.api.log.append(closed("2-0", code=1000, reason="network down"))
-            return httpx.Response(200, json={})
-        self.api.log.extend(self.trailing)
-        self.trailing = []
-        return httpx.Response(409, json={"error": "Simulator CP-1 is already disconnected"})
+        self.api.log.extend(self.drop)
+        self.drop = []
+        return httpx.Response(200, json={})
 
     def _connect(self, request):
         self.calls.append("connect")
-        more = len(self.outcomes) > 1
-        self.api.log.extend(self.outcomes.pop(0) if more else self.outcomes[0])
+        if self.next_attempt is None:
+            self._attempt()
         return httpx.Response(200, json={})
 
+    def _attempt(self):
+        more = len(self.outcomes) > 1
+        records = self.outcomes.pop(0) if more else self.outcomes[0]
+        self.api.log.extend(records)
+        up = any(r.get("event") == "opened" for r in records)
+        self.next_attempt = None if up else time.monotonic() + self.backoff
 
-async def _dropped(api, outcomes, trailing=(), **kwargs):
+    def _frames(self, request):
+        if self.next_attempt is not None and time.monotonic() >= self.next_attempt:
+            self._attempt()
+        return log_page(self.api.log, request)
+
+
+async def _dropped(api, outcomes, *, backoff=0.02, drop=None, **kwargs):
+    kwargs.setdefault("poll_interval", 0.001)
     adapter = make(**kwargs)
     handle = await open_ready(adapter, api)
-    station = RefusingStation(api, outcomes, trailing=trailing)
+    station = RefusingStation(api, outcomes, backoff=backoff, drop=drop)
     await adapter.disconnect(handle)
     return adapter, handle, station
+
+
+async def _executor_log(adapter, handle):
+    """The executor's log as it stands after its ``disconnect`` step."""
+    log = FrameLog(adapter, handle, "1.6", False)
+    log.close_credit = 1
+    await log.pull()
+    return log
 
 
 @pytest.mark.parametrize(
@@ -1398,40 +1421,45 @@ async def _dropped(api, outcomes, trailing=(), **kwargs):
     [failed("3-0", reason=REFUSED), closed("3-0", code=1006, reason=REFUSED)],
     ids=["failed", "closed-with-code"],
 )
-async def test_a_refused_reconnect_is_retried_and_leaves_no_stray_close(api, refusal):
-    adapter, handle, station = await _dropped(api, [[refusal], [opened("4-0")]])
+async def test_a_refused_reconnect_waits_for_the_stations_own_next_attempt(api, refusal):
+    # The backoff outlasts the settle timeout: the connect wait is what bounds it.
+    adapter, handle, station = await _dropped(
+        api, [[refusal], [opened("4-0")]], backoff=0.1, settle_timeout=0.01
+    )
+    log = await _executor_log(adapter, handle)
     await adapter.reconnect(handle)
-    assert station.calls == ["disconnect", "connect", "disconnect", "connect"]
-    log = FrameLog(adapter, handle, "1.6", False)
-    log.close_credit = 1  # what the executor's disconnect step grants
+    assert station.calls == ["disconnect", "connect"], "nothing can hurry the station"
     await log.pull()
     assert [f.event for f in log.frames] == ["connected", "closed", "connected"]
     assert log.stray_closes == [] and log.close_credit == 0
 
 
-async def test_a_late_record_of_the_refused_attempt_is_not_the_next_result(api):
-    adapter, handle, station = await _dropped(
-        api,
-        [[failed("3-0", reason=REFUSED)], [opened("5-0")]],
-        trailing=[failed("4-0", reason="socket gone")],
+async def test_a_late_drop_record_still_uses_up_the_disconnects_credit(api):
+    # The drop closes without a Close frame (1006) and its record can arrive late. Were it
+    # removed with the refusals, the next unexpected close would go unnoticed.
+    late = closed("2-0", code=1006, reason="")
+    adapter, handle, _ = await _dropped(
+        api, [[late, failed("3-0", reason=REFUSED)], [opened("4-0")]], drop=[]
     )
+    log = await _executor_log(adapter, handle)
     await adapter.reconnect(handle)
-    events = [f.event for f in await adapter.frames(handle, 0)]
-    assert events == ["connected", "closed", "connected"]
+    api.log.append(closed("5-0", code=1008, reason="policy"))
+    await log.pull()
+    assert [f.detail["code"] for f in log.stray_closes] == [1008]
 
 
-async def test_a_reconnect_that_stays_refused_is_bounded_by_the_settle_timeout(api):
-    adapter, handle, station = await _dropped(
-        api, [[failed("3-0", reason=REFUSED)]], settle_timeout=0.5
+async def test_a_lasting_refusal_ends_with_the_refusal_as_the_reason(api):
+    # The station is still asleep when the connect wait ends.
+    adapter, handle, _ = await _dropped(
+        api, [[failed("3-0", reason=REFUSED)]], backoff=60, connect_timeout=0.3
     )
     with pytest.raises(AdapterSetupError, match="could not reconnect.*HTTP 401") as info:
         await adapter.reconnect(handle)
     assert KEY not in info.value.message
-    assert station.calls.count("connect") >= 2
 
 
-async def test_another_reconnect_failure_is_not_retried(api):
+async def test_another_reconnect_failure_is_not_waited_out(api):
     adapter, handle, station = await _dropped(api, [[failed("3-0", reason="HTTP 404")]])
     with pytest.raises(AdapterSetupError, match="could not reconnect.*HTTP 404"):
         await adapter.reconnect(handle)
-    assert station.calls.count("connect") == 1
+    assert station.calls == ["disconnect", "connect"]
