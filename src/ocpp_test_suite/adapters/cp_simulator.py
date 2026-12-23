@@ -35,7 +35,13 @@ from urllib.parse import urlsplit
 import httpx
 
 from ocpp_test_suite._iso import unix_seconds
-from ocpp_test_suite.adapters import ALL_CAPABILITIES, AdapterSetupError, Frame, StationSpec
+from ocpp_test_suite.adapters import (
+    ALL_CAPABILITIES,
+    AdapterSetupError,
+    Frame,
+    StationSpec,
+    _forget_refused_attempts,
+)
 
 DEFAULT_BASE_URL = "http://127.0.0.1:9700"
 URL_ENV = "OCPP_CP_SIMULATOR_URL"
@@ -46,6 +52,10 @@ PASSWORD_ENV = "OCPP_CP_SIMULATOR_PASSWORD"
 HTTP_TIMEOUT = 40.0
 #: Most recent log entries read per poll; the daemon returns the newest ones.
 LOG_WINDOW = 1000
+#: Seconds between repeats of a request the daemon's limit refused, without a Retry-After.
+RATE_LIMIT_WAIT = 1.0
+#: Most seconds one request may spend waiting for that limit.
+RATE_LIMIT_TIMEOUT = 10.0
 #: Entries compared to find where the previous poll ended inside the new one.
 _ANCHOR = 5
 
@@ -148,6 +158,8 @@ class CpSimulatorAdapter:
         poll_interval: float = 0.25,
         connect_timeout: float = 20.0,
         settle_timeout: float = 15.0,
+        rate_limit_wait: float = RATE_LIMIT_WAIT,
+        rate_limit_timeout: float = RATE_LIMIT_TIMEOUT,
     ) -> None:
         """Build the adapter.
 
@@ -156,7 +168,12 @@ class CpSimulatorAdapter:
         ``connect_timeout`` (seconds) control how a connection is awaited. ``settle_timeout``
         is how long a refused connect is retried when the CSMS may not yet have noticed that
         this adapter closed the same station id a moment ago (CitrineOS takes about five
-        seconds to drop a connection it did not see close cleanly).
+        seconds to drop a connection it did not see close cleanly). It bounds the retry of a
+        refused reconnect too.
+
+        A request the daemon refuses with HTTP 429 is repeated after its Retry-After header,
+        or after ``rate_limit_wait`` seconds, for at most ``rate_limit_timeout`` seconds of
+        waiting per request.
         """
         chosen = base_url or os.environ.get(URL_ENV) or DEFAULT_BASE_URL
         _check_url(chosen)
@@ -172,6 +189,8 @@ class CpSimulatorAdapter:
         self._poll_interval = poll_interval
         self._connect_timeout = connect_timeout
         self._settle_timeout = settle_timeout
+        self._rate_limit_wait = rate_limit_wait
+        self._rate_limit_timeout = rate_limit_timeout
         #: Ids this adapter closed itself: only for these is a refused connect retried.
         self._released: set[str] = set()
         self._stations: dict[str, _Station] = {}
@@ -207,7 +226,36 @@ class CpSimulatorAdapter:
             raise AdapterSetupError(f"No open station {handle!r} on the ocpp-cp-simulator adapter.")
         return station
 
+    def _retry_delay(self, response: httpx.Response) -> float:
+        try:
+            seconds = float(response.headers.get("retry-after", ""))
+        except ValueError:
+            seconds = 0.0
+        return seconds if seconds > 0 else self._rate_limit_wait
+
     async def _post(self, body: dict) -> httpx.Response:
+        """Send one request, waiting out the daemon's request limit.
+
+        The daemon refuses with HTTP 429 before it handles a request, so repeating it is safe.
+        A caller with a deadline of its own can therefore return up to ``rate_limit_timeout``
+        seconds late per request; it still reads the answer before it looks at the clock.
+        """
+        give_up = time.monotonic() + self._rate_limit_timeout
+        while True:
+            response = await self._post_once(body)
+            if response.status_code != 429:
+                return response
+            delay = self._retry_delay(response)
+            if time.monotonic() + delay > give_up:
+                raise AdapterSetupError(
+                    f"The ocpp-cp-simulator at {self._base_url} kept refusing a request because "
+                    "of its request limit (HTTP 429), and waiting would take more than "
+                    f"{self._rate_limit_timeout:g} seconds. Check that nothing else is sending "
+                    "requests to the daemon, then run again."
+                )
+            await asyncio.sleep(delay)
+
+    async def _post_once(self, body: dict) -> httpx.Response:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
@@ -245,7 +293,7 @@ class CpSimulatorAdapter:
                 f"The ocpp-cp-simulator at {self._base_url} has no MCP endpoint (HTTP 404). "
                 "Start a daemon version that serves POST /mcp."
             )
-        if response.status_code >= 400:
+        if response.status_code >= 400 and response.status_code != 429:
             raise AdapterSetupError(
                 f"The ocpp-cp-simulator at {self._base_url} answered HTTP {response.status_code}."
             )
@@ -389,18 +437,21 @@ class CpSimulatorAdapter:
         station = self._stations[spec.cp_id] = _Station(spec.cp_id, spec.csms_url)
         try:
             await self._clear_default_scenarios(spec.cp_id)
-            try:
-                await self._tool("cp_connect", cpId=spec.cp_id)
-            except _ToolError as exc:
-                if _TEMPORARY_REFUSAL.search(exc.message):
-                    raise _HandshakeRefused(exc.message) from None
-                raise
+            await self._connect(spec.cp_id)
             await self._await_connection(station, 0, "connect")
         except BaseException:
             await asyncio.shield(self._delete_quietly(spec.cp_id))
             raise
         self._released.discard(spec.cp_id)
         return spec.cp_id
+
+    async def _connect(self, cp_id: str) -> None:
+        try:
+            await self._tool("cp_connect", cpId=cp_id)
+        except _ToolError as exc:
+            if _TEMPORARY_REFUSAL.search(exc.message):
+                raise _HandshakeRefused(exc.message) from None
+            raise
 
     async def _clear_default_scenarios(self, cp_id: str) -> None:
         """Remove the scenario the daemon seeds on every new station.
@@ -429,7 +480,8 @@ class CpSimulatorAdapter:
         """Poll the log until a ``connected`` event follows position ``scanned``.
 
         Opening fails on any ``closed`` event. After a reconnect, a ``closed`` event that carries
-        a code belongs to the connection that was dropped on purpose and is skipped.
+        a code belongs to the connection that was dropped on purpose and is skipped, unless its
+        reason is a refused handshake.
         """
         deadline = time.monotonic() + self._connect_timeout
         while True:
@@ -437,15 +489,16 @@ class CpSimulatorAdapter:
             for frame in station.frames[scanned:]:
                 if frame.event == "connected":
                     return
-                if frame.event == "closed" and (
-                    verb == "connect" or not (frame.detail or {}).get("code")
-                ):
-                    reason = (frame.detail or {}).get("reason") or "no reason given"
-                    refusal = verb == "connect" and _TEMPORARY_REFUSAL.search(str(reason))
+                if frame.event != "closed":
+                    continue
+                detail = frame.detail or {}
+                reason = detail.get("reason") or "no reason given"
+                refusal = _TEMPORARY_REFUSAL.search(str(reason))
+                if verb == "connect" or refusal or not detail.get("code"):
                     raise (_HandshakeRefused if refusal else AdapterSetupError)(
                         f"The CSMS at {station.csms_url} closed the connection of station "
-                        f"{station.cp_id} ({reason}). Check the URL, the station id and the "
-                        "password."
+                        f"{station.cp_id} ({self._scrub(str(reason))}). Check the URL, the station "
+                        "id and the password."
                     )
             if time.monotonic() >= deadline:
                 what = "connect" if verb == "connect" else "reconnect"
@@ -530,12 +583,32 @@ class CpSimulatorAdapter:
         await self._tool("cp_disconnect", cpId=handle, stopTransactions=False)
 
     async def reconnect(self, handle: str) -> None:
-        """Connect again and return once the CSMS connection is up."""
+        """Connect again and return once the CSMS connection is up.
+
+        The CSMS had accepted this station, so a temporary refusal means it has not yet
+        noticed the disconnect. It is retried for ``settle_timeout`` seconds, and the closes of
+        the refused attempts are left out of the frame log.
+        """
         station = self._station(handle)
         await self._refresh(station)
-        mark = len(station.frames)
-        await self._tool("cp_connect", cpId=handle)
-        await self._await_connection(station, mark, "reconnect")
+        first = mark = len(station.frames)
+        retry_until = time.monotonic() + self._settle_timeout
+        refused = False
+        while True:
+            try:
+                await self._connect(handle)
+                await self._await_connection(station, mark, "reconnect")
+                break
+            except _HandshakeRefused:
+                if time.monotonic() >= retry_until:
+                    raise
+            refused = True
+            await asyncio.sleep(max(self._poll_interval, 0.2))
+            # Read what the refused attempt logged, so it cannot answer for the next one.
+            await self._refresh(station)
+            mark = len(station.frames)
+        if refused:
+            _forget_refused_attempts(station.frames, first, _TEMPORARY_REFUSAL)
 
     # --- the log ----------------------------------------------------------------------
 

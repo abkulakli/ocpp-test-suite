@@ -87,6 +87,11 @@ Every check runs on that frame log, so a verdict reads the same as with any othe
   connected for a few seconds after the last station closed and refuse the new connection
   (CitrineOS answers HTTP 401). For an id it closed itself, the adapter retries that refusal for up
   to 15 seconds before it stops the run; a refusal of an id it has not used before stops the run at
-  once, because it is a real answer such as a wrong password.
+  once, because it is a real answer such as a wrong password. A `reconnect` step gets the same
+  15 seconds for that kind of refusal, because the CSMS had accepted the station just before.
+  The refused attempts do not appear in the frame log.
+- The daemon limits how fast it takes requests and answers HTTP 429 above that. The adapter waits
+  and repeats the request (after `Retry-After` when the daemon sends one, otherwise after a
+  second), for up to 10 seconds per request, and then stops the run.
 - Security profile 3 (a client certificate) is not supported by this adapter. Profiles 0, 1 and
   2 work, with the station id as the Basic Auth user.

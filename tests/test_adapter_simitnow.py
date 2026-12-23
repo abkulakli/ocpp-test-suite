@@ -1204,7 +1204,7 @@ async def test_a_handshake_refusal_right_after_the_id_was_released_is_retried(ap
 
 
 async def test_the_retry_is_bounded_by_the_settle_timeout(api):
-    adapter = await _released_adapter(api, settle_timeout=0.05, poll_interval=0.01)
+    adapter = await _released_adapter(api, settle_timeout=0.5, poll_interval=0.01)
     api.get(f"{STATION}/frames").mock(return_value=page([failed(reason=REFUSED)]))
     put = api.put(STATION)
     before = put.call_count
@@ -1351,3 +1351,87 @@ def test_check_ready_reports_a_missing_key_without_any_request(api):
 
 def test_check_ready_passes_with_a_key():
     assert make().check_ready() is None
+
+
+# --- a refusal on reconnect -----------------------------------------------------------------
+
+
+class RefusingStation:
+    """Each connect call logs the next of ``outcomes``; the last one repeats.
+
+    ``trailing`` records reach the log only when the adapter makes its next network call, as
+    records of a refused attempt that show up late do.
+    """
+
+    def __init__(self, api, outcomes, *, trailing=()):
+        self.api, self.outcomes, self.trailing = api, list(outcomes), list(trailing)
+        self.calls: list[str] = []
+        api.post(f"{STATION}/network/disconnect").mock(side_effect=self._disconnect)
+        api.post(f"{STATION}/network/connect").mock(side_effect=self._connect)
+
+    def _disconnect(self, request):
+        self.calls.append("disconnect")
+        if self.calls == ["disconnect"]:
+            self.api.log.append(closed("2-0", code=1000, reason="network down"))
+            return httpx.Response(200, json={})
+        self.api.log.extend(self.trailing)
+        self.trailing = []
+        return httpx.Response(409, json={"error": "Simulator CP-1 is already disconnected"})
+
+    def _connect(self, request):
+        self.calls.append("connect")
+        more = len(self.outcomes) > 1
+        self.api.log.extend(self.outcomes.pop(0) if more else self.outcomes[0])
+        return httpx.Response(200, json={})
+
+
+async def _dropped(api, outcomes, trailing=(), **kwargs):
+    adapter = make(**kwargs)
+    handle = await open_ready(adapter, api)
+    station = RefusingStation(api, outcomes, trailing=trailing)
+    await adapter.disconnect(handle)
+    return adapter, handle, station
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [failed("3-0", reason=REFUSED), closed("3-0", code=1006, reason=REFUSED)],
+    ids=["failed", "closed-with-code"],
+)
+async def test_a_refused_reconnect_is_retried_and_leaves_no_stray_close(api, refusal):
+    adapter, handle, station = await _dropped(api, [[refusal], [opened("4-0")]])
+    await adapter.reconnect(handle)
+    assert station.calls == ["disconnect", "connect", "disconnect", "connect"]
+    log = FrameLog(adapter, handle, "1.6", False)
+    log.close_credit = 1  # what the executor's disconnect step grants
+    await log.pull()
+    assert [f.event for f in log.frames] == ["connected", "closed", "connected"]
+    assert log.stray_closes == [] and log.close_credit == 0
+
+
+async def test_a_late_record_of_the_refused_attempt_is_not_the_next_result(api):
+    adapter, handle, station = await _dropped(
+        api,
+        [[failed("3-0", reason=REFUSED)], [opened("5-0")]],
+        trailing=[failed("4-0", reason="socket gone")],
+    )
+    await adapter.reconnect(handle)
+    events = [f.event for f in await adapter.frames(handle, 0)]
+    assert events == ["connected", "closed", "connected"]
+
+
+async def test_a_reconnect_that_stays_refused_is_bounded_by_the_settle_timeout(api):
+    adapter, handle, station = await _dropped(
+        api, [[failed("3-0", reason=REFUSED)]], settle_timeout=0.5
+    )
+    with pytest.raises(AdapterSetupError, match="could not reconnect.*HTTP 401") as info:
+        await adapter.reconnect(handle)
+    assert KEY not in info.value.message
+    assert station.calls.count("connect") >= 2
+
+
+async def test_another_reconnect_failure_is_not_retried(api):
+    adapter, handle, station = await _dropped(api, [[failed("3-0", reason="HTTP 404")]])
+    with pytest.raises(AdapterSetupError, match="could not reconnect.*HTTP 404"):
+        await adapter.reconnect(handle)
+    assert station.calls.count("connect") == 1

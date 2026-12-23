@@ -28,6 +28,7 @@ from ocpp_test_suite.adapters import (
     Frame,
     QuotaExceeded,
     StationSpec,
+    _forget_refused_attempts,
 )
 
 DEFAULT_BASE_URL = "https://api.simitnow.com"
@@ -158,7 +159,8 @@ class SimItNowAdapter:
         opened, before any request. ``http`` is an optional client to use instead of a private
         one. ``poll_interval`` and ``connect_timeout`` (seconds) control how a station is
         awaited. ``settle_timeout`` is how long a create is retried when the simulator still
-        holds a station id this adapter has just deleted.
+        holds a station id this adapter has just deleted, and how long a reconnect the CSMS
+        refused for the moment is retried.
         """
         chosen = base_url or os.environ.get(BASE_URL_ENV) or DEFAULT_BASE_URL
         _check_api_url(chosen)
@@ -364,7 +366,8 @@ class SimItNowAdapter:
 
         Opening a station fails on any ``closed`` event. After a reconnect, a ``closed`` event
         that carries a close code belongs to the connection that was dropped on purpose and is
-        skipped; one without a code is a failed attempt.
+        skipped, unless its reason is a refused handshake; one without a code is a failed
+        attempt.
         """
         csms_url = station.csms_url
         hint = "If your CSMS is on a private network, see docs/tunnel.md about tunnels."
@@ -375,9 +378,11 @@ class SimItNowAdapter:
                 detail = frame.detail or {}
                 if frame.event == "connected":
                     return
-                if frame.event == "closed" and (verb == "connect" or detail.get("code") is None):
-                    reason = detail.get("reason") or "no reason given"
-                    refusal = verb == "connect" and _TEMPORARY_REFUSAL.search(str(reason))
+                if frame.event != "closed":
+                    continue
+                reason = detail.get("reason") or "no reason given"
+                refusal = _TEMPORARY_REFUSAL.search(str(reason))
+                if verb == "connect" or refusal or detail.get("code") is None:
                     raise (_HandshakeRefused if refusal else AdapterSetupError)(
                         f"The simulator could not {verb} to your CSMS at {csms_url}: "
                         f"{self._scrub(str(reason))}. {hint}"
@@ -476,12 +481,35 @@ class SimItNowAdapter:
 
         The API answers before the WebSocket handshake is done, and a message sent in that
         window gets ``not_connected``. So wait for the next ``connected`` event.
+
+        The CSMS had accepted this station, so a temporary refusal means it has not yet
+        noticed the disconnect. It is retried for ``settle_timeout`` seconds, and the closes of
+        the refused attempts are left out of the frame log.
         """
         station = self._station(handle)
         await self._refresh(station)
-        mark = len(station.frames)
-        if await self._network(handle, "connect"):
-            await self._await_connection(station, mark, "reconnect")
+        first = mark = len(station.frames)
+        retry_until = time.monotonic() + self._settle_timeout
+        refused = False
+        if not await self._network(handle, "connect"):
+            return
+        while True:
+            try:
+                await self._await_connection(station, mark, "reconnect")
+                break
+            except _HandshakeRefused:
+                if time.monotonic() >= retry_until:
+                    raise
+            refused = True
+            await asyncio.sleep(max(self._poll_interval, 0.2))
+            # The simulator may still count its network as up, where "connect" does nothing.
+            await self._network(handle, "disconnect")
+            # Read what the refused attempt logged, so it cannot answer for the next one.
+            await self._refresh(station)
+            mark = len(station.frames)
+            await self._network(handle, "connect")
+        if refused:
+            _forget_refused_attempts(station.frames, first, _TEMPORARY_REFUSAL)
 
     # --- the frame log ----------------------------------------------------------------
 
