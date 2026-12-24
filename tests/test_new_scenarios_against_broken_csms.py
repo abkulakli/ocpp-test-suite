@@ -39,6 +39,7 @@ BLOCKED = "BLOCKED-TOKEN-1"
 SIBLING = "SIBLING-TOKEN-1"
 GARBAGE = {"unexpected": "garbage"}
 HOOK = Path(__file__).parent / "acceptance" / "hooks" / "fake_csms_call.sh"
+pytestmark = pytest.mark.usefixtures("cap_long_sleeps")
 
 
 VERSION_DIR = {"1.6": "v16", "2.0.1": "v201", "2.1": "v21"}
@@ -830,7 +831,7 @@ async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csm
         prof = profile(**fake_hooks(scenario, "v16", queue))
         return await run_scenario(scenario, adapter, spec("1.6"), prof, False, timing=FAST)
 
-    correct = await run(quick(scenario), CsmsBehavior(), tmp_path / "correct")
+    correct = await run(scenario, CsmsBehavior(), tmp_path / "correct")
     assert correct.status == "pass", correct.reason
     # A wrong call never matches, so the broken run would sit out the whole ``within``.
     result = await run(shrunk(scenario, within=3), csms, tmp_path / "broken")
@@ -847,22 +848,11 @@ def hook_scenarios(ocpp: str) -> list[str]:
     return sorted(out)
 
 
-def quick(scenario):
-    """The same scenario without the real wait for a reservation to expire."""
-    steps = tuple(
-        dataclasses.replace(step, seconds=0.05)
-        if isinstance(step, Sleep) and step.seconds > 10
-        else step
-        for step in scenario.steps
-    )
-    return dataclasses.replace(scenario, steps=steps)
-
-
 def shrunk(scenario, within: float = 0.3):
     """The same scenario with short waits, so a missing CSMS call fails in a blink."""
     steps = tuple(
         dataclasses.replace(step, within=within) if isinstance(step, Await) else step
-        for step in quick(scenario).steps
+        for step in scenario.steps
     )
     return dataclasses.replace(scenario, steps=steps)
 
@@ -887,7 +877,7 @@ async def test_a_hook_scenario_fails_when_the_csms_never_makes_the_call(ocpp, sc
     [(o, i) for o in VERSIONS for i in hook_scenarios(o)],
 )
 async def test_a_hook_scenario_passes_when_the_csms_makes_the_call(ocpp, scenario_id, tmp_path):
-    scenario = quick(SCENARIOS[ocpp][scenario_id])
+    scenario = SCENARIOS[ocpp][scenario_id]
     hooks = fake_hooks(scenario, VERSION_DIR[ocpp], tmp_path)
     adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
     result = await run_scenario(scenario, adapter, spec(ocpp), profile(**hooks), False, timing=FAST)
@@ -1045,6 +1035,38 @@ OWN_CALLS = [
     ("v16.configuration.read_one_setting", "GetConfiguration", {"key": ["HeartbeatInterval"]}),
     ("v16.remote_trigger.trigger_all", "TriggerMessage", {"requestedMessage": "MeterValues"}),
 ]
+
+
+#: A default profile of the CSMS's own, unlike the one its hook sends.
+OWN_PROFILE = {
+    "connectorId": 0,
+    "csChargingProfiles": {
+        "chargingProfileId": 999,
+        "stackLevel": 5,
+        "chargingProfilePurpose": "TxDefaultProfile",
+        "chargingProfileKind": "Relative",
+        "chargingSchedule": {
+            "chargingRateUnit": "A",
+            "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 32}],
+        },
+    },
+}
+
+
+@pytest.mark.parametrize("name", ["default_profile", "clear_profile"])
+async def test_a_default_profile_pushed_after_registration_does_not_break_the_scenario(
+    name, tmp_path
+):
+    scenario = SCENARIOS["1.6"][f"v16.smart_charging.{name}"]
+    # A real hook takes a while, so the CSMS's own call would arrive before the one it causes.
+    hooks = {k: f"sleep 1; {v}" for k, v in fake_hooks(scenario, "v16", tmp_path).items()}
+    csms = calls_on_its_own("SetChargingProfile", OWN_PROFILE, 0.5)
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
+    )
+    assert adapter.calls("SetChargingProfile", "from_csms") == 2
+    assert result.status == "pass", result.reason
 
 
 @pytest.mark.parametrize("delay", [0, 0.5])

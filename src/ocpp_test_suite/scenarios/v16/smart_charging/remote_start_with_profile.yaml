@@ -4,7 +4,7 @@ ocpp: "1.6"
 spec_refs: ["1.6:5.11", "1.6:5.16.2", "1.6:7.8", "1.6:7.13", "1.6:4.8", "1.6:4.10"]
 summary: With the cable in, the central system sends RemoteStartTransaction for this connector or none with a TxProfile that names no transaction, and accepts the transaction started with the identifier it sent.
 tags: [remote, smart_charging, transaction]
-requires: [hooks.remote_start_with_profile]
+requires: [id_token.valid, hooks.remote_start_with_profile]
 steps:
   - include: _fragments/boot.yaml
   - send: StatusNotification

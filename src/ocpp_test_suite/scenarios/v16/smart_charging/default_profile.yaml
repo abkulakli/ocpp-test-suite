@@ -10,6 +10,8 @@ steps:
   - set_reply: SetChargingProfile
     reply:
       status: Accepted
+  # Calls the central system makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
   - trigger: set_default_profile
   - await: SetChargingProfile
     within: 30s

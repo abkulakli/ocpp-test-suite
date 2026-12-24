@@ -30,8 +30,8 @@ steps:
     within: 30s
     match:
       reservationId: "{{reservation_id}}"
-  # The station holds no such reservation. A connector fault ends any reservation on it (section
-  # 5.13), so reporting one, and then its end, tells the central system where the connector stands.
+  # The station has lost the reservation, and it reports this only now, after it has answered. It
+  # reports a connector fault, which ends any reservation there (section 5.13), and then its end.
   - send: StatusNotification
     payload: {connectorId: "{{profile.connector_id}}", errorCode: InternalError, status: Faulted, timestamp: "{{now}}"}
   - send: StatusNotification

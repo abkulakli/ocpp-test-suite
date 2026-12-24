@@ -82,14 +82,16 @@ def fake_curl(tmp_path):
     script = bin_dir / "curl"
     script.write_text(
         "#!/bin/sh\n"
-        'out=""; status="${FAKE_CURL_STATUS:-200}"\n'
+        'out=""; status="${FAKE_CURL_STATUS:-200}"; write=\n'
         'for a in "$@"; do\n'
         '  if [ "$prev" = -o ]; then out=$a; fi\n'
+        '  if [ "$a" = -w ]; then write=1; fi\n'
         "  prev=$a\n"
         "done\n"
         f'python3 -I -c \'import json,sys; json.dump(sys.argv[1:], open("{log}", "w"))\' "$@"\n'
         'printf "%s" "$FAKE_CURL_BODY" > "$out"\n'
-        'printf "%s" "$status"\n'
+        # Like curl, print the status only when -w asks for it.
+        '[ -z "$write" ] || printf "%s" "$status"\n'
     )
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
 
@@ -295,6 +297,17 @@ def test_steve_profile_hook_says_so_when_the_profile_is_not_stored(fake_curl):
     done, _ = fake_curl(CSMS["steve"][1], "set_default_profile", env, body="<html></html>")
     assert done.returncode != 0
     assert "seed.sh" in done.stderr
+
+
+def test_steve_profile_hook_sends_the_profile_it_finds_in_the_list(fake_curl):
+    env = {**STEVE_ENV, "STEVE_DEFAULT_PROFILE_PK": ""}
+    # One answer serves every call: the profile link, then the operation's result. The status is
+    # also what -w prints as the redirect address of the sign-in, so it has to read as both.
+    body = '{"successResponses":[1],"page":"/steve/manager/chargingProfiles/details/5"}'
+    done, args = fake_curl(CSMS["steve"][1], "set_default_profile", env, body=body)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == "http://127.0.0.1:18180/steve/api/v1/operations/SetChargingProfile"
+    assert _body(args) == {"chargeBoxIdList": ["CP1"], "chargingProfilePk": 5, "connectorId": 3}
 
 
 def test_steve_profile_hook_says_so_when_the_sign_in_is_refused(fake_curl):

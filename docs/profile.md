@@ -54,7 +54,11 @@ Some checks need your CSMS to start something: a remote start, a reset, a variab
 
 Use a test CSMS: a hook may create state in the CSMS, for example a reservation, and that state can stay after the run.
 
-`v16.core.reserve_now` leaves its reservation open (so do other reservation scenarios when they fail), and a CSMS may decline to send a second ReserveNow for that connector while one is open. The later reservation scenarios in the same run then fail although the CSMS is right. If your CSMS does not allow a second reservation, have the `reserve_now` hooks first cancel or end the open one for the connector.
+`v16.core.reserve_now` leaves its reservation open, and `v16.reservation.reservation_cancel_refused` can leave one open even when it passes (so can other reservation scenarios when they fail). A CSMS may decline to send a second ReserveNow for that connector while one is open. The later reservation scenarios in the same run then fail although the CSMS is right. If your CSMS does not allow a second reservation, have every reservation hook (`reserve_now`, `reserve_now_short`, `reserve_now_station` and `reserve_now_parent`) first cancel or end the open one for the connector.
+
+### Local lists
+
+In `v16.local_list.list_version_unsupported` the station answers GetLocalListVersion with -1, and in `v16.local_list.local_list_unsupported` it answers SendLocalList with NotSupported. A CSMS that remembers either answer may refuse to send a list in a later scenario. In that case the `send_local_list_full` and `send_local_list_differential` hooks have to make the CSMS read the list version again, or reset what it stored about the station's local list support, before they send.
 
 ### Reservations and charging profiles
 
@@ -64,7 +68,7 @@ Use a test CSMS: a hook may create state in the CSMS, for example a reservation,
 
 `v16.reservation.reservation_cancel_refused` has the station answer Rejected to a CancelReservation. The CSMS must still send the request for `OCPP_RESERVATION_ID`.
 
-The default profile that `set_default_profile` sets stays on a real station until something clears it. `v16.smart_charging.clear_profile` clears it again.
+`v16.smart_charging.default_profile` leaves its default profile behind: in a full run `v16.smart_charging.clear_profile`, which clears the profile it sets itself, runs before it. A real station keeps that profile until something clears it.
 
 ```yaml
 hooks:

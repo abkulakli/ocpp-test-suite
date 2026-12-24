@@ -271,6 +271,12 @@ def test_requires_and_hooks_use_documented_names(v16):
                 assert f"hooks.{step.hook}" in s.requires, (s.id, step.hook)
 
 
+def test_a_scenario_whose_hook_is_given_the_valid_token_requires_it(v16):
+    by_id = {s.id: s for s in v16}
+    scenario = by_id["v16.smart_charging.remote_start_with_profile"]
+    assert "id_token.valid" in scenario.requires
+
+
 def test_every_documented_v16_hook_is_used(v16):
     used = {step.hook for s in v16 for step in s.steps if isinstance(step, Trigger)}
     assert used == V16_HOOKS
