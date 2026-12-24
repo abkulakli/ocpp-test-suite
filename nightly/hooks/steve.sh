@@ -90,16 +90,29 @@ reserve() { # connector lifetime
   body=$(printf '{"chargeBoxIdList":["%s"],"connectorId":%s,"expiry":"%s","idTag":"%s"}' "$cp" "$1" "$expiry" "${OCPP_ID_TOKEN:?no id token}")
 }
 
+# Runs openssl and keeps what it says, to show when it fails. Keys and signatures go to files
+# (-keyout, -out), so none of them is in that output.
+quiet_openssl() { # what-it-makes openssl-arguments...
+  made=$1
+  shift
+  openssl "$@" 2>"$work/openssl.log" || {
+    echo "steve.sh: openssl could not $made:" >&2
+    tail -n 5 "$work/openssl.log" >&2
+    return 1
+  }
+}
+
 # A self-signed root and its key in a new folder, made for this one request. The caller is a
 # subshell, so the folder goes when it ends.
 throwaway_root() {
-  work=$(mktemp -d)
-  trap 'rm -rf "$work"' EXIT
-  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/O=OpenOCPPTest/CN=OCPP test root" \
-    -keyout "$work/key" -out "$work/root" 2>/dev/null || {
-    echo "steve.sh: openssl could not make a root" >&2
+  command -v openssl >/dev/null 2>&1 || {
+    echo "steve.sh: openssl is not installed, and this hook needs it to make a root" >&2
     return 1
   }
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  quiet_openssl "make a root" req -x509 -newkey rsa:2048 -nodes -days 2 \
+    -subj "/O=OpenOCPPTest/CN=OCPP test root" -keyout "$work/key" -out "$work/root"
 }
 
 # The InstallCertificate request that carries a throwaway root as this type.
@@ -118,10 +131,8 @@ PY
 signed_update() (
   throwaway_root
   printf 'stand-in firmware image\n' >"$work/image"
-  openssl dgst -sha256 -sigopt rsa_padding_mode:pss -sign "$work/key" -out "$work/signature" "$work/image" || {
-    echo "steve.sh: openssl could not sign" >&2
-    exit 1
-  }
+  quiet_openssl "sign" dgst -sha256 -sigopt rsa_padding_mode:pss -sign "$work/key" \
+    -out "$work/signature" "$work/image"
   python3 -I - "$cp" "$work/root" "$work/signature" "$(date -u -d '+2 seconds' +%Y-%m-%dT%H:%M:%S.000Z)" <<'PY'
 import base64, json, sys
 

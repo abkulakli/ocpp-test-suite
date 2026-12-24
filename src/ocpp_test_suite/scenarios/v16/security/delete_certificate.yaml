@@ -30,6 +30,9 @@ steps:
     within: 30s
     match:
       certificateType: ManufacturerRootCertificate
+  # The central system gets a moment to store the report before it is asked to delete.
+  - send: Heartbeat
+  - sleep: 1s
   - trigger: delete_certificate
   # All four fields must come from the same reported certificate, the algorithm included.
   - await: DeleteCertificate

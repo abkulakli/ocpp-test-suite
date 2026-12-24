@@ -26,7 +26,11 @@ steps:
           $not_empty: true
   - capture:
       request_id: $.requestId
-  # A retrieve date a few seconds ahead has passed before the station starts to download.
+  # The retrieve date may be a few seconds ahead: the station says that it waits for it.
+  - send: SignedFirmwareStatusNotification
+    payload:
+      status: DownloadScheduled
+      requestId: "{{request_id}}"
   - sleep: 3s
   - send: SignedFirmwareStatusNotification
     payload:
@@ -62,6 +66,10 @@ steps:
     expect:
       match:
         status: "{{profile.expected_boot_status}}"
+  - send: SecurityEventNotification
+    payload:
+      type: ResetOrReboot
+      timestamp: "{{now}}"
   - send: SecurityEventNotification
     payload:
       type: StartupOfTheDevice

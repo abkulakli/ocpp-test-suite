@@ -604,6 +604,12 @@ SECURITY_HOOK_CASES = [
     ("v16.security.signed_firmware", stateful(refuses_the_boot_after_a_signed_update)),
     ("v16.security.signed_firmware", no_answer_to(SIGNED_STATUS, "status", "Installed")),
     ("v16.security.signed_firmware", no_answer_to(EVENT, "type", "FirmwareUpdated")),
+    ("v16.security.signed_firmware", no_answer_to(SIGNED_STATUS, "status", "DownloadScheduled")),
+    ("v16.security.signed_firmware", no_answer_to(EVENT, "type", "ResetOrReboot")),
+    (
+        "v16.security.signed_firmware_bad_signature",
+        no_answer_to(SIGNED_STATUS, "status", "DownloadScheduled"),
+    ),
     ("v16.security.signed_firmware_bad_signature", firmware_changed(signature="")),
     (
         "v16.security.signed_firmware_bad_signature",
@@ -1235,6 +1241,37 @@ async def test_a_call_the_csms_makes_after_registration_does_not_break_the_scena
     hooks = fake_hooks(scenario, "v16", tmp_path)
     other = {"key": ["AuthorizeRemoteTxRequests"]} if action == "GetConfiguration" else payload
     adapter = FakeAdapter(calls_on_its_own(action, other, 0), queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "pass", result.reason
+
+
+def stores_the_report_late(delay: float):
+    """A CSMS that stores the reported certificates ``delay`` after the station's answer and
+    deletes only what it has stored."""
+
+    async def script(station):
+        correct = station._csms_calls
+        stored_at = float("inf")
+
+        def calls(action, payload):
+            nonlocal stored_at
+            if action == "DeleteCertificate" and time.monotonic() < stored_at:
+                return  # it knows no such certificate yet, so it declines
+            correct(action, payload)
+            if action == "GetInstalledCertificateIds":
+                stored_at = time.monotonic() + delay
+
+        station._csms_calls = calls
+
+    return script
+
+
+async def test_a_csms_that_stores_the_report_after_half_a_second_can_still_delete(tmp_path):
+    scenario = shrunk(SCENARIOS["1.6"]["v16.security.delete_certificate"], within=3)
+    hooks = fake_hooks(scenario, "v16", tmp_path)
+    adapter = FakeAdapter(stores_the_report_late(0.5), queue_dir=tmp_path)
     result = await run_scenario(
         scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
     )

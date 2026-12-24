@@ -17,7 +17,8 @@ steps:
     within: 30s
     match:
       certificateType: CentralSystemRootCertificate
-  # The protocol names no event for a refused installation; this is the nearest one it lists.
+  # A station is not required to send any event after it refuses a root. This one sends an event
+  # to check that the central system answers it. The type is the nearest one the protocol lists.
   - send: SecurityEventNotification
     payload:
       type: InvalidCentralSystemCertificate

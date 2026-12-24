@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 from datetime import datetime, timezone
@@ -432,3 +433,40 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
     entries = yaml.safe_load((NIGHTLY / "known_deviations.yaml").read_text(encoding="utf-8"))
     deviations = {e["scenario"] for e in entries}
     assert {sid for sid, result in outcomes.items() if result == "deviation"} == deviations
+
+
+ROOT_HOOKS = ("install_central_root", "signed_update_firmware")
+
+
+def _steve_with_only(tmp_path, hook: str, openssl: str | None):
+    """Run a SteVe hook with a PATH that holds the few tools it needs and this ``openssl``."""
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("mktemp", "rm", "date", "tail"):
+        (tools / name).symlink_to(shutil.which(name))
+    if openssl is not None:
+        fake = tools / "openssl"
+        fake.write_text(f"#!/bin/sh\n{openssl}\n")
+        fake.chmod(0o755)
+    return subprocess.run(
+        [shutil.which("sh"), str(CSMS["steve"][1]), hook],
+        env={**STEVE_ENV, "PATH": str(tools)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+@pytest.mark.parametrize("hook", ROOT_HOOKS)
+def test_steve_certificate_hook_says_that_openssl_is_missing(tmp_path, hook):
+    done = _steve_with_only(tmp_path, hook, None)
+    assert done.returncode != 0
+    assert "openssl is not installed" in done.stderr
+
+
+@pytest.mark.parametrize("hook", ROOT_HOOKS)
+def test_steve_certificate_hook_shows_why_openssl_failed(tmp_path, hook):
+    done = _steve_with_only(tmp_path, hook, "echo 'no usable random source' >&2; exit 1")
+    assert done.returncode != 0
+    assert "openssl could not" in done.stderr
+    assert "no usable random source" in done.stderr

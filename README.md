@@ -157,9 +157,9 @@ A requirement counts as covered only when a scenario checks the CSMS's behavior 
 | Operations (CP→CS) | 11 | 11 | 100% | 0 |
 | Operations (CS→CP) | 22 | 23 | 96% | 0 |
 | OCPP-J | 3 | 26 | 12% | 0 |
-| Security extension | 10 | 28 | 36% | 0 |
+| Security extension | 10 | 33 | 30% | 0 |
 | Other | 2 | 2 | 100% | 0 |
-| **Total** | 48 | 90 | 53% | 0 |
+| **Total** | 48 | 95 | 51% | 0 |
 | Data types (cited sections only) (not in the total) | 4 | 4 | 100% | 0 |
 
 #### OCPP 2.0.1

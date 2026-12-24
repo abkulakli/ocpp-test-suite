@@ -192,7 +192,7 @@ The `delete_certificate` hook may name either one. All four fields must come fro
 
 Ask for the manufacturer roots only in `get_installed_certificates`. A request for the central system roots as well would get the same two entries back under that type, and your CSMS may then decline to delete one of them. `v16.security.install_central_root` accepts either type in this request.
 
-`v16.security.signed_firmware` and `v16.security.signed_firmware_bad_signature` start the download three seconds after the request. Send no install date, or one that is just as close: a station waits for a later one.
+`v16.security.signed_firmware` and `v16.security.signed_firmware_bad_signature` report the download as scheduled and start it three seconds after the request. Send no install date, or one that is just as close: a station waits for a later one.
 
 ### Unlock during a transaction
 
