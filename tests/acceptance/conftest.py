@@ -27,7 +27,7 @@ from ocpp_test_suite.cli import main
 
 
 @pytest.fixture
-def run(tmp_path, monkeypatch):
+def run(tmp_path, monkeypatch, cap_long_sleeps):
     """Invoke ``ocpp-test run`` in-process and return a ``RunResult``."""
     monkeypatch.chdir(tmp_path)  # so "no profile" really means no ocpp-test.yaml in the cwd
     queue_dir = tmp_path / "csms-queue"

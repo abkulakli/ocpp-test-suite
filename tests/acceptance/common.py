@@ -34,8 +34,25 @@ HOOKS = {
         "data_transfer": ("DataTransfer", ""),
         "get_local_list_version": ("GetLocalListVersion", ""),
         "reserve_now": ("ReserveNow", ""),
+        "reserve_now_short": ("ReserveNow", "short"),
+        "reserve_now_station": ("ReserveNow", "station"),
+        "reserve_now_parent": ("ReserveNow", "parent"),
+        "cancel_reservation": ("CancelReservation", ""),
+        "set_default_profile": ("SetChargingProfile", "TxDefaultProfile"),
+        "set_transaction_profile": ("SetChargingProfile", "TxProfile"),
+        "remote_start_with_profile": ("RemoteStartTransaction", "profile"),
+        "clear_charging_profile": ("ClearChargingProfile", ""),
         "get_composite_schedule": ("GetCompositeSchedule", ""),
         "get_diagnostics": ("GetDiagnostics", ""),
+        "get_configuration_all": ("GetConfiguration", "all"),
+        "get_configuration_key": ("GetConfiguration", "HeartbeatInterval"),
+        "unlock_unknown_connector": ("UnlockConnector", "99"),
+        "send_local_list_full": ("SendLocalList", "Full"),
+        "send_local_list_differential": ("SendLocalList", "Differential"),
+        "update_firmware": ("UpdateFirmware", ""),
+        "trigger_meter_values": ("TriggerMessage", "MeterValues"),
+        "trigger_diagnostics_status": ("TriggerMessage", "DiagnosticsStatusNotification"),
+        "trigger_firmware_status": ("TriggerMessage", "FirmwareStatusNotification"),
     },
     "v201": {
         "request_start": ("RequestStartTransaction", ""),
@@ -62,7 +79,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 64, "v201": 35, "v21": 35}
+SCENARIO_COUNT = {"v16": 85, "v201": 35, "v21": 35}
 
 
 @dataclass
@@ -154,6 +171,7 @@ def write_profile(
             "invalid": "INVALID-TOKEN-1",
             "expired": "EXPIRED-TOKEN-1",
             "blocked": "BLOCKED-TOKEN-1",
+            "sibling": "SIBLING-TOKEN-1",
         },
         "connector_id": 1,
         "evse_id": 1,

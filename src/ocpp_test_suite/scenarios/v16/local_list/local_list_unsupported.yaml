@@ -1,0 +1,18 @@
+id: v16.local_list.local_list_unsupported
+title: A full local list reaches a station that answers NotSupported
+ocpp: "1.6"
+spec_refs: ["1.6:5.15", "1.6:4.6"]
+summary: After the station answers a SendLocalList of type Full with NotSupported, the central system still answers a Heartbeat.
+tags: [remote, local_list]
+requires: [id_token.valid, hooks.send_local_list_full]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: SendLocalList
+    reply:
+      status: NotSupported
+  - trigger: send_local_list_full
+  - await: SendLocalList
+    within: 30s
+    match:
+      updateType: Full
+  - send: Heartbeat

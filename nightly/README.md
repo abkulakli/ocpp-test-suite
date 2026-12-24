@@ -11,7 +11,7 @@ The results of the run with these two examples are in [docs/e2e-phase1.md](../do
 | Path | What it is |
 | --- | --- |
 | `steve/docker-compose.yml`, `steve/Dockerfile` | SteVe 3.15.0 (upstream commit `d0c41872bdbbd9d8d6c46f13f5ae66387371996d`) with MariaDB 10.11.16, images pinned by digest. |
-| `steve/seed.sh` | Registers the test charge point and the identifier tokens in SteVe. |
+| `steve/seed.sh` | Registers the test charge point, the identifier tokens and the charging profiles in SteVe. |
 | `citrineos/docker-compose.yml` | CitrineOS 2.1.0 (image `ghcr.io/citrineos/citrineos-server:v2.1.0`), RabbitMQ and PostGIS, pinned by digest. |
 | `citrineos/seed.sh` | Adds the valid identifier token to the CitrineOS database. |
 | `citrineos/count_messages.sh` | Counts the frames CitrineOS stored for a charge point id. |

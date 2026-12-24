@@ -66,7 +66,8 @@
         "send": { "type": "string", "minLength": 1 },
         "payload": { "type": "object" },
         "expect": { "$ref": "#/$defs/expect" },
-        "setup": { "type": "boolean" }
+        "setup": { "type": "boolean" },
+        "resend_while_pending": { "type": "boolean" }
       }
     },
     "step_send_raw": {

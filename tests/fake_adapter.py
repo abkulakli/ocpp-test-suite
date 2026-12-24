@@ -27,7 +27,7 @@ import os
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +41,9 @@ from ocpp_test_suite.adapters import (
 )
 
 PLANS_URL = "https://plans.example.test/pricing"
-DEFAULT_VALID_TOKENS = ("VALID-TOKEN-1",)
+DEFAULT_VALID_TOKENS = ("VALID-TOKEN-1", "SIBLING-TOKEN-1")
+#: Tokens that share a parent id: the second one is the group mate of the first.
+DEFAULT_PARENTS = {"VALID-TOKEN-1": "PARENT-1", "SIBLING-TOKEN-1": "PARENT-1"}
 #: Tokens the CSMS knows and refuses with a status of their own.
 DEFAULT_REFUSED_TOKENS = {"EXPIRED-TOKEN-1": "Expired", "BLOCKED-TOKEN-1": "Blocked"}
 
@@ -88,6 +90,8 @@ class CsmsBehavior:
     #: when ``refused_tokens`` names it.
     valid_tokens: tuple[str, ...] = DEFAULT_VALID_TOKENS
     refused_tokens: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_REFUSED_TOKENS))
+    #: The parent id the CSMS reports for a token it accepts.
+    parents: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_PARENTS))
     #: What the CSMS does with a CallResult for a call it never made: "ignore" (correct) or
     #: "close" (it drops the connection).
     unsolicited_result_reply: str = "ignore"
@@ -149,6 +153,11 @@ def _station_default_reply(version: str, action: str, payload: dict) -> dict | N
             },
             "ChangeConfiguration": {"status": "Accepted"},
             "TriggerMessage": {"status": "Accepted"},
+            "SendLocalList": {"status": "Accepted"},
+            "UpdateFirmware": {},
+            "CancelReservation": {"status": "Accepted"},
+            "SetChargingProfile": {"status": "Accepted"},
+            "ClearChargingProfile": {"status": "Accepted"},
         }
     else:
         table = {
@@ -180,6 +189,19 @@ def _station_default_reply(version: str, action: str, payload: dict) -> dict | N
     return table.get(action)
 
 
+def _charging_profile(purpose: str) -> dict:
+    return {
+        "chargingProfileId": 7,
+        "stackLevel": 2,
+        "chargingProfilePurpose": purpose,
+        "chargingProfileKind": "Relative",
+        "chargingSchedule": {
+            "chargingRateUnit": "A",
+            "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 16}],
+        },
+    }
+
+
 def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
     """Build the CSMS-initiated call for one hook command line."""
     action = cmd["action"]
@@ -189,11 +211,34 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
     evse = int(cmd.get("evse_id") or 1)
     tx = cmd.get("transaction_id") or last_tx
     if version == "v16":
+        profile = _charging_profile(
+            "TxProfile" if action == "RemoteStartTransaction" else param or "TxDefaultProfile"
+        )
+        remote_start = {"idTag": token, "connectorId": connector}
+        if param == "profile":
+            remote_start["chargingProfile"] = profile
+        set_profile = {"connectorId": connector, "csChargingProfiles": profile}
+        if param == "TxProfile":
+            profile["transactionId"] = int(tx or 1001)
+        lifetime = timedelta(seconds=50) if param == "short" else timedelta(hours=1)
+        expiry = (datetime.now(timezone.utc) + lifetime).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        reserve = {
+            "connectorId": 0 if param == "station" else connector,
+            "expiryDate": expiry,
+            "idTag": token,
+            "reservationId": 1,
+        }
+        if param == "parent":
+            reserve["parentIdTag"] = DEFAULT_PARENTS.get(token, "PARENT-1")
         payloads = {
-            "RemoteStartTransaction": {"idTag": token, "connectorId": connector},
+            "RemoteStartTransaction": remote_start,
+            "SetChargingProfile": set_profile,
+            "ClearChargingProfile": {"id": profile["chargingProfileId"]},
+            "CancelReservation": {"reservationId": int(cmd.get("reservation_id") or 1)},
             "RemoteStopTransaction": {"transactionId": int(tx or 1001)},
             "Reset": {"type": param or "Soft"},
-            "GetConfiguration": {},
+            # No parameter or "all": no key is named. Any other parameter is the key.
+            "GetConfiguration": {} if param in ("", "all") else {"key": [param]},
             "ChangeConfiguration": {"key": "HeartbeatInterval", "value": "30"},
             "TriggerMessage": {
                 "requestedMessage": param or "StatusNotification",
@@ -201,15 +246,20 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
             },
             "ChangeAvailability": {"connectorId": connector, "type": param or "Operative"},
             "ClearCache": {},
-            "UnlockConnector": {"connectorId": connector},
+            # A parameter is a connector number of its own, not the one from the profile.
+            "UnlockConnector": {"connectorId": int(param) if param.isdigit() else connector},
+            "SendLocalList": {
+                "listVersion": 2,
+                "updateType": param or "Full",
+                "localAuthorizationList": [{"idTag": token, "idTagInfo": {"status": "Accepted"}}],
+            },
+            "UpdateFirmware": {
+                "location": "ftp://download.example.invalid/firmware.bin",
+                "retrieveDate": "2020-01-01T00:00:00.000Z",
+            },
             "DataTransfer": _DATA_TRANSFER_CALL,
             "GetLocalListVersion": {},
-            "ReserveNow": {
-                "connectorId": connector,
-                "expiryDate": "2030-01-01T00:00:00.000Z",
-                "idTag": token,
-                "reservationId": 1,
-            },
+            "ReserveNow": reserve,
             "GetCompositeSchedule": {"connectorId": connector, "duration": 3600},
             "GetDiagnostics": {"location": "ftp://upload.example.invalid/diagnostics"},
         }
@@ -401,13 +451,14 @@ class FakeStation:
                 if v == "v16"
                 else (payload.get("idToken") or {}).get("idToken")
             )
-            status = self._token_status(token)
-            return {"idTagInfo" if v == "v16" else "idTokenInfo": {"status": status}}
+            if v == "v16":
+                return {"idTagInfo": self._tag_info(token)}
+            return {"idTokenInfo": {"status": self._token_status(token)}}
         if action == "StartTransaction":
             self.adapter.next_transaction_id += 1
             self.last_transaction_id = self.adapter.next_transaction_id
-            status = self._token_status(payload.get("idTag"))
-            return {"transactionId": self.last_transaction_id, "idTagInfo": {"status": status}}
+            info = self._tag_info(payload.get("idTag"))
+            return {"transactionId": self.last_transaction_id, "idTagInfo": info}
         if action == "StopTransaction":
             return {"idTagInfo": {"status": "Accepted"}}
         if action == "TransactionEvent":
@@ -427,6 +478,13 @@ class FakeStation:
         if token in self.behavior.valid_tokens:
             return "Accepted"
         return self.behavior.refused_tokens.get(token, "Invalid")
+
+    def _tag_info(self, token: str) -> dict:
+        """The OCPP 1.6 idTagInfo for ``token``."""
+        info = {"status": self._token_status(token)}
+        if info["status"] == "Accepted" and token in self.behavior.parents:
+            info["parentIdTag"] = self.behavior.parents[token]
+        return info
 
     def _describe(self, text: str) -> str:
         """CallError description; a leaky simulator appends the credentials it holds."""

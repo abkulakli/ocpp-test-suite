@@ -7,6 +7,7 @@ import os
 import re
 import stat
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -81,14 +82,16 @@ def fake_curl(tmp_path):
     script = bin_dir / "curl"
     script.write_text(
         "#!/bin/sh\n"
-        'out=""; status="${FAKE_CURL_STATUS:-200}"\n'
+        'out=""; status="${FAKE_CURL_STATUS:-200}"; write=\n'
         'for a in "$@"; do\n'
         '  if [ "$prev" = -o ]; then out=$a; fi\n'
+        '  if [ "$a" = -w ]; then write=1; fi\n'
         "  prev=$a\n"
         "done\n"
         f'python3 -I -c \'import json,sys; json.dump(sys.argv[1:], open("{log}", "w"))\' "$@"\n'
         'printf "%s" "$FAKE_CURL_BODY" > "$out"\n'
-        'printf "%s" "$status"\n'
+        # Like curl, print the status only when -w asks for it.
+        '[ -z "$write" ] || printf "%s" "$status"\n'
     )
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
 
@@ -117,7 +120,14 @@ CIT_ENV = {
     "OCPP_ID_TOKEN": "A1B2C3D4",
     "OCPP_TRANSACTION_ID": "tx-1",
 }
-STEVE_ENV = {**CIT_ENV, "STEVE_PASSWORD": "pw", "OCPP_TRANSACTION_ID": "42"}
+STEVE_ENV = {
+    **CIT_ENV,
+    "STEVE_PASSWORD": "pw",
+    "OCPP_TRANSACTION_ID": "42",
+    "OCPP_RESERVATION_ID": "7",
+    "STEVE_DEFAULT_PROFILE_PK": "11",
+    "STEVE_TX_PROFILE_PK": "12",
+}
 STEVE_OK = '{"successResponses":[{"chargeBoxId":"CP1","response":{"status":"Accepted"}}]}'
 
 
@@ -223,6 +233,35 @@ def test_citrineos_stop_hook_needs_a_transaction_and_an_unknown_hook_is_refused(
         ("get_configuration", "GetConfiguration", {"chargeBoxIdList": ["CP1"]}),
         ("trigger_status_notification", "TriggerMessage",
          {"chargeBoxIdList": ["CP1"], "triggerMessage": "StatusNotification", "connectorId": 3}),
+        ("get_configuration_all", "GetConfiguration", {"chargeBoxIdList": ["CP1"]}),
+        ("get_configuration_key", "GetConfiguration",
+         {"chargeBoxIdList": ["CP1"], "confKeyList": ["HeartbeatInterval"]}),
+        ("unlock_unknown_connector", "UnlockConnector",
+         {"chargeBoxIdList": ["CP1"], "connectorId": 99}),
+        ("send_local_list_full", "SendLocalList",
+         {"chargeBoxIdList": ["CP1"], "listVersion": 1, "updateType": "Full",
+          "addUpdateList": ["A1B2C3D4"]}),
+        ("send_local_list_differential", "SendLocalList",
+         {"chargeBoxIdList": ["CP1"], "listVersion": 2, "updateType": "Differential",
+          "addUpdateList": ["A1B2C3D4"]}),
+        ("trigger_meter_values", "TriggerMessage",
+         {"chargeBoxIdList": ["CP1"], "triggerMessage": "MeterValues", "connectorId": 3}),
+        ("trigger_diagnostics_status", "TriggerMessage",
+         {"chargeBoxIdList": ["CP1"], "triggerMessage": "DiagnosticsStatusNotification"}),
+        ("trigger_firmware_status", "TriggerMessage",
+         {"chargeBoxIdList": ["CP1"], "triggerMessage": "FirmwareStatusNotification"}),
+        ("cancel_reservation", "CancelReservation",
+         {"chargeBoxIdList": ["CP1"], "reservationId": 7}),
+        ("set_default_profile", "SetChargingProfile",
+         {"chargeBoxIdList": ["CP1"], "chargingProfilePk": 11, "connectorId": 3}),
+        ("set_transaction_profile", "SetChargingProfile",
+         {"chargeBoxIdList": ["CP1"], "chargingProfilePk": 12, "connectorId": 3,
+          "transactionId": 42}),
+        ("remote_start_with_profile", "RemoteStartTransaction",
+         {"chargeBoxIdList": ["CP1"], "idTag": "A1B2C3D4", "connectorId": 3,
+          "chargingProfilePk": 12}),
+        ("clear_charging_profile", "ClearChargingProfile",
+         {"chargeBoxIdList": ["CP1"], "filterType": "ChargingProfileId", "chargingProfilePk": 11}),
     ],
 )  # fmt: skip
 def test_steve_hooks_send_the_documented_request(fake_curl, hook, op, expected):
@@ -231,6 +270,55 @@ def test_steve_hooks_send_the_documented_request(fake_curl, hook, op, expected):
     assert _url(args) == f"http://127.0.0.1:18180/steve/api/v1/operations/{op}"
     assert _body(args) == expected
     assert args[args.index("-u") + 1] == "admin:pw"
+
+
+@pytest.mark.parametrize(
+    ("hook", "connector", "seconds"),
+    [
+        ("reserve_now", 3, 3600),
+        ("reserve_now_short", 3, 50),
+        ("reserve_now_station", 0, 3600),
+        ("reserve_now_parent", 3, 3600),
+    ],
+)
+def test_steve_reservation_hooks_name_a_connector_and_an_expiry(
+    fake_curl, hook, connector, seconds
+):
+    done, args = fake_curl(CSMS["steve"][1], hook, STEVE_ENV, body=STEVE_OK)
+    assert done.returncode == 0, done.stderr
+    body = _body(args)
+    assert body["connectorId"] == connector and body["idTag"] == "A1B2C3D4"
+    expiry = datetime.fromisoformat(body["expiry"].replace(".000Z", "+00:00"))
+    assert seconds - 10 < (expiry - datetime.now(timezone.utc)).total_seconds() <= seconds
+
+
+def test_steve_profile_hook_says_so_when_the_profile_is_not_stored(fake_curl):
+    env = {**STEVE_ENV, "STEVE_DEFAULT_PROFILE_PK": ""}
+    done, _ = fake_curl(CSMS["steve"][1], "set_default_profile", env, body="<html></html>")
+    assert done.returncode != 0
+    assert "seed.sh" in done.stderr
+
+
+def test_steve_profile_hook_sends_the_profile_it_finds_in_the_list(fake_curl):
+    env = {**STEVE_ENV, "STEVE_DEFAULT_PROFILE_PK": ""}
+    # One answer serves every call: the profile link, then the operation's result. The status is
+    # also what -w prints as the redirect address of the sign-in, so it has to read as both.
+    body = '{"successResponses":[1],"page":"/steve/manager/chargingProfiles/details/5"}'
+    done, args = fake_curl(CSMS["steve"][1], "set_default_profile", env, body=body)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == "http://127.0.0.1:18180/steve/api/v1/operations/SetChargingProfile"
+    assert _body(args) == {"chargeBoxIdList": ["CP1"], "chargingProfilePk": 5, "connectorId": 3}
+
+
+def test_steve_profile_hook_says_so_when_the_sign_in_is_refused(fake_curl):
+    env = {**STEVE_ENV, "STEVE_PASSWORD": "not-the-one", "STEVE_DEFAULT_PROFILE_PK": ""}
+    # The fake curl prints ``status`` for -w, which for the sign-in is the redirect address.
+    refused = "http://127.0.0.1:18180/steve/manager/signin?error"
+    done, _ = fake_curl(CSMS["steve"][1], "set_default_profile", env, body="", status=refused)
+    assert done.returncode != 0
+    assert "sign-in" in done.stderr and "STEVE_PASSWORD" in done.stderr
+    assert "seed.sh" not in done.stderr
+    assert "not-the-one" not in done.stderr
 
 
 def test_steve_change_configuration_sets_a_predefined_key(fake_curl):
@@ -332,7 +420,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 134
+    assert len(results) == 155
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]

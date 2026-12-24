@@ -7,12 +7,14 @@ station:
   serial: OTS-STEVE-1
 
 # SteVe answers Accepted for a known tag and Invalid for an unknown one.
-# nightly/steve/seed.sh adds the valid, expired and blocked tags.
+# nightly/steve/seed.sh adds the valid, expired, blocked and sibling tags.
 id_tokens:
   valid: OTS-VALID-01
   invalid: OTS-INVALID-01
   expired: OTS-EXPIRED-01
   blocked: OTS-BLOCKED-01
+  # Same parent as the valid token.
+  sibling: OTS-SIBLING-01
 
 connector_id: 1
 expected_boot_status: Accepted
@@ -40,3 +42,20 @@ hooks:
   reserve_now: nightly/hooks/steve.sh reserve_now
   get_composite_schedule: nightly/hooks/steve.sh get_composite_schedule
   get_diagnostics: nightly/hooks/steve.sh get_diagnostics
+  get_configuration_all: nightly/hooks/steve.sh get_configuration_all
+  get_configuration_key: nightly/hooks/steve.sh get_configuration_key
+  unlock_unknown_connector: nightly/hooks/steve.sh unlock_unknown_connector
+  send_local_list_full: nightly/hooks/steve.sh send_local_list_full
+  send_local_list_differential: nightly/hooks/steve.sh send_local_list_differential
+  update_firmware: nightly/hooks/steve.sh update_firmware
+  trigger_meter_values: nightly/hooks/steve.sh trigger_meter_values
+  trigger_diagnostics_status: nightly/hooks/steve.sh trigger_diagnostics_status
+  trigger_firmware_status: nightly/hooks/steve.sh trigger_firmware_status
+  reserve_now_short: nightly/hooks/steve.sh reserve_now_short
+  reserve_now_station: nightly/hooks/steve.sh reserve_now_station
+  reserve_now_parent: nightly/hooks/steve.sh reserve_now_parent
+  cancel_reservation: nightly/hooks/steve.sh cancel_reservation
+  set_default_profile: nightly/hooks/steve.sh set_default_profile
+  set_transaction_profile: nightly/hooks/steve.sh set_transaction_profile
+  remote_start_with_profile: nightly/hooks/steve.sh remote_start_with_profile
+  clear_charging_profile: nightly/hooks/steve.sh clear_charging_profile

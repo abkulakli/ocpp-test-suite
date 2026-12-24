@@ -80,6 +80,8 @@ Without `expect`, the answer must arrive within `default_timeout` and be a norma
 
 `setup: true` marks a step the rest of the run depends on. If it fails, the whole run stops with a setup error instead of failing one scenario. The shared boot fragment uses it for the registration message.
 
+`resend_while_pending: true` is for a BootNotification later in a scenario, for example after a reboot, when the steps that follow need a registered station. A `Pending` answer is then not final: the station waits the interval the CSMS gave and sends the message again, up to three times, with the same limits as the registration message. `expect` judges the answer that ends the wait. The scenario fails when the CSMS answers `Rejected` or is still at `Pending` after the last resend. With `expected_boot_status: Pending` in the profile nothing is resent. The field is allowed on BootNotification only, and a `setup: true` step behaves the same with or without it.
+
 ### send_raw
 
 Sends text exactly as written, for negative checks. The CSMS is expected to answer with an error frame.

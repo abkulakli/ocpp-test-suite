@@ -9,7 +9,7 @@ A profile describes the station the suite simulates and the CSMS it talks to. Pa
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `station` | vendor `OpenOCPPTest`, model `VirtualCP`, serial `OTS-0001` | Identity sent in the registration message. Set `vendor`, `model` and `serial`; keys you leave out keep the default. |
-| `id_tokens` | none | Named identifier tokens. `valid` and `invalid` are the main two; `expired`, `blocked` and `sibling` are optional. No packaged scenario uses `sibling` yet. See below. |
+| `id_tokens` | none | Named identifier tokens. `valid` and `invalid` are the main two; `expired`, `blocked` and `sibling` are optional. See below. |
 | `id_token_type` | `ISO14443` | The `type` of every `idToken` the OCPP 2.0.1 and 2.1 scenarios send. One of `Central`, `eMAID`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `MacAddress`, `NoAuthorization`. OCPP 1.6 has no token types and ignores it. |
 | `connector_id` | `1` | Connector the scenarios use. |
 | `evse_id` | `1` | EVSE the OCPP 2.0.1 and 2.1 scenarios use. |
@@ -40,7 +40,7 @@ Three more names are optional. A scenario that requires one of them is skipped w
 
 - `id_tokens.expired` is a token your CSMS knows and answers as `Expired`.
 - `id_tokens.blocked` is a token your CSMS knows and answers as `Blocked`.
-- `id_tokens.sibling` is a second accepted token that has the same parent id as `valid`. No packaged scenario uses it yet.
+- `id_tokens.sibling` is a second accepted token that has the same parent id as `valid`. The CSMS returns that parent id in its Authorize answer for the token. The group reservation scenario uses it. Leave `sibling` out when your CSMS has no groups or does not return the parent id, and the scenario is skipped.
 
 ## Registration status
 
@@ -54,7 +54,21 @@ Some checks need your CSMS to start something: a remote start, a reset, a variab
 
 Use a test CSMS: a hook may create state in the CSMS, for example a reservation, and that state can stay after the run.
 
-`v16.core.reserve_now` leaves its reservation open, and a CSMS may decline to send a second ReserveNow for that connector while one is open. The later reservation scenarios in the same run then fail although the CSMS is right. If your CSMS does not allow a second reservation, have the `reserve_now` hook first cancel or end the open one for the connector.
+`v16.core.reserve_now` leaves its reservation open, and `v16.reservation.reservation_cancel_refused` can leave one open even when it passes (so can other reservation scenarios when they fail). A CSMS may decline to send a second ReserveNow for that connector while one is open. The later reservation scenarios in the same run then fail although the CSMS is right. If your CSMS does not allow a second reservation, have every reservation hook (`reserve_now`, `reserve_now_short`, `reserve_now_station` and `reserve_now_parent`) first cancel or end the open one for the connector.
+
+### Local lists
+
+In `v16.local_list.list_version_unsupported` the station answers GetLocalListVersion with -1, and in `v16.local_list.local_list_unsupported` it answers SendLocalList with NotSupported. A CSMS that remembers either answer may refuse to send a list in a later scenario. In that case the `send_local_list_full` and `send_local_list_differential` hooks have to make the CSMS read the list version again, or reset what it stored about the station's local list support, before they send.
+
+### Reservations and charging profiles
+
+`v16.reservation.reservation_expired` waits 60 seconds in real time for the reservation of `reserve_now_short` to run out. A hook that reserves for longer makes the station free the connector early.
+
+`v16.reservation.reservation_whole_station` reserves connector 0, which the station may only accept when it supports that. Leave out `reserve_now_station` for a CSMS that does not send ReserveNow for connector 0.
+
+`v16.reservation.reservation_cancel_refused` has the station answer Rejected to a CancelReservation. The CSMS must still send the request for `OCPP_RESERVATION_ID`.
+
+`v16.smart_charging.default_profile` leaves its default profile behind: in a full run `v16.smart_charging.clear_profile`, which clears the profile it sets itself, runs before it. A real station keeps that profile until something clears it.
 
 ```yaml
 hooks:
@@ -112,7 +126,24 @@ OCPP 1.6:
 | `get_local_list_version` | GetLocalListVersion |
 | `reserve_now` | ReserveNow for the connector and `OCPP_ID_TOKEN` |
 | `get_composite_schedule` | GetCompositeSchedule for the connector |
+| `reserve_now_short` | ReserveNow for the connector and `OCPP_ID_TOKEN` whose expiry date is at most 60 seconds ahead |
+| `reserve_now_station` | ReserveNow for connector 0 and `OCPP_ID_TOKEN` |
+| `reserve_now_parent` | ReserveNow for the connector and `OCPP_ID_TOKEN` that names the parent id of that token |
+| `cancel_reservation` | CancelReservation with `OCPP_RESERVATION_ID` |
+| `set_default_profile` | SetChargingProfile with a `TxDefaultProfile` for the connector or connector 0 |
+| `set_transaction_profile` | SetChargingProfile with a `TxProfile` for the connector that names `OCPP_TRANSACTION_ID` |
+| `remote_start_with_profile` | RemoteStartTransaction for `OCPP_ID_TOKEN` that carries a `TxProfile` charging profile |
+| `clear_charging_profile` | ClearChargingProfile that selects the profile `set_default_profile` set |
 | `get_diagnostics` | GetDiagnostics with an upload location |
+| `get_configuration_all` | GetConfiguration that names no key |
+| `get_configuration_key` | GetConfiguration that names the key `HeartbeatInterval`, written like that |
+| `unlock_unknown_connector` | UnlockConnector for connector 99, which the station does not have |
+| `send_local_list_full` | SendLocalList of type `Full` whose list holds `OCPP_ID_TOKEN` with its authorization status |
+| `send_local_list_differential` | SendLocalList of type `Differential` that adds or updates `OCPP_ID_TOKEN` with its authorization status |
+| `update_firmware` | UpdateFirmware with a download location and a retrieve date of now, or at most 3 seconds ahead |
+| `trigger_meter_values` | TriggerMessage asking for MeterValues |
+| `trigger_diagnostics_status` | TriggerMessage asking for a DiagnosticsStatusNotification |
+| `trigger_firmware_status` | TriggerMessage asking for a FirmwareStatusNotification |
 
 OCPP 2.0.1 and 2.1 (the OCPP 2.1 scenarios use the same hooks, so one profile serves both when the commands do not depend on the version):
 
@@ -141,6 +172,10 @@ The two OCPP 2.0.1 and 2.1 reset hooks may send either reset type. The OCPP 1.6 
 ### Unlock during a transaction
 
 `v16.unlock.unlock_during_session` is for a CSMS that lets an operator unlock a connector while a transaction runs. OCPP 1.6 section 5.18 advises against using UnlockConnector to stop a transaction, so a CSMS may refuse to send it, and the scenario then fails. No option leaves out a single scenario: `--select` and `--tag` only name what to run, and a profile without the `unlock_connector` hook skips every OCPP 1.6 scenario that uses it.
+
+### Unlock a connector the station does not have
+
+`v16.unlock.unlock_unknown_connector` needs a CSMS that sends UnlockConnector for a connector number it has never heard from. A CSMS may check the number itself and send nothing, and the scenario would then fail. Leave out the `unlock_unknown_connector` hook for such a CSMS, and the scenario is skipped.
 
 ### Remote stop
 

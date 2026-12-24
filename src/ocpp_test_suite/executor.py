@@ -270,16 +270,36 @@ class _Run:
         self.last = self.log.inbound.pop(taken - 1)[1].payload
 
     async def send(self, step: Send) -> None:
+        """Send; a boot that is answered Pending is sent again when the step asks for it.
+
+        A setup boot does so by itself and ends the run when the station is not accepted. A
+        later boot with ``resend_while_pending`` does the same and only fails its scenario.
+        """
+        setup_boot = step.setup and step.action == "BootNotification"
+        later_boot = step.resend_while_pending and not setup_boot
+        expected = self.profile.expected_boot_status
         resends = 0
         while True:
-            reply = await self.send_once(step)
-            if not (step.setup and step.action == "BootNotification"):
+            # A Pending that will be followed by a resend is not the answer to judge yet.
+            hold = later_boot and expected != "Pending" and resends < BOOT_MAX_RESENDS
+            try:
+                reply = await self.send_once(step, hold_pending=hold)
+            except _StepFailed as exc:
+                if not resends:
+                    raise
+                raise _StepFailed(f"{exc.message} (after {resends} resend(s))") from None
+            if not (setup_boot or later_boot):
                 return
+            if later_boot and reply is None:
+                return  # already judged: an expected CallError, or a tolerated close
             status = reply.get("status") if reply is not None else None
-            if status == self.profile.expected_boot_status:
+            if status == expected:
                 return
             if reply is None or status != "Pending" or resends >= BOOT_MAX_RESENDS:
-                raise BootNotAccepted(self._boot_message(status, resends))
+                message = self._boot_message(status, resends)
+                if setup_boot:
+                    raise BootNotAccepted(message)
+                raise _StepFailed(message)
             interval = reply.get("interval")
             wait = interval if isinstance(interval, int | float) else 0
             await asyncio.sleep(_clamp(wait, self.timing.boot_interval_bounds))
@@ -299,9 +319,10 @@ class _Run:
             "security profile match, or set expected_boot_status in ocpp-test.yaml."
         )
 
-    async def send_once(self, step: Send) -> dict | None:
+    async def send_once(self, step: Send, *, hold_pending: bool = False) -> dict | None:
         """Send once and judge the answer. Returns the reply payload, or ``None`` when the
-        answer was not a CallResult (an expected CallError, or a tolerated close)."""
+        answer was not a CallResult (an expected CallError, or a tolerated close). With
+        ``hold_pending`` a Pending status is returned without being matched."""
         payload = self.render(step.payload)
         match = step.expect.match
         expect = replace(step.expect, match=self.render(match) if match is not None else None)
@@ -353,6 +374,8 @@ class _Run:
                 f"expected a CallError ({', '.join(expect.call_error)})"
             )
         self.last = message.payload
+        if hold_pending and message.payload.get("status") == "Pending":
+            return message.payload
         problem = mismatch(expect.match, message.payload) if expect.match is not None else None
         if problem:
             raise _StepFailed(f"{step.action} response did not match: {problem}")

@@ -1,0 +1,27 @@
+id: v16.smart_charging.default_profile
+title: The CSMS sets a default charging profile
+ocpp: "1.6"
+spec_refs: ["1.6:5.16", "1.6:5.16.4", "1.6:3.13.1", "1.6:7.8", "1.6:7.13"]
+summary: The central system sends SetChargingProfile for the connector or connector 0 with a TxDefaultProfile that names no transaction and whose schedule has a period starting at 0.
+tags: [remote, smart_charging]
+requires: [hooks.set_default_profile]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  # Calls the central system makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: set_default_profile
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      connectorId:
+        $any_of: ["{{profile.connector_id}}", 0]
+      csChargingProfiles:
+        chargingProfilePurpose: TxDefaultProfile
+        transactionId:
+          $empty: true
+        chargingSchedule:
+          chargingSchedulePeriod:
+            - {startPeriod: 0}

@@ -1,0 +1,22 @@
+id: v16.configuration.read_all_settings
+title: The CSMS reads every setting of the station
+ocpp: "1.6"
+spec_refs: ["1.6:5.8"]
+summary: After the trigger hook runs, the central system sends GetConfiguration that names no key.
+tags: [remote, configuration]
+requires: [hooks.get_configuration_all]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetConfiguration
+    reply:
+      configurationKey:
+        - {key: HeartbeatInterval, readonly: false, value: "300"}
+        - {key: NumberOfConnectors, readonly: true, value: "1"}
+  # Calls the central system makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: get_configuration_all
+  - await: GetConfiguration
+    within: 30s
+    match:
+      key:
+        $empty: true

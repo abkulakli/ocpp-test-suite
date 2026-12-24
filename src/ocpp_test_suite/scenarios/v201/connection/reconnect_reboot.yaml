@@ -16,6 +16,7 @@ steps:
         vendorName: "{{station.vendor}}"
         model: "{{station.model}}"
         serialNumber: "{{station.serial}}"
+    resend_while_pending: true
     expect:
       match:
         status: "{{profile.expected_boot_status}}"

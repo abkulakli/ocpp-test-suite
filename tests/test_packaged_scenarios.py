@@ -21,6 +21,17 @@ from ocpp_test_suite.schemas import known_actions
 REPO = Path(__file__).resolve().parents[1]
 
 V16_IDS = {
+    "v16.reservation.reservation_expired",
+    "v16.reservation.reservation_whole_station",
+    "v16.reservation.reservation_cancelled",
+    "v16.reservation.reservation_cancel_refused",
+    "v16.reservation.reservation_parent_token",
+    "v16.smart_charging.default_profile",
+    "v16.smart_charging.transaction_profile",
+    "v16.smart_charging.remote_start_with_profile",
+    "v16.smart_charging.clear_profile",
+    "v16.configuration.read_all_settings",
+    "v16.configuration.read_one_setting",
     "v16.configuration.setting_not_supported",
     "v16.configuration.setting_refused",
     "v16.connection.reconnect_reboot",
@@ -61,7 +72,14 @@ V16_IDS = {
     "v16.core.transaction_full",
     "v16.core.unlock_connector",
     "v16.diagnostics.diagnostics_failed",
+    "v16.firmware.firmware_download_failed",
+    "v16.firmware.firmware_install_failed",
+    "v16.firmware.firmware_installed",
     "v16.local_list.list_version_unsupported",
+    "v16.local_list.local_list_differential",
+    "v16.local_list.local_list_failed",
+    "v16.local_list.local_list_full",
+    "v16.local_list.local_list_unsupported",
     "v16.offline.offline_start_known",
     "v16.offline.offline_start_unknown",
     "v16.offline.offline_whole_session",
@@ -71,7 +89,9 @@ V16_IDS = {
     "v16.remote.remote_start_refused",
     "v16.remote.remote_start_unplugged",
     "v16.remote.remote_stop_refused",
+    "v16.remote_trigger.trigger_all",
     "v16.remote_trigger.trigger_heartbeat",
+    "v16.remote_trigger.trigger_refused",
     "v16.remote_trigger.trigger_status_notification",
     "v16.reservation.reservation_faulted",
     "v16.reservation.reservation_occupied",
@@ -85,6 +105,7 @@ V16_IDS = {
     "v16.unlock.unlock_during_session",
     "v16.unlock.unlock_failed",
     "v16.unlock.unlock_idle_not_supported",
+    "v16.unlock.unlock_unknown_connector",
 }
 
 #: The hook names the profile documents for OCPP 1.6 (keys of ``hooks:`` in ocpp-test.yaml).
@@ -106,6 +127,23 @@ V16_HOOKS = {
     "reserve_now",
     "get_composite_schedule",
     "get_diagnostics",
+    "get_configuration_all",
+    "get_configuration_key",
+    "unlock_unknown_connector",
+    "send_local_list_full",
+    "send_local_list_differential",
+    "update_firmware",
+    "trigger_meter_values",
+    "trigger_diagnostics_status",
+    "trigger_firmware_status",
+    "reserve_now_short",
+    "reserve_now_station",
+    "reserve_now_parent",
+    "cancel_reservation",
+    "set_default_profile",
+    "set_transaction_profile",
+    "remote_start_with_profile",
+    "clear_charging_profile",
 }
 
 ID_TOKENS = ("valid", "invalid", "expired", "blocked", "sibling")
@@ -127,7 +165,7 @@ def covered_refs() -> set[str]:
 
 def test_the_packaged_v16_scenarios_are_exactly_the_documented_ones(v16):
     ids = [s.id for s in v16]
-    assert len(ids) == len(set(ids)) == 64
+    assert len(ids) == len(set(ids)) == 85
     assert set(ids) == V16_IDS
 
 
@@ -231,6 +269,12 @@ def test_requires_and_hooks_use_documented_names(v16):
             if isinstance(step, Trigger):
                 assert step.hook in V16_HOOKS, (s.id, step.hook)
                 assert f"hooks.{step.hook}" in s.requires, (s.id, step.hook)
+
+
+def test_a_scenario_whose_hook_is_given_the_valid_token_requires_it(v16):
+    by_id = {s.id: s for s in v16}
+    scenario = by_id["v16.smart_charging.remote_start_with_profile"]
+    assert "id_token.valid" in scenario.requires
 
 
 def test_every_documented_v16_hook_is_used(v16):

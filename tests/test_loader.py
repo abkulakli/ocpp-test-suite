@@ -534,3 +534,28 @@ def test_a_yml_fragment_folder_is_still_skipped(tmp_path):
     write(tmp_path, "v16/_fragments/boot.yml", "- send: Heartbeat\n")
     write(tmp_path, "v16/core/a.yaml", scenario_yaml("v16.core.a"))
     assert [s.id for s in load_scenarios(tmp_path, "v16")] == ["v16.core.a"]
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [("", False), ("    resend_while_pending: true\n", True),
+     ("    resend_while_pending: false\n", False)],
+)  # fmt: skip
+def test_resend_while_pending_is_read_from_a_boot_step(tmp_path, line, expected):
+    write(tmp_path, "v16/core/a.yaml", scenario_yaml(steps="  - send: BootNotification\n" + line))
+    assert load_scenarios(tmp_path, "v16")[0].steps[0].resend_while_pending is expected
+
+
+@pytest.mark.parametrize(
+    ("step", "problem"),
+    [
+        ("  - send: Heartbeat\n    resend_while_pending: true\n", "only for BootNotification"),
+        ("  - send: Heartbeat\n    resend_while_pending: false\n", "only for BootNotification"),
+        ("  - send: BootNotification\n    resend_while_pending: 1\n", "boolean"),
+        ("  - sleep: 1s\n    resend_while_pending: true\n", "resend_while_pending"),
+    ],
+)
+def test_resend_while_pending_elsewhere_or_not_boolean_is_a_scenario_error(tmp_path, step, problem):
+    write(tmp_path, "v16/core/a.yaml", scenario_yaml(steps=step))
+    with pytest.raises(ScenarioFileError, match=problem):
+        load_scenarios(tmp_path, "v16")

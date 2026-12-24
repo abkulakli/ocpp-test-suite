@@ -1,0 +1,51 @@
+id: v16.smart_charging.transaction_profile
+title: Mid-transaction, the CSMS sends a charging profile bound to it
+ocpp: "1.6"
+spec_refs: ["1.6:5.16", "1.6:5.16.3", "1.6:3.13.1", "1.6:7.8", "1.6:7.13", "1.6:4.8", "1.6:4.10"]
+summary: With a transaction running, the central system sends SetChargingProfile for its connector with a TxProfile that names that transaction and whose schedule has a period starting at 0.
+tags: [remote, smart_charging, transaction]
+requires: [id_token.valid, hooks.set_transaction_profile]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Preparing, timestamp: "{{now}}"}
+  - send: StartTransaction
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStart: 0
+      timestamp: "{{now}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted
+  - capture:
+      transaction_id: $.transactionId
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Charging, timestamp: "{{now}}"}
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - trigger: set_transaction_profile
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      connectorId: "{{profile.connector_id}}"
+      csChargingProfiles:
+        chargingProfilePurpose: TxProfile
+        transactionId: "{{transaction_id}}"
+        chargingSchedule:
+          chargingSchedulePeriod:
+            - {startPeriod: 0}
+  - sleep: 1s
+  - send: StopTransaction
+    payload:
+      transactionId: "{{transaction_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStop: 500
+      timestamp: "{{now}}"
+      reason: Local
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Finishing, timestamp: "{{now}}"}
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}

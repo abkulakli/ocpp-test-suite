@@ -1,0 +1,44 @@
+id: v16.smart_charging.clear_profile
+title: The CSMS clears a charging profile it set
+ocpp: "1.6"
+spec_refs: ["1.6:5.5", "1.6:5.16.4"]
+summary: After setting a TxDefaultProfile, the central system sends ClearChargingProfile that selects it, by its id or by criteria it meets.
+tags: [remote, smart_charging]
+requires: [hooks.set_default_profile, hooks.clear_charging_profile]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  # Calls the central system makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: set_default_profile
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      connectorId:
+        $any_of: ["{{profile.connector_id}}", 0]
+      csChargingProfiles:
+        chargingProfilePurpose: TxDefaultProfile
+  - capture:
+      profile_id: $.csChargingProfiles.chargingProfileId
+      stack_level: $.csChargingProfiles.stackLevel
+      profile_connector: $.connectorId
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - trigger: clear_charging_profile
+  # A request with an id is matched on the id alone. Without one, every field it has must fit.
+  - await: ClearChargingProfile
+    within: 30s
+    match:
+      $any_of:
+        - id: "{{profile_id}}"
+        - id:
+            $empty: true
+          connectorId:
+            $any_of: ["{{profile_connector}}", {$empty: true}]
+          chargingProfilePurpose:
+            $any_of: [TxDefaultProfile, {$empty: true}]
+          stackLevel:
+            $any_of: ["{{stack_level}}", {$empty: true}]

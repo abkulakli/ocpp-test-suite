@@ -22,10 +22,12 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 1.6 on SteVe 3.15.0
 
-64 of 64 pass. Run on 2026-12-24, twice at the same time under two charge point ids, both with exit code 0: with the `ocpp-cp-simulator` adapter in 94.2 seconds and with the `simitnow` adapter in 105.4 seconds.
+85 of 85 pass with each adapter. Run on 2026-12-24 with the `ocpp-cp-simulator` and the `simitnow` adapter at the same time. Each run was split into three parts under three charge point ids, all with exit code 0; the longest part took 109.7 seconds with `ocpp-cp-simulator` and 114.6 seconds with `simitnow`.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
+| `v16.configuration.read_all_settings` | get_configuration_all | pass |  |
+| `v16.configuration.read_one_setting` | get_configuration_key | pass |  |
 | `v16.configuration.setting_not_supported` | change_configuration | pass |  |
 | `v16.configuration.setting_refused` | change_configuration | pass |  |
 | `v16.connection.reconnect_reboot` | - | pass |  |
@@ -66,7 +68,14 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v16.core.transaction_full` | - | pass |  |
 | `v16.core.unlock_connector` | unlock_connector | pass |  |
 | `v16.diagnostics.diagnostics_failed` | get_diagnostics | pass |  |
+| `v16.firmware.firmware_download_failed` | update_firmware | pass |  |
+| `v16.firmware.firmware_install_failed` | update_firmware | pass |  |
+| `v16.firmware.firmware_installed` | update_firmware | pass |  |
 | `v16.local_list.list_version_unsupported` | get_local_list_version | pass |  |
+| `v16.local_list.local_list_differential` | send_local_list_differential | pass |  |
+| `v16.local_list.local_list_failed` | send_local_list_full | pass |  |
+| `v16.local_list.local_list_full` | send_local_list_full | pass |  |
+| `v16.local_list.local_list_unsupported` | send_local_list_full | pass |  |
 | `v16.offline.offline_start_known` | - | pass |  |
 | `v16.offline.offline_start_unknown` | - | pass |  |
 | `v16.offline.offline_whole_session` | - | pass |  |
@@ -76,20 +85,32 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v16.remote.remote_start_refused` | remote_start | pass |  |
 | `v16.remote.remote_start_unplugged` | remote_start | pass |  |
 | `v16.remote.remote_stop_refused` | remote_stop | pass |  |
+| `v16.remote_trigger.trigger_all` | trigger_heartbeat, trigger_status_notification, trigger_meter_values, trigger_diagnostics_status, trigger_firmware_status | pass |  |
 | `v16.remote_trigger.trigger_heartbeat` | trigger_heartbeat | pass |  |
+| `v16.remote_trigger.trigger_refused` | trigger_meter_values | pass |  |
 | `v16.remote_trigger.trigger_status_notification` | trigger_status_notification | pass |  |
+| `v16.reservation.reservation_cancel_refused` | reserve_now, cancel_reservation | pass |  |
+| `v16.reservation.reservation_cancelled` | reserve_now, cancel_reservation | pass |  |
+| `v16.reservation.reservation_expired` | reserve_now_short | pass |  |
 | `v16.reservation.reservation_faulted` | reserve_now | pass |  |
 | `v16.reservation.reservation_occupied` | reserve_now | pass |  |
+| `v16.reservation.reservation_parent_token` | reserve_now_parent | pass |  |
 | `v16.reservation.reservation_refused` | reserve_now | pass |  |
 | `v16.reservation.reservation_unavailable` | reserve_now | pass |  |
 | `v16.reservation.reservation_used` | reserve_now | pass |  |
+| `v16.reservation.reservation_whole_station` | reserve_now_station | pass |  |
 | `v16.rpc.malformed_frame` | - | pass |  |
 | `v16.rpc.unknown_action` | - | pass |  |
 | `v16.rpc.unknown_message_type` | - | pass |  |
 | `v16.rpc.unsolicited_call_result` | - | pass |  |
+| `v16.smart_charging.clear_profile` | set_default_profile, clear_charging_profile | pass |  |
+| `v16.smart_charging.default_profile` | set_default_profile | pass |  |
+| `v16.smart_charging.remote_start_with_profile` | remote_start_with_profile | pass |  |
+| `v16.smart_charging.transaction_profile` | set_transaction_profile | pass |  |
 | `v16.unlock.unlock_during_session` | unlock_connector | pass |  |
 | `v16.unlock.unlock_failed` | unlock_connector | pass |  |
 | `v16.unlock.unlock_idle_not_supported` | unlock_connector | pass |  |
+| `v16.unlock.unlock_unknown_connector` | unlock_unknown_connector | pass |  |
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 

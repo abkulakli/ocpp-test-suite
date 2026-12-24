@@ -16,6 +16,8 @@ id_tokens:
   # Optional: tokens your CSMS knows and refuses as Expired and as Blocked.
   # expired: REPLACE-WITH-AN-EXPIRED-TOKEN
   # blocked: REPLACE-WITH-A-BLOCKED-TOKEN
+  # Optional: a second accepted token with the same parent id as valid.
+  # sibling: REPLACE-WITH-A-TOKEN-OF-THE-SAME-GROUP
 
 # OCPP 2.0.1 and 2.1 only: the type sent with every token.
 id_token_type: ISO14443
@@ -71,6 +73,46 @@ hooks:
     curl -fsS "https://csms.example.com/admin/composite-schedule?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&duration=3600"
   get_diagnostics: >-
     curl -fsS -X POST "https://csms.example.com/admin/get-diagnostics?cp=$OCPP_CP_ID"
+  get_configuration_all: curl -fsS "https://csms.example.com/admin/get-configuration?cp=$OCPP_CP_ID"
+  get_configuration_key: >-
+    curl -fsS "https://csms.example.com/admin/get-configuration?cp=$OCPP_CP_ID&key=HeartbeatInterval"
+  # Leave this one out if your CSMS refuses to unlock a connector it does not know.
+  unlock_unknown_connector: >-
+    curl -fsS -X POST "https://csms.example.com/admin/unlock?cp=$OCPP_CP_ID&connector=99"
+  send_local_list_full: >-
+    curl -fsS -X POST "https://csms.example.com/admin/local-list?cp=$OCPP_CP_ID&type=Full&token=$OCPP_ID_TOKEN"
+  send_local_list_differential: >-
+    curl -fsS -X POST "https://csms.example.com/admin/local-list?cp=$OCPP_CP_ID&type=Differential&token=$OCPP_ID_TOKEN"
+  # The retrieve date your CSMS sends should be now, or at most 3 seconds ahead.
+  update_firmware: >-
+    curl -fsS -X POST https://csms.example.com/admin/update-firmware
+    -d "cp=$OCPP_CP_ID" -d "location=ftp://download.example.invalid/firmware.bin"
+  trigger_meter_values: >-
+    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=MeterValues&connector=$OCPP_CONNECTOR_ID"
+  trigger_diagnostics_status: >-
+    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=DiagnosticsStatusNotification"
+  trigger_firmware_status: >-
+    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=FirmwareStatusNotification"
+  # The reservation this one makes must run out within 60 seconds: the scenario waits that long.
+  reserve_now_short: >-
+    curl -fsS -X POST "https://csms.example.com/admin/reserve?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&token=$OCPP_ID_TOKEN&seconds=50"
+  # Leave this one out if your CSMS does not reserve connector 0.
+  reserve_now_station: >-
+    curl -fsS -X POST "https://csms.example.com/admin/reserve?cp=$OCPP_CP_ID&connector=0&token=$OCPP_ID_TOKEN"
+  # The request must carry the parent id of the token.
+  reserve_now_parent: >-
+    curl -fsS -X POST "https://csms.example.com/admin/reserve?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&token=$OCPP_ID_TOKEN&with-parent=true"
+  cancel_reservation: >-
+    curl -fsS -X POST "https://csms.example.com/admin/cancel-reservation?cp=$OCPP_CP_ID&id=$OCPP_RESERVATION_ID"
+  set_default_profile: >-
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&purpose=TxDefaultProfile"
+  set_transaction_profile: >-
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&purpose=TxProfile&transaction=$OCPP_TRANSACTION_ID"
+  remote_start_with_profile: >-
+    curl -fsS -X POST "https://csms.example.com/admin/remote-start?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&token=$OCPP_ID_TOKEN&profile=1"
+  # Clears the profile set_default_profile set.
+  clear_charging_profile: >-
+    curl -fsS -X POST "https://csms.example.com/admin/clear-charging-profile?cp=$OCPP_CP_ID&purpose=TxDefaultProfile"
 
   # OCPP 2.0.1 and 2.1 (the 2.1 scenarios use the same hooks)
   request_start: >-

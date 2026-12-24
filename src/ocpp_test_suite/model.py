@@ -39,6 +39,8 @@ class Send:
     payload: dict = field(default_factory=dict)
     expect: Expect = field(default_factory=Expect)
     setup: bool = False
+    #: A BootNotification that is answered Pending is sent again, as a setup boot is.
+    resend_while_pending: bool = False
 
 
 @dataclass(frozen=True)
