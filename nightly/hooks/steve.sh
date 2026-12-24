@@ -20,11 +20,20 @@ base=${STEVE_URL:-http://127.0.0.1:18180/steve}
 cp=${OCPP_CP_ID:?OCPP_CP_ID is set by ocpp-test}
 connector=${OCPP_CONNECTOR_ID:-1}
 
+# Under dash the EXIT trap does not run when a signal ends the shell, so a signal becomes an exit.
+# A subshell does not inherit these: call this wherever a temporary file is made.
+exit_on_signals() {
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+}
+
 # Signs in to the admin page, for the things SteVe has no REST call for. The session is kept in
 # a new folder, $work, which goes when the calling subshell ends.
 sign_in() {
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
+  exit_on_signals
   curl -sS -m 10 -c "$work/jar" -b "$work/jar" -o "$work/page" "$base/manager/signin" || {
     echo "steve.sh: no answer from $base" >&2
     return 1
@@ -62,7 +71,7 @@ profile_pk() { # description
 installed_pk() (
   sign_in
   curl -sS -f -m 10 -c "$work/jar" -b "$work/jar" -o "$work/page" \
-    "$base/manager/certificates/installed?chargeBoxId=$cp" || {
+    -G --data-urlencode "chargeBoxId=$cp" "$base/manager/certificates/installed" || {
     echo "steve.sh: could not read the installed certificates from $base" >&2
     exit 1
   }
@@ -111,6 +120,7 @@ throwaway_root() {
   }
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
+  exit_on_signals
   quiet_openssl "make a root" req -x509 -newkey rsa:2048 -nodes -days 2 \
     -subj "/O=OpenOCPPTest/CN=OCPP test root" -keyout "$work/key" -out "$work/root"
 }
@@ -278,6 +288,7 @@ esac
 
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
+exit_on_signals
 code=$(curl -sS -m 20 -o "$out" -w '%{http_code}' -u "admin:$STEVE_PASSWORD" \
   -H 'Content-Type: application/json' -d "$body" "$base/api/v1/operations/$op") || {
   echo "steve.sh: $op: no answer from $base" >&2

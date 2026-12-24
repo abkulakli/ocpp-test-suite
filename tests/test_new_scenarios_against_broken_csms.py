@@ -586,7 +586,7 @@ SECURITY_HOOK_CASES = [
     ),
     (
         "v16.security.central_certificate_refused",
-        no_answer_to(EVENT, "type", "InvalidCentralSystemCertificate"),
+        call_changed("InstallCertificate", lambda p: {**p, "certificate": ""}),
     ),
     ("v16.security.central_certificate_refused", no_answer_after("status", "Rejected")),
     (
@@ -1276,6 +1276,57 @@ async def test_a_csms_that_stores_the_report_after_half_a_second_can_still_delet
         scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
     )
     assert result.status == "pass", result.reason
+
+
+def syncs_both_types_and_keeps_central_roots(delay: float, own_answers: list):
+    """A CSMS that asks for both types by itself ``delay`` after the boot, holds what the latest
+    answer for a type said, and deletes nothing it holds as a central system root."""
+
+    async def script(station):
+        correct_calls, correct_reply = station._csms_calls, station.default_reply
+        held: dict[str, set[str]] = {}
+
+        def calls(action, payload):
+            central = held.get(CENTRAL_ROOT, set())
+            if action == "DeleteCertificate":
+                if payload["certificateHashData"]["serialNumber"] in central:
+                    return
+            correct_calls(action, payload)
+            if action == "GetInstalledCertificateIds":
+                answer = json.loads(station.emitted[-1][1])[2]
+                reported = answer.get("certificateHashData", [])
+                held[payload["certificateType"]] = {e["serialNumber"] for e in reported}
+
+        def sync():
+            for certificate_type in (CENTRAL_ROOT, MANUFACTURER_ROOT):
+                calls("GetInstalledCertificateIds", {"certificateType": certificate_type})
+                own_answers.append(json.loads(station.emitted[-1][1])[2]["status"])
+
+        def reply_for(called, sent):
+            if called == "StatusNotification" and sent["connectorId"] == 1:
+                asyncio.get_running_loop().call_later(delay, sync)
+                station.reply_for = correct_reply
+            return correct_reply(called, sent)
+
+        station._csms_calls, station.reply_for = calls, reply_for
+
+    return script
+
+
+@pytest.mark.parametrize(
+    "name", ["delete_certificate", "install_manufacturer_root", "install_central_root"]
+)
+async def test_a_csms_that_lists_both_types_by_itself_passes_and_learns_nothing(name, tmp_path):
+    scenario = shrunk(SCENARIOS["1.6"][f"v16.security.{name}"], within=3)
+    hooks = fake_hooks(scenario, "v16", tmp_path)
+    own_answers: list[str] = []
+    csms = syncs_both_types_and_keeps_central_roots(0.5, own_answers)
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "pass", result.reason
+    assert own_answers == ["NotFound", "NotFound"]
 
 
 def puts_off_the_second_boot(action, payload, reply, seen):

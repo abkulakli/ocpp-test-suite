@@ -372,6 +372,8 @@ PEM_HEADER = re.compile(rb"-----BEGIN [A-Z0-9 ]*" + rb"(?:PRIVATE KEY|CERTIFICAT
 
 
 def test_no_tracked_file_holds_a_private_key_or_a_certificate():
+    if not (REPO / ".git").exists():
+        pytest.skip("not a git checkout, so there is no list of tracked files")
     listed = subprocess.run(
         ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=True
     ).stdout
@@ -385,3 +387,9 @@ def test_the_pem_guard_sees_a_key_and_a_certificate_header():
     for label in ("PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY", "CERTIFICATE"):
         assert PEM_HEADER.search(f"-----BEGIN {label}-----".encode()), label
     assert not PEM_HEADER.search(b"-----BEGIN PUBLIC KEY-----")
+
+
+def test_the_pem_guard_is_skipped_outside_a_git_checkout(tmp_path, monkeypatch):
+    monkeypatch.setitem(globals(), "REPO", tmp_path)
+    with pytest.raises(pytest.skip.Exception, match="not a git checkout"):
+        test_no_tracked_file_holds_a_private_key_or_a_certificate()

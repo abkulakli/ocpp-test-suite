@@ -6,10 +6,24 @@ summary: The central system sends InstallCertificate with a manufacturer root, a
 tags: [remote, security]
 requires: [hooks.install_manufacturer_root, hooks.get_installed_certificates]
 steps:
+  # Until the hook runs, a list the central system asks for by itself reports nothing: entries it
+  # picked up under both types could make it decline a later delete.
+  - set_reply: GetInstalledCertificateIds
+    reply:
+      status: NotFound
   - include: _fragments/boot.yaml
   - set_reply: InstallCertificate
     reply:
       status: Accepted
+  # Calls the central system makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: install_manufacturer_root
+  - await: InstallCertificate
+    within: 30s
+    match:
+      certificateType: ManufacturerRootCertificate
+      certificate:
+        $not_empty: true
   # What the station reports when it is asked which certificates it holds (docs/profile.md).
   - set_reply: GetInstalledCertificateIds
     reply:
@@ -23,15 +37,6 @@ steps:
           issuerNameHash: "2468246824682468246824682468246824682468246824682468246824682468"
           issuerKeyHash: "1357135713571357135713571357135713571357135713571357135713571357"
           serialNumber: "1002"
-  # Calls the central system makes by itself after registration arrive before the hook runs.
-  - sleep: 2s
-  - trigger: install_manufacturer_root
-  - await: InstallCertificate
-    within: 30s
-    match:
-      certificateType: ManufacturerRootCertificate
-      certificate:
-        $not_empty: true
   - trigger: get_installed_certificates
   - await: GetInstalledCertificateIds
     within: 30s

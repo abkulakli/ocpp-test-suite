@@ -179,7 +179,7 @@ The two OCPP 2.0.1 and 2.1 reset hooks may send either reset type. The OCPP 1.6 
 
 These scenarios use the messages of the OCPP 1.6 security extension. The simulator does no cryptography: it reads no certificate and verifies no signature or chain. The scenarios check the messages your CSMS sends and how it answers the station. A certificate or a key that your CSMS needs for a hook is yours to make; a test root made for the occasion is enough.
 
-When the CSMS asks which certificates the station holds, the station reports these two, whatever type was asked for:
+Once a scenario is about to run `get_installed_certificates`, the station reports these two for whatever type is asked for. Before that it answers `NotFound`:
 
 | Field | First | Second |
 | --- | --- | --- |
@@ -188,7 +188,7 @@ When the CSMS asks which certificates the station holds, the station reports the
 | `issuerKeyHash` | `9876543210987654321098765432109876543210987654321098765432109876` | `1357135713571357135713571357135713571357135713571357135713571357` |
 | `serialNumber` | `1001` | `1002` |
 
-The `delete_certificate` hook may name either one. All four fields must come from the same entry. A CSMS that only deletes what it has stored from a report gets the report in the same scenario, because `get_installed_certificates` runs first. A CSMS that keeps a record of deleted certificates must accept them again when the station reports them in a later run.
+The `delete_certificate` hook may name either one. All four fields must come from the same entry. A CSMS that only deletes what it has stored from a report gets the report in the same scenario, because `get_installed_certificates` runs first. A CSMS that keeps a record of deleted certificates must accept them again when the station reports them in a later run. A CSMS that asks on its own after the hook has run, for the central system roots too, gets the same two entries under that type and may then decline the delete. A CSMS that deletes only certificates it installed itself will not accept the two reported ones: leave the `delete_certificate` hook out for it, and the scenario is skipped.
 
 Ask for the manufacturer roots only in `get_installed_certificates`. A request for the central system roots as well would get the same two entries back under that type, and your CSMS may then decline to delete one of them. `v16.security.install_central_root` accepts either type in this request.
 
