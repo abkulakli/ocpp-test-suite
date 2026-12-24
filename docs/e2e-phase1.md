@@ -22,7 +22,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 1.6 on SteVe 3.15.0
 
-64 of 64 pass. Run on 2026-12-24, twice, both with exit code 0: with the `ocpp-cp-simulator` adapter in 80.6 seconds and with the `simitnow` adapter in 114.8 seconds.
+64 of 64 pass. Run on 2026-12-24, twice at the same time under two charge point ids, both with exit code 0: with the `ocpp-cp-simulator` adapter in 94.2 seconds and with the `simitnow` adapter in 105.4 seconds.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |

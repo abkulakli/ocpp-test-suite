@@ -943,7 +943,7 @@ async def test_a_reconnect_that_stays_refused_is_bounded_by_the_settle_timeout(d
     daemon.tool_errors["cp_connect"] = REFUSED
     connects = len(daemon.called("cp_connect"))
     with pytest.raises(AdapterSetupError, match="could not run cp_connect.*Expected 101"):
-        await adapter.reconnect(handle)
+        await asyncio.wait_for(adapter.reconnect(handle), 5)
     assert len(daemon.called("cp_connect")) - connects >= 2
 
 
@@ -951,7 +951,19 @@ async def test_a_reconnect_refused_in_the_log_for_good_names_the_csms(daemon):
     adapter, handle = await dropped(daemon, settle_timeout=0.5)
     daemon.after["cp_connect"] = [entry(LOG_REFUSAL)]
     with pytest.raises(AdapterSetupError, match="closed the connection.*Expected 101"):
-        await adapter.reconnect(handle)
+        await asyncio.wait_for(adapter.reconnect(handle), 5)
+
+
+async def test_a_close_without_a_code_after_a_refusal_is_left_out_with_it(daemon):
+    adapter, handle = await dropped(daemon, settle_timeout=5)
+    daemon.after_queue["cp_connect"] = [
+        [entry(LOG_REFUSAL), entry("WebSocket closed: reason=none, wasClean=false")],
+        [entry("WebSocket connected successfully")],
+    ]
+    await adapter.reconnect(handle)
+    events = [f for f in await adapter.frames(handle, 0) if f.direction == "event"]
+    assert [f.event for f in events] == ["connected", "closed", "connected"]
+    assert events[1].detail["code"] == 1000
 
 
 async def test_another_reconnect_failure_is_not_retried(daemon):

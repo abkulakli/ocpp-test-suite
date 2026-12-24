@@ -1,7 +1,7 @@
 id: v16.unlock.unlock_during_session
 title: The CSMS unlocks a connector during a transaction
 ocpp: "1.6"
-spec_refs: ["1.6:5.18", "1.6:4.10"]
+spec_refs: ["1.6:5.18", "1.6:4.8", "1.6:4.10"]
 summary: For a central system that lets an operator unlock during a transaction, it sends UnlockConnector for the connector and answers the StopTransaction with reason UnlockCommand.
 tags: [remote, unlock, transaction]
 requires: [id_token.valid, hooks.unlock_connector]

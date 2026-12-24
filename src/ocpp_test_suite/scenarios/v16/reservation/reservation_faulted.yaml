@@ -2,7 +2,7 @@ id: v16.reservation.reservation_faulted
 title: A reservation meets a faulted connector
 ocpp: "1.6"
 spec_refs: ["1.6:5.13", "1.6:4.9", "1.6:4.6"]
-summary: After the station answers ReserveNow with Faulted, the central system answers the report of the fault, a Heartbeat and the report that clears it.
+summary: After the station answers Faulted to a ReserveNow that names the connector, the central system answers the report of the fault, a Heartbeat and the report that clears it.
 tags: [remote, reservation, status]
 requires: [hooks.reserve_now]
 steps:

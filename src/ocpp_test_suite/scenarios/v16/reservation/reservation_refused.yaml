@@ -2,7 +2,7 @@ id: v16.reservation.reservation_refused
 title: The station does not take reservations
 ocpp: "1.6"
 spec_refs: ["1.6:5.13", "1.6:4.6"]
-summary: After the station answers ReserveNow with Rejected, the central system still answers a Heartbeat.
+summary: After the station answers Rejected to a ReserveNow that names the connector, the central system still answers a Heartbeat.
 tags: [remote, reservation]
 requires: [hooks.reserve_now]
 steps:

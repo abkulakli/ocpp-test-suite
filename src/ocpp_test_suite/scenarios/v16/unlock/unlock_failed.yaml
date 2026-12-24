@@ -2,7 +2,7 @@ id: v16.unlock.unlock_failed
 title: The connector lock does not release
 ocpp: "1.6"
 spec_refs: ["1.6:5.18", "1.6:4.9", "1.6:4.6"]
-summary: After the station answers UnlockConnector with UnlockFailed, the central system answers the report of the lock failure and a Heartbeat.
+summary: After the station answers UnlockFailed to an UnlockConnector that names the connector, the central system answers the report of the lock failure and a Heartbeat.
 tags: [remote, unlock, status]
 requires: [hooks.unlock_connector]
 steps:

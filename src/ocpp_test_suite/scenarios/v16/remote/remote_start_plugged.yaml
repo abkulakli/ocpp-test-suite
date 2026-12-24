@@ -2,7 +2,7 @@ id: v16.remote.remote_start_plugged
 title: A remote start with the cable already plugged in
 ocpp: "1.6"
 spec_refs: ["1.6:5.11", "1.6:4.8", "1.6:4.10"]
-summary: With the cable in, the central system sends RemoteStartTransaction without a charging profile of a purpose other than TxProfile, and accepts the transaction started and stopped with the identifier it sent.
+summary: With the cable in, the central system sends RemoteStartTransaction naming this connector or none, with no charging profile other than a TxProfile one, and accepts the transaction started and stopped with the identifier it sent.
 tags: [remote, transaction]
 requires: [hooks.remote_start]
 steps:

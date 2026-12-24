@@ -25,6 +25,8 @@ A scenario lists what it needs in `requires` (for example `id_token.valid` or `h
 
 Every value in `id_tokens` must be a non-empty string. You may add names of your own for custom scenarios, which read them as `{{id_token.<name>}}`.
 
+The scenarios compare a token exactly as written, so write each one in the letter case your CSMS sends.
+
 `id_tokens.valid` is a token your CSMS accepts. The authorization and transaction scenarios use it.
 
 `id_tokens.invalid` must be a token your CSMS will refuse. The authorize-invalid scenario passes when the CSMS answers with one of these statuses:
@@ -51,6 +53,8 @@ Set `Pending` or `Rejected` only for a run that targets the registration behavio
 Some checks need your CSMS to start something: a remote start, a reset, a variable read. The suite has no way to make your CSMS do that, so you supply a shell command per action. When a scenario reaches its trigger step, the suite runs your command and then waits for the CSMS call that the command should cause.
 
 Use a test CSMS: a hook may create state in the CSMS, for example a reservation, and that state can stay after the run.
+
+`v16.core.reserve_now` leaves its reservation open, and a CSMS may decline to send a second ReserveNow for that connector while one is open. The later reservation scenarios in the same run then fail although the CSMS is right. If your CSMS does not allow a second reservation, have the `reserve_now` hook first cancel or end the open one for the connector.
 
 ```yaml
 hooks:
