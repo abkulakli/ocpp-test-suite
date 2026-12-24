@@ -71,6 +71,34 @@ case "$hook" in
   get_diagnostics)
     op=GetDiagnostics
     body=$(printf '{"chargeBoxIdList":["%s"],"location":"ftp://upload.example.invalid/diagnostics"}' "$cp") ;;
+  get_configuration_all)
+    op=GetConfiguration
+    body=$(printf '{"chargeBoxIdList":["%s"]}' "$cp") ;;
+  get_configuration_key)
+    op=GetConfiguration
+    body=$(printf '{"chargeBoxIdList":["%s"],"confKeyList":["HeartbeatInterval"]}' "$cp") ;;
+  unlock_unknown_connector)
+    op=UnlockConnector
+    body=$(printf '{"chargeBoxIdList":["%s"],"connectorId":99}' "$cp") ;;
+  send_local_list_full)
+    op=SendLocalList
+    body=$(printf '{"chargeBoxIdList":["%s"],"listVersion":1,"updateType":"Full","addUpdateList":["%s"]}' "$cp" "${OCPP_ID_TOKEN:?no id token}") ;;
+  send_local_list_differential)
+    op=SendLocalList
+    body=$(printf '{"chargeBoxIdList":["%s"],"listVersion":2,"updateType":"Differential","addUpdateList":["%s"]}' "$cp" "${OCPP_ID_TOKEN:?no id token}") ;;
+  update_firmware)
+    op=UpdateFirmware
+    retrieve=$(date -u -d '+2 seconds' +%Y-%m-%dT%H:%M:%S.000Z)
+    body=$(printf '{"chargeBoxIdList":["%s"],"location":"ftp://download.example.invalid/firmware.bin","retrieveDateTime":"%s"}' "$cp" "$retrieve") ;;
+  trigger_meter_values)
+    op=TriggerMessage
+    body=$(printf '{"chargeBoxIdList":["%s"],"triggerMessage":"MeterValues","connectorId":%s}' "$cp" "$connector") ;;
+  trigger_diagnostics_status)
+    op=TriggerMessage
+    body=$(printf '{"chargeBoxIdList":["%s"],"triggerMessage":"DiagnosticsStatusNotification"}' "$cp") ;;
+  trigger_firmware_status)
+    op=TriggerMessage
+    body=$(printf '{"chargeBoxIdList":["%s"],"triggerMessage":"FirmwareStatusNotification"}' "$cp") ;;
   *)
     echo "steve.sh: unknown hook '$hook'" >&2
     exit 2 ;;

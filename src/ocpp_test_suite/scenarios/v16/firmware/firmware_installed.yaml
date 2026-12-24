@@ -1,0 +1,45 @@
+id: v16.firmware.firmware_installed
+title: A firmware update is installed
+ocpp: "1.6"
+spec_refs: ["1.6:5.19", "1.6:4.5", "1.6:4.2"]
+summary: The central system sends UpdateFirmware, answers each progress report, accepts the station again after its reboot and answers the report that the firmware is installed.
+tags: [remote, firmware]
+requires: [hooks.update_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: UpdateFirmware
+    reply: {}
+  - trigger: update_firmware
+  - await: UpdateFirmware
+    within: 30s
+  # A retrieve date a few seconds ahead has passed before the station starts to download.
+  - sleep: 3s
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloading
+  - sleep: 1s
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloaded
+  - send: FirmwareStatusNotification
+    payload:
+      status: Installing
+  # The station reboots into the new firmware.
+  - disconnect: true
+  - sleep: 2s
+  - reconnect: true
+  - send: BootNotification
+    payload:
+      chargePointVendor: "{{station.vendor}}"
+      chargePointModel: "{{station.model}}"
+      chargePointSerialNumber: "{{station.serial}}"
+    expect:
+      match:
+        status: "{{profile.expected_boot_status}}"
+  - send: StatusNotification
+    payload: {connectorId: 0, errorCode: NoError, status: Available, timestamp: "{{now}}"}
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}
+  - send: FirmwareStatusNotification
+    payload:
+      status: Installed

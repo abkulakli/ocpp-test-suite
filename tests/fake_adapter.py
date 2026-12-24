@@ -149,6 +149,8 @@ def _station_default_reply(version: str, action: str, payload: dict) -> dict | N
             },
             "ChangeConfiguration": {"status": "Accepted"},
             "TriggerMessage": {"status": "Accepted"},
+            "SendLocalList": {"status": "Accepted"},
+            "UpdateFirmware": {},
         }
     else:
         table = {
@@ -193,7 +195,8 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
             "RemoteStartTransaction": {"idTag": token, "connectorId": connector},
             "RemoteStopTransaction": {"transactionId": int(tx or 1001)},
             "Reset": {"type": param or "Soft"},
-            "GetConfiguration": {},
+            # No parameter or "all": no key is named. Any other parameter is the key.
+            "GetConfiguration": {} if param in ("", "all") else {"key": [param]},
             "ChangeConfiguration": {"key": "HeartbeatInterval", "value": "30"},
             "TriggerMessage": {
                 "requestedMessage": param or "StatusNotification",
@@ -201,7 +204,17 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
             },
             "ChangeAvailability": {"connectorId": connector, "type": param or "Operative"},
             "ClearCache": {},
-            "UnlockConnector": {"connectorId": connector},
+            # A parameter is a connector number of its own, not the one from the profile.
+            "UnlockConnector": {"connectorId": int(param) if param.isdigit() else connector},
+            "SendLocalList": {
+                "listVersion": 2,
+                "updateType": param or "Full",
+                "localAuthorizationList": [{"idTag": token, "idTagInfo": {"status": "Accepted"}}],
+            },
+            "UpdateFirmware": {
+                "location": "ftp://download.example.invalid/firmware.bin",
+                "retrieveDate": "2020-01-01T00:00:00.000Z",
+            },
             "DataTransfer": _DATA_TRANSFER_CALL,
             "GetLocalListVersion": {},
             "ReserveNow": {

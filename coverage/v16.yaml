@@ -42,6 +42,7 @@ requirements:
   "1.6:5.17": {}
   "1.6:5.18": {status: planned}
   "1.6:5.19": {status: planned}
+  "1.6:7.1": {}
   "1.6:7.2": {}
   "1.6J:3.1": {status: planned}
   "1.6J:3.1.1": {status: planned}

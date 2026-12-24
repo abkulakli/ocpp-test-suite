@@ -1,0 +1,23 @@
+id: v16.local_list.local_list_full
+title: The CSMS sends a full local list
+ocpp: "1.6"
+spec_refs: ["1.6:5.15", "1.6:7.1"]
+summary: The central system sends SendLocalList of type Full that lists the valid identifier with its authorization status, and answers a Heartbeat.
+tags: [remote, local_list]
+requires: [id_token.valid, hooks.send_local_list_full]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: SendLocalList
+    reply:
+      status: Accepted
+  - trigger: send_local_list_full
+  - await: SendLocalList
+    within: 30s
+    match:
+      updateType: Full
+      localAuthorizationList:
+        - idTag: "{{id_token.valid}}"
+          idTagInfo:
+            status:
+              $any_of: [Accepted, ConcurrentTx]
+  - send: Heartbeat

@@ -36,6 +36,15 @@ HOOKS = {
         "reserve_now": ("ReserveNow", ""),
         "get_composite_schedule": ("GetCompositeSchedule", ""),
         "get_diagnostics": ("GetDiagnostics", ""),
+        "get_configuration_all": ("GetConfiguration", "all"),
+        "get_configuration_key": ("GetConfiguration", "HeartbeatInterval"),
+        "unlock_unknown_connector": ("UnlockConnector", "99"),
+        "send_local_list_full": ("SendLocalList", "Full"),
+        "send_local_list_differential": ("SendLocalList", "Differential"),
+        "update_firmware": ("UpdateFirmware", ""),
+        "trigger_meter_values": ("TriggerMessage", "MeterValues"),
+        "trigger_diagnostics_status": ("TriggerMessage", "DiagnosticsStatusNotification"),
+        "trigger_firmware_status": ("TriggerMessage", "FirmwareStatusNotification"),
     },
     "v201": {
         "request_start": ("RequestStartTransaction", ""),
@@ -62,7 +71,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 64, "v201": 35, "v21": 35}
+SCENARIO_COUNT = {"v16": 76, "v201": 35, "v21": 35}
 
 
 @dataclass

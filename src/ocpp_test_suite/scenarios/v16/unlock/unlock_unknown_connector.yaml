@@ -1,0 +1,19 @@
+id: v16.unlock.unlock_unknown_connector
+title: Unlocking a connector the station does not have
+ocpp: "1.6"
+spec_refs: ["1.6:5.18", "1.6:4.6"]
+summary: The central system sends UnlockConnector for connector 99 and, after the station answers NotSupported, still answers a Heartbeat.
+tags: [remote, unlock]
+requires: [hooks.unlock_unknown_connector]
+steps:
+  - include: _fragments/boot.yaml
+  # The station has one connector, so it does not know connector 99.
+  - set_reply: UnlockConnector
+    reply:
+      status: NotSupported
+  - trigger: unlock_unknown_connector
+  - await: UnlockConnector
+    within: 30s
+    match:
+      connectorId: 99
+  - send: Heartbeat

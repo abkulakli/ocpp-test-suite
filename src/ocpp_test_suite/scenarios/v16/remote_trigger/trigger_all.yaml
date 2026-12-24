@@ -1,0 +1,58 @@
+id: v16.remote_trigger.trigger_all
+title: The CSMS asks the station for five kinds of message
+ocpp: "1.6"
+spec_refs: ["1.6:5.17", "1.6:4.4", "1.6:4.5", "1.6:4.6", "1.6:4.7", "1.6:4.9"]
+summary: The central system sends TriggerMessage for Heartbeat, StatusNotification, MeterValues, DiagnosticsStatusNotification and FirmwareStatusNotification, and answers each message the station then sends.
+tags: [remote_trigger]
+requires: [hooks.trigger_heartbeat, hooks.trigger_status_notification, hooks.trigger_meter_values, hooks.trigger_diagnostics_status, hooks.trigger_firmware_status]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: TriggerMessage
+    reply:
+      status: Accepted
+  # Calls the central system makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: trigger_heartbeat
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: Heartbeat
+  - send: Heartbeat
+  - trigger: trigger_status_notification
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: StatusNotification
+  - send: StatusNotification
+    payload: {connectorId: 0, errorCode: NoError, status: Available, timestamp: "{{now}}"}
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}
+  - trigger: trigger_meter_values
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: MeterValues
+  - send: MeterValues
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - {value: "0", context: Trigger, measurand: Energy.Active.Import.Register, unit: Wh}
+  - trigger: trigger_diagnostics_status
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: DiagnosticsStatusNotification
+  # Idle is the status of a station that is not uploading anything.
+  - send: DiagnosticsStatusNotification
+    payload:
+      status: Idle
+  - trigger: trigger_firmware_status
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: FirmwareStatusNotification
+  - send: FirmwareStatusNotification
+    payload:
+      status: Idle

@@ -1,0 +1,20 @@
+id: v16.configuration.read_one_setting
+title: The CSMS reads a named setting
+ocpp: "1.6"
+spec_refs: ["1.6:5.8"]
+summary: After the trigger hook runs, the central system sends GetConfiguration that names the key HeartbeatInterval.
+tags: [remote, configuration]
+requires: [hooks.get_configuration_key]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetConfiguration
+    reply:
+      configurationKey:
+        - {key: HeartbeatInterval, readonly: false, value: "300"}
+  # Calls the central system makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: get_configuration_key
+  - await: GetConfiguration
+    within: 30s
+    match:
+      key: [HeartbeatInterval]

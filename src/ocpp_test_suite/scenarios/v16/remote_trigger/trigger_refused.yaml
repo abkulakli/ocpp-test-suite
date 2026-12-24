@@ -1,0 +1,20 @@
+id: v16.remote_trigger.trigger_refused
+title: The station refuses to send its meter values
+ocpp: "1.6"
+spec_refs: ["1.6:5.17", "1.6:4.6"]
+summary: After the station answers a TriggerMessage for MeterValues with Rejected, the central system still answers a Heartbeat.
+tags: [remote_trigger]
+requires: [hooks.trigger_meter_values]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: TriggerMessage
+    reply:
+      status: Rejected
+  # Calls the central system makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: trigger_meter_values
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: MeterValues
+  - send: Heartbeat

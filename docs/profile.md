@@ -113,6 +113,15 @@ OCPP 1.6:
 | `reserve_now` | ReserveNow for the connector and `OCPP_ID_TOKEN` |
 | `get_composite_schedule` | GetCompositeSchedule for the connector |
 | `get_diagnostics` | GetDiagnostics with an upload location |
+| `get_configuration_all` | GetConfiguration that names no key |
+| `get_configuration_key` | GetConfiguration that names the key `HeartbeatInterval`, written like that |
+| `unlock_unknown_connector` | UnlockConnector for connector 99, which the station does not have |
+| `send_local_list_full` | SendLocalList of type `Full` whose list holds `OCPP_ID_TOKEN` with its authorization status |
+| `send_local_list_differential` | SendLocalList of type `Differential` that adds or updates `OCPP_ID_TOKEN` with its authorization status |
+| `update_firmware` | UpdateFirmware with a download location and a retrieve date of now, or at most 3 seconds ahead |
+| `trigger_meter_values` | TriggerMessage asking for MeterValues |
+| `trigger_diagnostics_status` | TriggerMessage asking for a DiagnosticsStatusNotification |
+| `trigger_firmware_status` | TriggerMessage asking for a FirmwareStatusNotification |
 
 OCPP 2.0.1 and 2.1 (the OCPP 2.1 scenarios use the same hooks, so one profile serves both when the commands do not depend on the version):
 
@@ -141,6 +150,10 @@ The two OCPP 2.0.1 and 2.1 reset hooks may send either reset type. The OCPP 1.6 
 ### Unlock during a transaction
 
 `v16.unlock.unlock_during_session` is for a CSMS that lets an operator unlock a connector while a transaction runs. OCPP 1.6 section 5.18 advises against using UnlockConnector to stop a transaction, so a CSMS may refuse to send it, and the scenario then fails. No option leaves out a single scenario: `--select` and `--tag` only name what to run, and a profile without the `unlock_connector` hook skips every OCPP 1.6 scenario that uses it.
+
+### Unlock a connector the station does not have
+
+`v16.unlock.unlock_unknown_connector` needs a CSMS that sends UnlockConnector for a connector number it has never heard from. A CSMS may check the number itself and send nothing, and the scenario would then fail. Leave out the `unlock_unknown_connector` hook for such a CSMS, and the scenario is skipped.
 
 ### Remote stop
 

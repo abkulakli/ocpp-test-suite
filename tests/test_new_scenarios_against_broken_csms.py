@@ -9,6 +9,7 @@ never calls and the awaited action is named in the failure.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import json
 import shlex
@@ -454,6 +455,21 @@ def default_profile_for_every_transaction(payload):
     }
 
 
+def without_token_info(payload):
+    """A SendLocalList whose entries name a token and say nothing about it."""
+    entries = [{"idTag": e["idTag"]} for e in payload["localAuthorizationList"]]
+    return {**payload, "localAuthorizationList": entries}
+
+
+def refuses_the_boot_after_a_firmware_update(action, payload, reply, seen):
+    installing = any(p.get("status") == "Installing" for _, p in seen)
+    return {**reply, "status": "Rejected"} if action == "BootNotification" and installing else reply
+
+
+def no_answer_to_firmware_status(status: str):
+    return broken("FirmwareStatusNotification", lambda r: None, lambda p: p.get("status") == status)
+
+
 # (scenario id, how the CSMS breaks the rule) for OCPP 1.6 scenarios that need a trigger hook.
 HOOK_CASES = [
     (
@@ -538,6 +554,62 @@ HOOK_CASES = [
             lambda p: p.get("status") == "Uploaded",
         ),
     ),
+    (
+        "v16.configuration.read_all_settings",
+        call_changed("GetConfiguration", lambda p: {"key": ["HeartbeatInterval"]}),
+    ),
+    (
+        "v16.configuration.read_one_setting",
+        call_changed("GetConfiguration", lambda p: {}),
+    ),
+    (
+        "v16.unlock.unlock_unknown_connector",
+        call_changed("UnlockConnector", lambda p: {"connectorId": 1}),
+    ),
+    ("v16.unlock.unlock_unknown_connector", no_answer_after("status", "NotSupported")),
+    ("v16.local_list.local_list_unsupported", no_answer_after("status", "NotSupported")),
+    (
+        "v16.local_list.local_list_unsupported",
+        call_changed("SendLocalList", lambda p: {**p, "updateType": "Differential"}),
+    ),
+    ("v16.local_list.local_list_failed", no_answer_after("status", "Failed")),
+    ("v16.local_list.local_list_full", call_changed("SendLocalList", without_token_info)),
+    (
+        "v16.local_list.local_list_full",
+        call_changed("SendLocalList", lambda p: {**p, "localAuthorizationList": []}),
+    ),
+    (
+        "v16.local_list.local_list_differential",
+        call_changed("SendLocalList", lambda p: {**p, "updateType": "Full"}),
+    ),
+    (
+        "v16.local_list.local_list_differential",
+        call_changed("SendLocalList", without_token_info),
+    ),
+    ("v16.firmware.firmware_installed", no_answer_to_firmware_status("Installed")),
+    ("v16.firmware.firmware_installed", stateful(refuses_the_boot_after_a_firmware_update)),
+    ("v16.firmware.firmware_download_failed", no_answer_to_firmware_status("DownloadFailed")),
+    (
+        "v16.firmware.firmware_install_failed",
+        no_answer_to_firmware_status("InstallationFailed"),
+    ),
+    (
+        "v16.remote_trigger.trigger_all",
+        call_changed(
+            "TriggerMessage",
+            lambda p: (
+                {**p, "requestedMessage": "Heartbeat"}
+                if p["requestedMessage"] == "DiagnosticsStatusNotification"
+                else p
+            ),
+        ),
+    ),
+    ("v16.remote_trigger.trigger_all", broken("MeterValues", lambda r: None)),
+    ("v16.remote_trigger.trigger_refused", no_answer_after("status", "Rejected")),
+    (
+        "v16.remote_trigger.trigger_refused",
+        call_changed("TriggerMessage", lambda p: {**p, "requestedMessage": "Heartbeat"}),
+    ),
 ]
 
 
@@ -560,16 +632,18 @@ def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:
 async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csms, tmp_path):
     scenario = SCENARIOS["1.6"][scenario_id]
 
-    async def run(behavior, queue: Path):
+    async def run(scenario, behavior, queue: Path):
         queue.mkdir()
         adapter = FakeAdapter(behavior, queue_dir=queue)
         prof = profile(**fake_hooks(scenario, "v16", queue))
         return await run_scenario(scenario, adapter, spec("1.6"), prof, False, timing=FAST)
 
-    correct = await run(CsmsBehavior(), tmp_path / "correct")
+    correct = await run(scenario, CsmsBehavior(), tmp_path / "correct")
     assert correct.status == "pass", correct.reason
-    result = await run(csms, tmp_path / "broken")
+    # A wrong call never matches, so the broken run would sit out the whole ``within``.
+    result = await run(shrunk(scenario, within=3), csms, tmp_path / "broken")
     assert result.status == "fail", (scenario_id, result.status, result.reason)
+    assert "did not call" not in result.reason, (scenario_id, result.reason)
 
 
 def hook_scenarios(ocpp: str) -> list[str]:
@@ -581,10 +655,10 @@ def hook_scenarios(ocpp: str) -> list[str]:
     return sorted(out)
 
 
-def shrunk(scenario):
+def shrunk(scenario, within: float = 0.3):
     """The same scenario with short waits, so a missing CSMS call fails in a blink."""
     steps = tuple(
-        dataclasses.replace(step, within=0.3) if isinstance(step, Await) else step
+        dataclasses.replace(step, within=within) if isinstance(step, Await) else step
         for step in scenario.steps
     )
     return dataclasses.replace(scenario, steps=steps)
@@ -627,6 +701,14 @@ OTHER_PARAM = {
     "Hard": "Soft",
     "OnIdle": "Immediate",
     "Immediate": "OnIdle",
+    "all": "HeartbeatInterval",
+    "HeartbeatInterval": "OtherSetting",
+    "99": "1",
+    "Full": "Differential",
+    "Differential": "Full",
+    "MeterValues": "Heartbeat",
+    "DiagnosticsStatusNotification": "FirmwareStatusNotification",
+    "FirmwareStatusNotification": "DiagnosticsStatusNotification",
 }
 
 
@@ -677,6 +759,61 @@ async def test_a_hook_scenario_fails_when_the_csms_calls_with_the_wrong_target(
     adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
     result = await run_scenario(scenario, adapter, spec(ocpp), profile(**hooks), False, timing=FAST)
     assert result.status == "fail", (scenario_id, result.reason)
+
+
+def calls_on_its_own(action: str, payload: dict, delay: float):
+    """A CSMS script that calls the station by itself once the station has registered."""
+
+    async def script(station):
+        correct = station.default_reply
+
+        def reply_for(called, sent):
+            if called == "StatusNotification" and sent["connectorId"] == 1:
+                loop = asyncio.get_running_loop()
+                loop.call_later(delay, station._csms_calls, action, payload)
+                station.reply_for = correct
+            return correct(called, sent)
+
+        station.reply_for = reply_for
+
+    return script
+
+
+OWN_CALLS = [
+    ("v16.configuration.read_all_settings", "GetConfiguration", {}),
+    ("v16.configuration.read_one_setting", "GetConfiguration", {"key": ["HeartbeatInterval"]}),
+    ("v16.remote_trigger.trigger_all", "TriggerMessage", {"requestedMessage": "Heartbeat"}),
+]
+
+
+@pytest.mark.parametrize("delay", [0, 0.5])
+@pytest.mark.parametrize(("scenario_id", "action", "payload"), OWN_CALLS)
+async def test_a_call_the_csms_makes_after_registration_does_not_count_for_the_hook(
+    scenario_id, action, payload, delay
+):
+    scenario = shrunk(SCENARIOS["1.6"][scenario_id])
+    hooks = {step.hook: "true" for step in scenario.steps if type(step).__name__ == "Trigger"}
+    adapter = FakeAdapter(calls_on_its_own(action, payload, delay))
+    result = await run_scenario(
+        scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
+    )
+    assert adapter.calls(action, "from_csms") == 1
+    assert result.status == "fail", result.reason
+    assert f"did not call {action}" in result.reason
+
+
+@pytest.mark.parametrize(("scenario_id", "action", "payload"), OWN_CALLS)
+async def test_a_call_the_csms_makes_after_registration_does_not_break_the_scenario(
+    scenario_id, action, payload, tmp_path
+):
+    scenario = SCENARIOS["1.6"][scenario_id]
+    hooks = fake_hooks(scenario, "v16", tmp_path)
+    other = {"key": ["AuthorizeRemoteTxRequests"]} if action == "GetConfiguration" else payload
+    adapter = FakeAdapter(calls_on_its_own(action, other, 0), queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "pass", result.reason
 
 
 async def test_a_backdated_start_is_stopped_with_the_id_the_csms_chose():
