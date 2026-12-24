@@ -106,6 +106,13 @@ V16_IDS = {
     "v16.unlock.unlock_failed",
     "v16.unlock.unlock_idle_not_supported",
     "v16.unlock.unlock_unknown_connector",
+    "v16.security.install_manufacturer_root",
+    "v16.security.install_central_root",
+    "v16.security.delete_certificate",
+    "v16.security.central_certificate_refused",
+    "v16.security.security_log",
+    "v16.security.signed_firmware",
+    "v16.security.signed_firmware_bad_signature",
 }
 
 #: The hook names the profile documents for OCPP 1.6 (keys of ``hooks:`` in ocpp-test.yaml).
@@ -144,6 +151,12 @@ V16_HOOKS = {
     "set_transaction_profile",
     "remote_start_with_profile",
     "clear_charging_profile",
+    "install_manufacturer_root",
+    "install_central_root",
+    "get_installed_certificates",
+    "delete_certificate",
+    "get_security_log",
+    "signed_update_firmware",
 }
 
 ID_TOKENS = ("valid", "invalid", "expired", "blocked", "sibling")
@@ -165,7 +178,7 @@ def covered_refs() -> set[str]:
 
 def test_the_packaged_v16_scenarios_are_exactly_the_documented_ones(v16):
     ids = [s.id for s in v16]
-    assert len(ids) == len(set(ids)) == 85
+    assert len(ids) == len(set(ids)) == 92
     assert set(ids) == V16_IDS
 
 

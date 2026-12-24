@@ -1,0 +1,52 @@
+id: v16.security.signed_firmware_bad_signature
+title: A signed firmware update fails on its signature
+ocpp: "1.6"
+spec_refs: ["1.6S:4", "1.6S:5.21", "1.6S:5.20", "1.6S:5.16", "1.6:4.6"]
+summary: The central system sends SignedUpdateFirmware with a location, a signing certificate and a signature, then answers the reports of the download and the bad signature, the security event and a Heartbeat.
+tags: [remote, security, firmware]
+requires: [hooks.signed_update_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: SignedUpdateFirmware
+    reply:
+      status: Accepted
+  # Calls the central system makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: signed_update_firmware
+  # The suite checks that these fields are filled in; it verifies no signature.
+  - await: SignedUpdateFirmware
+    within: 30s
+    match:
+      firmware:
+        location:
+          $not_empty: true
+        signingCertificate:
+          $not_empty: true
+        signature:
+          $not_empty: true
+  - capture:
+      request_id: $.requestId
+  # The retrieve date may be a few seconds ahead: the station says that it waits for it.
+  - send: SignedFirmwareStatusNotification
+    payload:
+      status: DownloadScheduled
+      requestId: "{{request_id}}"
+  - sleep: 3s
+  - send: SignedFirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{request_id}}"
+  - sleep: 1s
+  - send: SignedFirmwareStatusNotification
+    payload:
+      status: Downloaded
+      requestId: "{{request_id}}"
+  - send: SignedFirmwareStatusNotification
+    payload:
+      status: InvalidSignature
+      requestId: "{{request_id}}"
+  - send: SecurityEventNotification
+    payload:
+      type: InvalidFirmwareSignature
+      timestamp: "{{now}}"
+  - send: Heartbeat

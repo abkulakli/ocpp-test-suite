@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
+import signal
 import stat
 import subprocess
 from datetime import datetime, timezone
@@ -420,7 +422,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 155
+    assert len(results) == 162
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]
@@ -432,3 +434,100 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
     entries = yaml.safe_load((NIGHTLY / "known_deviations.yaml").read_text(encoding="utf-8"))
     deviations = {e["scenario"] for e in entries}
     assert {sid for sid, result in outcomes.items() if result == "deviation"} == deviations
+
+
+ROOT_HOOKS = ("install_central_root", "signed_update_firmware")
+
+
+def _steve_with_only(tmp_path, hook: str, openssl: str | None):
+    """Run a SteVe hook with a PATH that holds the few tools it needs and this ``openssl``."""
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("mktemp", "rm", "date", "tail"):
+        (tools / name).symlink_to(shutil.which(name))
+    if openssl is not None:
+        fake = tools / "openssl"
+        fake.write_text(f"#!/bin/sh\n{openssl}\n")
+        fake.chmod(0o755)
+    return subprocess.run(
+        [shutil.which("sh"), str(CSMS["steve"][1]), hook],
+        env={**STEVE_ENV, "PATH": str(tools)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+@pytest.mark.parametrize("hook", ROOT_HOOKS)
+def test_steve_certificate_hook_says_that_openssl_is_missing(tmp_path, hook):
+    done = _steve_with_only(tmp_path, hook, None)
+    assert done.returncode != 0
+    assert "openssl is not installed" in done.stderr
+
+
+@pytest.mark.parametrize("hook", ROOT_HOOKS)
+def test_steve_certificate_hook_shows_why_openssl_failed(tmp_path, hook):
+    done = _steve_with_only(tmp_path, hook, "echo 'no usable random source' >&2; exit 1")
+    assert done.returncode != 0
+    assert "openssl could not" in done.stderr
+    assert "no usable random source" in done.stderr
+
+
+#: A hook run for each temporary folder or file the script makes, with the tool that sends the
+#: signal while it exists.
+TEMPORARY_FILE_HOOKS = [
+    ("install_central_root", "openssl", {}),
+    ("set_default_profile", "curl", {"STEVE_DEFAULT_PROFILE_PK": ""}),
+    ("delete_certificate", "curl", {}),
+    ("reset_soft", "curl", {}),
+]
+
+
+@pytest.mark.parametrize("name", ["HUP", "INT", "TERM"])
+@pytest.mark.parametrize(("hook", "tool", "env"), TEMPORARY_FILE_HOOKS)
+def test_steve_hook_removes_its_temporary_files_on_a_signal(tmp_path, hook, tool, env, name):
+    tools, scratch = tmp_path / "bin", tmp_path / "scratch"
+    tools.mkdir()
+    scratch.mkdir()
+    for needed in ("mktemp", "rm", "date", "tail", "sed", "head"):
+        (tools / needed).symlink_to(shutil.which(needed))
+    fake = tools / tool
+    # The tool's parent is the shell that holds the temporary files.
+    fake.write_text(f"#!/bin/sh\nkill -{name} $PPID\n")
+    fake.chmod(0o755)
+    signum = getattr(signal, f"SIG{name}")
+    done = subprocess.run(
+        [shutil.which("sh"), str(CSMS["steve"][1]), hook],
+        env={**STEVE_ENV, **env, "PATH": str(tools), "TMPDIR": str(scratch)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        # A test run started in the background may ignore the signal, which no shell can undo.
+        preexec_fn=lambda: signal.signal(signum, signal.SIG_DFL),
+    )
+    assert done.returncode != 0
+    assert list(scratch.iterdir()) == []
+
+
+def test_steve_delete_hook_sends_the_charge_point_id_url_encoded(tmp_path):
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    log = tmp_path / "curl.log"
+    fake = tools / "curl"
+    fake.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >>"{log}"\nprintf 200\n')
+    fake.chmod(0o755)
+    subprocess.run(
+        ["sh", str(CSMS["steve"][1]), "delete_certificate"],
+        env={
+            **os.environ,
+            **STEVE_ENV,
+            "OCPP_CP_ID": "A&b",
+            "PATH": f"{tools}:{os.environ['PATH']}",
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    (listing,) = [c for c in log.read_text().splitlines() if "certificates/installed" in c]
+    assert " -G " in listing and "--data-urlencode chargeBoxId=A&b " in listing
+    assert "?chargeBoxId" not in listing

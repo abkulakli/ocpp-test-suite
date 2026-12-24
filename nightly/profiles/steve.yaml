@@ -59,3 +59,9 @@ hooks:
   set_transaction_profile: nightly/hooks/steve.sh set_transaction_profile
   remote_start_with_profile: nightly/hooks/steve.sh remote_start_with_profile
   clear_charging_profile: nightly/hooks/steve.sh clear_charging_profile
+  install_manufacturer_root: nightly/hooks/steve.sh install_manufacturer_root
+  install_central_root: nightly/hooks/steve.sh install_central_root
+  get_installed_certificates: nightly/hooks/steve.sh get_installed_certificates
+  delete_certificate: nightly/hooks/steve.sh delete_certificate
+  get_security_log: nightly/hooks/steve.sh get_security_log
+  signed_update_firmware: nightly/hooks/steve.sh signed_update_firmware

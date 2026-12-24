@@ -22,7 +22,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 1.6 on SteVe 3.15.0
 
-85 of 85 pass with each adapter. Run on 2026-12-24 with the `ocpp-cp-simulator` and the `simitnow` adapter at the same time. Each run was split into three parts under three charge point ids, all with exit code 0; the longest part took 109.7 seconds with `ocpp-cp-simulator` and 114.6 seconds with `simitnow`.
+92 of 92 pass with each adapter. Run on 2026-12-24 with the `ocpp-cp-simulator` and the `simitnow` adapter at the same time. Each run was split into three parts under three charge point ids, all with exit code 0; the longest part took 119.4 seconds with `ocpp-cp-simulator` and 123.7 seconds with `simitnow`.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -60,9 +60,9 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v16.core.session_token_first` | - | pass |  |
 | `v16.core.start_transaction_blocked_tag` | - | pass |  |
 | `v16.core.start_transaction_invalid_tag` | - | pass |  |
-| `v16.core.status_notification` | - | pass |  |
 | `v16.core.status_notification_cycle` | - | pass |  |
 | `v16.core.status_notification_fault` | - | pass |  |
+| `v16.core.status_notification` | - | pass |  |
 | `v16.core.stop_transaction_minimal` | - | pass |  |
 | `v16.core.token_then_no_plug` | - | pass |  |
 | `v16.core.transaction_full` | - | pass |  |
@@ -103,6 +103,13 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v16.rpc.unknown_action` | - | pass |  |
 | `v16.rpc.unknown_message_type` | - | pass |  |
 | `v16.rpc.unsolicited_call_result` | - | pass |  |
+| `v16.security.central_certificate_refused` | install_central_root | pass |  |
+| `v16.security.delete_certificate` | get_installed_certificates, delete_certificate | pass |  |
+| `v16.security.install_central_root` | install_central_root, get_installed_certificates | pass |  |
+| `v16.security.install_manufacturer_root` | install_manufacturer_root, get_installed_certificates | pass |  |
+| `v16.security.security_log` | get_security_log | pass |  |
+| `v16.security.signed_firmware_bad_signature` | signed_update_firmware | pass |  |
+| `v16.security.signed_firmware` | signed_update_firmware | pass |  |
 | `v16.smart_charging.clear_profile` | set_default_profile, clear_charging_profile | pass |  |
 | `v16.smart_charging.default_profile` | set_default_profile | pass |  |
 | `v16.smart_charging.remote_start_with_profile` | remote_start_with_profile | pass |  |

@@ -511,6 +511,118 @@ LATE_SCHEDULE = {
 }
 
 
+def certificate_changed(**changes):
+    """A DeleteCertificate whose hash data differs from the reported one in these fields."""
+    return call_changed(
+        "DeleteCertificate",
+        lambda p: {"certificateHashData": {**p["certificateHashData"], **changes}},
+    )
+
+
+def firmware_changed(**changes):
+    return call_changed(
+        "SignedUpdateFirmware", lambda p: {**p, "firmware": {**p["firmware"], **changes}}
+    )
+
+
+def of_type(action: str, certificate_type: str):
+    return call_changed(action, lambda p: {**p, "certificateType": certificate_type})
+
+
+def no_answer_to(action: str, key: str, value):
+    """No usable answer to the station's ``action`` whose ``key`` is ``value``."""
+    return broken(action, lambda r: None, lambda p: p.get(key) == value)
+
+
+def refuses_the_boot_after_a_signed_update(action, payload, reply, seen):
+    installing = any(p.get("status") == "InstallRebooting" for _, p in seen)
+    return {**reply, "status": "Rejected"} if action == "BootNotification" and installing else reply
+
+
+def forgets_the_station_after(status: str):
+    """No answer to the Heartbeat that follows the station's report of ``status``."""
+
+    def change(action, payload, reply, seen):
+        reported = any(p.get("status") == status for _, p in seen)
+        return None if reported and action == "Heartbeat" else reply
+
+    return stateful(change)
+
+
+MANUFACTURER_ROOT = "ManufacturerRootCertificate"
+CENTRAL_ROOT = "CentralSystemRootCertificate"
+SIGNED_STATUS = "SignedFirmwareStatusNotification"
+EVENT = "SecurityEventNotification"
+
+SECURITY_HOOK_CASES = [
+    (
+        "v16.security.install_manufacturer_root",
+        of_type("InstallCertificate", CENTRAL_ROOT),
+    ),
+    (
+        "v16.security.install_manufacturer_root",
+        call_changed("InstallCertificate", lambda p: {**p, "certificate": ""}),
+    ),
+    (
+        "v16.security.install_manufacturer_root",
+        of_type("GetInstalledCertificateIds", CENTRAL_ROOT),
+    ),
+    ("v16.security.install_manufacturer_root", no_answer_after("status", "Accepted")),
+    ("v16.security.install_central_root", of_type("InstallCertificate", MANUFACTURER_ROOT)),
+    (
+        "v16.security.install_central_root",
+        call_changed("InstallCertificate", lambda p: {**p, "certificate": ""}),
+    ),
+    ("v16.security.install_central_root", no_answer_after("status", "Accepted")),
+    ("v16.security.delete_certificate", of_type("GetInstalledCertificateIds", CENTRAL_ROOT)),
+    ("v16.security.delete_certificate", certificate_changed(serialNumber="9999")),
+    # The serial number of one reported certificate with the hashes of the other.
+    ("v16.security.delete_certificate", certificate_changed(serialNumber="1002")),
+    ("v16.security.delete_certificate", certificate_changed(hashAlgorithm="SHA512")),
+    ("v16.security.delete_certificate", no_answer_after("status", "Accepted")),
+    (
+        "v16.security.central_certificate_refused",
+        of_type("InstallCertificate", MANUFACTURER_ROOT),
+    ),
+    (
+        "v16.security.central_certificate_refused",
+        call_changed("InstallCertificate", lambda p: {**p, "certificate": ""}),
+    ),
+    ("v16.security.central_certificate_refused", no_answer_after("status", "Rejected")),
+    (
+        "v16.security.security_log",
+        call_changed("GetLog", lambda p: {**p, "logType": "DiagnosticsLog"}),
+    ),
+    (
+        "v16.security.security_log",
+        call_changed("GetLog", lambda p: {**p, "log": {"remoteLocation": ""}}),
+    ),
+    ("v16.security.security_log", no_answer_to("LogStatusNotification", "status", "Uploaded")),
+    ("v16.security.signed_firmware", firmware_changed(location="")),
+    ("v16.security.signed_firmware", firmware_changed(signingCertificate="")),
+    ("v16.security.signed_firmware", firmware_changed(signature="")),
+    ("v16.security.signed_firmware", stateful(refuses_the_boot_after_a_signed_update)),
+    ("v16.security.signed_firmware", no_answer_to(SIGNED_STATUS, "status", "Installed")),
+    ("v16.security.signed_firmware", no_answer_to(EVENT, "type", "FirmwareUpdated")),
+    ("v16.security.signed_firmware", no_answer_to(SIGNED_STATUS, "status", "DownloadScheduled")),
+    ("v16.security.signed_firmware", no_answer_to(EVENT, "type", "ResetOrReboot")),
+    (
+        "v16.security.signed_firmware_bad_signature",
+        no_answer_to(SIGNED_STATUS, "status", "DownloadScheduled"),
+    ),
+    ("v16.security.signed_firmware_bad_signature", firmware_changed(signature="")),
+    (
+        "v16.security.signed_firmware_bad_signature",
+        no_answer_to(SIGNED_STATUS, "status", "InvalidSignature"),
+    ),
+    (
+        "v16.security.signed_firmware_bad_signature",
+        no_answer_to(EVENT, "type", "InvalidFirmwareSignature"),
+    ),
+    ("v16.security.signed_firmware_bad_signature", forgets_the_station_after("InvalidSignature")),
+]
+
+
 # (scenario id, how the CSMS breaks the rule) for OCPP 1.6 scenarios that need a trigger hook.
 HOOK_CASES = [
     (
@@ -803,6 +915,7 @@ HOOK_CASES = [
         "v16.smart_charging.clear_profile",
         profile_changed("SetChargingProfile", chargingProfilePurpose="TxProfile"),
     ),
+    *SECURITY_HOOK_CASES,
 ]
 
 
@@ -908,6 +1021,10 @@ OTHER_PARAM = {
     "MeterValues": "Heartbeat",
     "DiagnosticsStatusNotification": "FirmwareStatusNotification",
     "FirmwareStatusNotification": "DiagnosticsStatusNotification",
+    "ManufacturerRootCertificate": "CentralSystemRootCertificate",
+    "CentralSystemRootCertificate": "ManufacturerRootCertificate",
+    "1001": "9999",
+    "SecurityLog": "DiagnosticsLog",
 }
 
 
@@ -922,6 +1039,9 @@ NOT_REACHED_BY_THE_MUTATION = {
     "v21.remote_control.request_stop",
     "v21.provisioning.reset_on_idle",
     "v21.provisioning.reset_with_transaction",
+    # The signed update hook names no connector and no variant: only empty fields are wrong.
+    "v16.security.signed_firmware",
+    "v16.security.signed_firmware_bad_signature",
 }
 
 
@@ -1034,6 +1154,34 @@ OWN_CALLS = [
     ("v16.configuration.read_all_settings", "GetConfiguration", {}),
     ("v16.configuration.read_one_setting", "GetConfiguration", {"key": ["HeartbeatInterval"]}),
     ("v16.remote_trigger.trigger_all", "TriggerMessage", {"requestedMessage": "MeterValues"}),
+    (
+        "v16.security.install_manufacturer_root",
+        "InstallCertificate",
+        {"certificateType": MANUFACTURER_ROOT, "certificate": "stand-in"},
+    ),
+    (
+        "v16.security.delete_certificate",
+        "GetInstalledCertificateIds",
+        {"certificateType": MANUFACTURER_ROOT},
+    ),
+    (
+        "v16.security.security_log",
+        "GetLog",
+        {"logType": "SecurityLog", "requestId": 7, "log": {"remoteLocation": "ftp://a.invalid"}},
+    ),
+    (
+        "v16.security.signed_firmware_bad_signature",
+        "SignedUpdateFirmware",
+        {
+            "requestId": 7,
+            "firmware": {
+                "location": "https://a.invalid/f.bin",
+                "retrieveDateTime": "2020-01-01T00:00:00.000Z",
+                "signingCertificate": "stand-in",
+                "signature": "stand-in",
+            },
+        },
+    ),
 ]
 
 
@@ -1097,6 +1245,88 @@ async def test_a_call_the_csms_makes_after_registration_does_not_break_the_scena
         scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
     )
     assert result.status == "pass", result.reason
+
+
+def stores_the_report_late(delay: float):
+    """A CSMS that stores the reported certificates ``delay`` after the station's answer and
+    deletes only what it has stored."""
+
+    async def script(station):
+        correct = station._csms_calls
+        stored_at = float("inf")
+
+        def calls(action, payload):
+            nonlocal stored_at
+            if action == "DeleteCertificate" and time.monotonic() < stored_at:
+                return  # it knows no such certificate yet, so it declines
+            correct(action, payload)
+            if action == "GetInstalledCertificateIds":
+                stored_at = time.monotonic() + delay
+
+        station._csms_calls = calls
+
+    return script
+
+
+async def test_a_csms_that_stores_the_report_after_half_a_second_can_still_delete(tmp_path):
+    scenario = shrunk(SCENARIOS["1.6"]["v16.security.delete_certificate"], within=3)
+    hooks = fake_hooks(scenario, "v16", tmp_path)
+    adapter = FakeAdapter(stores_the_report_late(0.5), queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "pass", result.reason
+
+
+def syncs_both_types_and_keeps_central_roots(delay: float, own_answers: list):
+    """A CSMS that asks for both types by itself ``delay`` after the boot, holds what the latest
+    answer for a type said, and deletes nothing it holds as a central system root."""
+
+    async def script(station):
+        correct_calls, correct_reply = station._csms_calls, station.default_reply
+        held: dict[str, set[str]] = {}
+
+        def calls(action, payload):
+            central = held.get(CENTRAL_ROOT, set())
+            if action == "DeleteCertificate":
+                if payload["certificateHashData"]["serialNumber"] in central:
+                    return
+            correct_calls(action, payload)
+            if action == "GetInstalledCertificateIds":
+                answer = json.loads(station.emitted[-1][1])[2]
+                reported = answer.get("certificateHashData", [])
+                held[payload["certificateType"]] = {e["serialNumber"] for e in reported}
+
+        def sync():
+            for certificate_type in (CENTRAL_ROOT, MANUFACTURER_ROOT):
+                calls("GetInstalledCertificateIds", {"certificateType": certificate_type})
+                own_answers.append(json.loads(station.emitted[-1][1])[2]["status"])
+
+        def reply_for(called, sent):
+            if called == "StatusNotification" and sent["connectorId"] == 1:
+                asyncio.get_running_loop().call_later(delay, sync)
+                station.reply_for = correct_reply
+            return correct_reply(called, sent)
+
+        station._csms_calls, station.reply_for = calls, reply_for
+
+    return script
+
+
+@pytest.mark.parametrize(
+    "name", ["delete_certificate", "install_manufacturer_root", "install_central_root"]
+)
+async def test_a_csms_that_lists_both_types_by_itself_passes_and_learns_nothing(name, tmp_path):
+    scenario = shrunk(SCENARIOS["1.6"][f"v16.security.{name}"], within=3)
+    hooks = fake_hooks(scenario, "v16", tmp_path)
+    own_answers: list[str] = []
+    csms = syncs_both_types_and_keeps_central_roots(0.5, own_answers)
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "pass", result.reason
+    assert own_answers == ["NotFound", "NotFound"]
 
 
 def puts_off_the_second_boot(action, payload, reply, seen):

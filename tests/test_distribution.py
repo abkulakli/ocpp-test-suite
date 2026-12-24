@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -36,7 +37,7 @@ PROSE_FILES = [
 # "certificate" is a thing OCPP handles. It stays banned where it words a claim about this tool,
 # and so does every other form of the word. tests/test_nightly.py uses the same pattern.
 BANNED = re.compile(
-    r"certif(?!icates?\b)"
+    r"certif(?!icates?(?:\b|_))"
     r"|certificates?\s+of\s+\w"
     r"|(?:conformance|conformity)[\s-]+certificate"
     r"|certificate-ready"
@@ -156,8 +157,11 @@ def test_the_word_guard_allows_the_noun_certificate_and_nothing_near_it():
         assert not BANNED.search(allowed), allowed
     for allowed in ("a manufacturer root certificate", "Get the installed certificates"):
         assert not BANNED.search(allowed), allowed
+    for allowed in ("v16.security.central_certificate_refused", "install_certificates_twice"):
+        assert not BANNED.search(allowed), allowed
     for claim in (
         "Certified",
+        "certified_station",
         "certification",
         "certifies",
         "we certify",
@@ -361,3 +365,31 @@ def test_docs_say_where_hooks_run_and_that_the_cli_flag_stops_at_two():
     assert "`--security-profile` takes 0 to 2" in profile
     tunnel = (REPO / "docs" / "tunnel.md").read_text()
     assert "inside the container" in " ".join(tunnel.split())
+
+
+# Written in two pieces so that this file does not match itself.
+PEM_HEADER = re.compile(rb"-----BEGIN [A-Z0-9 ]*" + rb"(?:PRIVATE KEY|CERTIFICATE)")
+
+
+def test_no_tracked_file_holds_a_private_key_or_a_certificate():
+    if not (REPO / ".git").exists():
+        pytest.skip("not a git checkout, so there is no list of tracked files")
+    listed = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=True
+    ).stdout
+    tracked = [REPO / name for name in listed.decode().split("\0") if name]
+    assert len(tracked) > 100, "git lists the files of the repository"
+    found = [str(p) for p in tracked if p.is_file() and PEM_HEADER.search(p.read_bytes())]
+    assert found == []
+
+
+def test_the_pem_guard_sees_a_key_and_a_certificate_header():
+    for label in ("PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY", "CERTIFICATE"):
+        assert PEM_HEADER.search(f"-----BEGIN {label}-----".encode()), label
+    assert not PEM_HEADER.search(b"-----BEGIN PUBLIC KEY-----")
+
+
+def test_the_pem_guard_is_skipped_outside_a_git_checkout(tmp_path, monkeypatch):
+    monkeypatch.setitem(globals(), "REPO", tmp_path)
+    with pytest.raises(pytest.skip.Exception, match="not a git checkout"):
+        test_no_tracked_file_holds_a_private_key_or_a_certificate()

@@ -131,7 +131,8 @@ _KNOWN_STATION_ACTIONS = {
     "v16": {
         "BootNotification", "Heartbeat", "StatusNotification", "Authorize", "StartTransaction",
         "StopTransaction", "MeterValues", "DataTransfer", "FirmwareStatusNotification",
-        "DiagnosticsStatusNotification",
+        "DiagnosticsStatusNotification", "LogStatusNotification", "SecurityEventNotification",
+        "SignedFirmwareStatusNotification",
     },
     "v201": {
         "BootNotification", "Heartbeat", "StatusNotification", "Authorize", "TransactionEvent",
@@ -158,6 +159,11 @@ def _station_default_reply(version: str, action: str, payload: dict) -> dict | N
             "CancelReservation": {"status": "Accepted"},
             "SetChargingProfile": {"status": "Accepted"},
             "ClearChargingProfile": {"status": "Accepted"},
+            "InstallCertificate": {"status": "Accepted"},
+            "GetInstalledCertificateIds": {"status": "NotFound"},
+            "DeleteCertificate": {"status": "Accepted"},
+            "GetLog": {"status": "Accepted"},
+            "SignedUpdateFirmware": {"status": "Accepted"},
         }
     else:
         table = {
@@ -200,6 +206,14 @@ def _charging_profile(purpose: str) -> dict:
             "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 16}],
         },
     }
+
+
+#: The first certificate the security scenarios have the station report.
+_CERTIFICATE_HASH = {
+    "hashAlgorithm": "SHA256",
+    "issuerNameHash": "1234567890" * 6 + "1234",
+    "issuerKeyHash": "9876543210" * 6 + "9876",
+}
 
 
 def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
@@ -262,6 +276,31 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
             "ReserveNow": reserve,
             "GetCompositeSchedule": {"connectorId": connector, "duration": 3600},
             "GetDiagnostics": {"location": "ftp://upload.example.invalid/diagnostics"},
+            # Stand-in texts: the repository holds no certificate, key or signature.
+            "InstallCertificate": {
+                "certificateType": param or "ManufacturerRootCertificate",
+                "certificate": "stand-in root certificate",
+            },
+            "GetInstalledCertificateIds": {
+                "certificateType": param or "ManufacturerRootCertificate"
+            },
+            "DeleteCertificate": {
+                "certificateHashData": {**_CERTIFICATE_HASH, "serialNumber": param or "1001"}
+            },
+            "GetLog": {
+                "logType": param or "SecurityLog",
+                "requestId": 41,
+                "log": {"remoteLocation": "ftp://upload.example.invalid/logs"},
+            },
+            "SignedUpdateFirmware": {
+                "requestId": 42,
+                "firmware": {
+                    "location": "https://download.example.invalid/firmware.bin",
+                    "retrieveDateTime": "2020-01-01T00:00:00.000Z",
+                    "signingCertificate": "stand-in signing certificate",
+                    "signature": "stand-in signature",
+                },
+            },
         }
     else:
         payloads = {

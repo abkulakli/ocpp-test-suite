@@ -1,0 +1,45 @@
+id: v16.security.install_manufacturer_root
+title: The CSMS installs a manufacturer root and lists it
+ocpp: "1.6"
+spec_refs: ["1.6S:5.11", "1.6S:5.7", "1.6:4.6"]
+summary: The central system sends InstallCertificate with a manufacturer root, asks which manufacturer roots the station holds, and answers a Heartbeat.
+tags: [remote, security]
+requires: [hooks.install_manufacturer_root, hooks.get_installed_certificates]
+steps:
+  # Until the hook runs, a list the central system asks for by itself reports nothing: entries it
+  # picked up under both types could make it decline a later delete.
+  - set_reply: GetInstalledCertificateIds
+    reply:
+      status: NotFound
+  - include: _fragments/boot.yaml
+  - set_reply: InstallCertificate
+    reply:
+      status: Accepted
+  # Calls the central system makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: install_manufacturer_root
+  - await: InstallCertificate
+    within: 30s
+    match:
+      certificateType: ManufacturerRootCertificate
+      certificate:
+        $not_empty: true
+  # What the station reports when it is asked which certificates it holds (docs/profile.md).
+  - set_reply: GetInstalledCertificateIds
+    reply:
+      status: Accepted
+      certificateHashData:
+        - hashAlgorithm: SHA256
+          issuerNameHash: "1234567890123456789012345678901234567890123456789012345678901234"
+          issuerKeyHash: "9876543210987654321098765432109876543210987654321098765432109876"
+          serialNumber: "1001"
+        - hashAlgorithm: SHA256
+          issuerNameHash: "2468246824682468246824682468246824682468246824682468246824682468"
+          issuerKeyHash: "1357135713571357135713571357135713571357135713571357135713571357"
+          serialNumber: "1002"
+  - trigger: get_installed_certificates
+  - await: GetInstalledCertificateIds
+    within: 30s
+    match:
+      certificateType: ManufacturerRootCertificate
+  - send: Heartbeat

@@ -114,6 +114,23 @@ hooks:
   clear_charging_profile: >-
     curl -fsS -X POST "https://csms.example.com/admin/clear-charging-profile?cp=$OCPP_CP_ID&purpose=TxDefaultProfile"
 
+  # OCPP 1.6 security extension. The simulator does no cryptography, so a test root is enough.
+  install_manufacturer_root: >-
+    curl -fsS -X POST "https://csms.example.com/admin/install-root?cp=$OCPP_CP_ID&type=ManufacturerRootCertificate"
+  install_central_root: >-
+    curl -fsS -X POST "https://csms.example.com/admin/install-root?cp=$OCPP_CP_ID&type=CentralSystemRootCertificate"
+  get_installed_certificates: >-
+    curl -fsS -X POST "https://csms.example.com/admin/installed-certificates?cp=$OCPP_CP_ID&type=ManufacturerRootCertificate"
+  # Names one of the two certificates the station reports (docs/profile.md).
+  delete_certificate: >-
+    curl -fsS -X POST "https://csms.example.com/admin/delete-certificate?cp=$OCPP_CP_ID&serial=1001"
+  get_security_log: >-
+    curl -fsS -X POST "https://csms.example.com/admin/get-log?cp=$OCPP_CP_ID&type=SecurityLog"
+  # Send a retrieve date of now, or at most 3 seconds ahead, and no later install date.
+  signed_update_firmware: >-
+    curl -fsS -X POST https://csms.example.com/admin/signed-update-firmware
+    -d "cp=$OCPP_CP_ID" -d "location=https://download.example.invalid/firmware.bin"
+
   # OCPP 2.0.1 and 2.1 (the 2.1 scenarios use the same hooks)
   request_start: >-
     curl -fsS -X POST https://csms.example.com/admin/request-start
