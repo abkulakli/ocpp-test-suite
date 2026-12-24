@@ -1,8 +1,8 @@
 id: v16.security.security_log
-title: Asked for its security log, the station has both reports answered
+title: The CSMS requests the security log from the station
 ocpp: "1.6"
 spec_refs: ["1.6S:3", "1.6S:5.9", "1.6S:5.14"]
-summary: GetLog reaches the station asking for the security log at a given address, and each of the two status reports the station then sends gets an answer.
+summary: The central system asks for the security log with GetLog, names an address for it and answers both status reports from the station.
 tags: [remote, security, diagnostics]
 requires: [hooks.get_security_log]
 steps:
