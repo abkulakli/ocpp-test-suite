@@ -4,9 +4,11 @@
 #
 #   nightly/hooks/steve.sh <hook name>
 #
-# Inputs from ocpp-test: OCPP_CP_ID, OCPP_CONNECTOR_ID, OCPP_ID_TOKEN, OCPP_TRANSACTION_ID.
+# Inputs from ocpp-test: OCPP_CP_ID, OCPP_CONNECTOR_ID, OCPP_ID_TOKEN, OCPP_TRANSACTION_ID,
+# OCPP_RESERVATION_ID.
 # Inputs from you: STEVE_PASSWORD (required; the password you started the stack with) and
-# STEVE_URL (default http://127.0.0.1:18180/steve).
+# STEVE_URL (default http://127.0.0.1:18180/steve). The charging profile hooks send the profiles
+# nightly/steve/seed.sh stored; STEVE_DEFAULT_PROFILE_PK and STEVE_TX_PROFILE_PK name others.
 #
 # SteVe's API answers after the station has replied, so this script returns once the station
 # answered or the 20 second limit ran out. It exits 1 when SteVe could not send the request
@@ -17,6 +19,33 @@ base=${STEVE_URL:-http://127.0.0.1:18180/steve}
 : "${STEVE_PASSWORD:?export STEVE_PASSWORD (the password the SteVe stack was started with)}"
 cp=${OCPP_CP_ID:?OCPP_CP_ID is set by ocpp-test}
 connector=${OCPP_CONNECTOR_ID:-1}
+
+# The key of the stored charging profile with this description. SteVe has no REST call for it,
+# so this signs in to the admin page and reads the profile list.
+profile_pk() { # description
+  work=$(mktemp -d)
+  curl -sS -m 10 -c "$work/jar" -b "$work/jar" -o "$work/page" "$base/manager/signin" &&
+    token=$(sed -n 's/.*name="_csrf" value="\([^"]*\)".*/\1/p' "$work/page" | head -n 1) &&
+    curl -sS -m 10 -c "$work/jar" -b "$work/jar" -o /dev/null \
+      --data-urlencode "username=admin" --data-urlencode "password=$STEVE_PASSWORD" \
+      --data-urlencode "_csrf=$token" "$base/manager/signin" &&
+    curl -sS -f -m 10 -c "$work/jar" -b "$work/jar" -o "$work/page" \
+      "$base/manager/chargingProfiles/query?description=$1" || true
+  pk=$(sed -n 's/.*chargingProfiles\/details\/\([0-9]*\).*/\1/p' "$work/page" 2>/dev/null | head -n 1)
+  rm -rf "$work"
+  if [ -z "$pk" ]; then
+    echo "steve.sh: no charging profile $1 in SteVe (run nightly/steve/seed.sh)" >&2
+    return 1
+  fi
+  printf '%s' "$pk"
+}
+
+# ReserveNow for a connector until the time `date` makes of the third argument.
+reserve() { # connector lifetime
+  op=ReserveNow
+  expiry=$(date -u -d "$2" +%Y-%m-%dT%H:%M:%S.000Z)
+  body=$(printf '{"chargeBoxIdList":["%s"],"connectorId":%s,"expiry":"%s","idTag":"%s"}' "$cp" "$1" "$expiry" "${OCPP_ID_TOKEN:?no id token}")
+}
 
 case "$hook" in
   remote_start)
@@ -62,9 +91,33 @@ case "$hook" in
     op=TriggerMessage
     body=$(printf '{"chargeBoxIdList":["%s"],"triggerMessage":"Heartbeat"}' "$cp") ;;
   reserve_now)
-    op=ReserveNow
-    expiry=$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%S.000Z)
-    body=$(printf '{"chargeBoxIdList":["%s"],"connectorId":%s,"expiry":"%s","idTag":"%s"}' "$cp" "$connector" "$expiry" "${OCPP_ID_TOKEN:?no id token}") ;;
+    reserve "$connector" '+1 hour' ;;
+  reserve_now_short)
+    reserve "$connector" '+50 seconds' ;;
+  reserve_now_station)
+    reserve 0 '+1 hour' ;;
+  reserve_now_parent)
+    # SteVe puts the parent of the token into the request by itself.
+    reserve "$connector" '+1 hour' ;;
+  cancel_reservation)
+    op=CancelReservation
+    body=$(printf '{"chargeBoxIdList":["%s"],"reservationId":%s}' "$cp" "${OCPP_RESERVATION_ID:?no reservation was made}") ;;
+  set_default_profile)
+    op=SetChargingProfile
+    pk=${STEVE_DEFAULT_PROFILE_PK:-$(profile_pk ots-default-profile)}
+    body=$(printf '{"chargeBoxIdList":["%s"],"chargingProfilePk":%s,"connectorId":%s}' "$cp" "$pk" "$connector") ;;
+  set_transaction_profile)
+    op=SetChargingProfile
+    pk=${STEVE_TX_PROFILE_PK:-$(profile_pk ots-transaction-profile)}
+    body=$(printf '{"chargeBoxIdList":["%s"],"chargingProfilePk":%s,"connectorId":%s,"transactionId":%s}' "$cp" "$pk" "$connector" "${OCPP_TRANSACTION_ID:?no transaction is running}") ;;
+  remote_start_with_profile)
+    op=RemoteStartTransaction
+    pk=${STEVE_TX_PROFILE_PK:-$(profile_pk ots-transaction-profile)}
+    body=$(printf '{"chargeBoxIdList":["%s"],"idTag":"%s","connectorId":%s,"chargingProfilePk":%s}' "$cp" "${OCPP_ID_TOKEN:?no id token}" "$connector" "$pk") ;;
+  clear_charging_profile)
+    op=ClearChargingProfile
+    pk=${STEVE_DEFAULT_PROFILE_PK:-$(profile_pk ots-default-profile)}
+    body=$(printf '{"chargeBoxIdList":["%s"],"filterType":"ChargingProfileId","chargingProfilePk":%s}' "$cp" "$pk") ;;
   get_composite_schedule)
     op=GetCompositeSchedule
     body=$(printf '{"chargeBoxIdList":["%s"],"connectorId":%s,"durationInSeconds":3600}' "$cp" "$connector") ;;

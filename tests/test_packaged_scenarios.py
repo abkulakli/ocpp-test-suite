@@ -21,6 +21,15 @@ from ocpp_test_suite.schemas import known_actions
 REPO = Path(__file__).resolve().parents[1]
 
 V16_IDS = {
+    "v16.reservation.reservation_expired",
+    "v16.reservation.reservation_whole_station",
+    "v16.reservation.reservation_cancelled",
+    "v16.reservation.reservation_cancel_refused",
+    "v16.reservation.reservation_parent_token",
+    "v16.smart_charging.default_profile",
+    "v16.smart_charging.transaction_profile",
+    "v16.smart_charging.remote_start_with_profile",
+    "v16.smart_charging.clear_profile",
     "v16.configuration.read_all_settings",
     "v16.configuration.read_one_setting",
     "v16.configuration.setting_not_supported",
@@ -127,6 +136,14 @@ V16_HOOKS = {
     "trigger_meter_values",
     "trigger_diagnostics_status",
     "trigger_firmware_status",
+    "reserve_now_short",
+    "reserve_now_station",
+    "reserve_now_parent",
+    "cancel_reservation",
+    "set_default_profile",
+    "set_transaction_profile",
+    "remote_start_with_profile",
+    "clear_charging_profile",
 }
 
 ID_TOKENS = ("valid", "invalid", "expired", "blocked", "sibling")
@@ -148,7 +165,7 @@ def covered_refs() -> set[str]:
 
 def test_the_packaged_v16_scenarios_are_exactly_the_documented_ones(v16):
     ids = [s.id for s in v16]
-    assert len(ids) == len(set(ids)) == 76
+    assert len(ids) == len(set(ids)) == 85
     assert set(ids) == V16_IDS
 
 

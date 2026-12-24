@@ -27,7 +27,7 @@ from ocpp_test_suite.adapters import StationSpec
 from ocpp_test_suite.cli import main
 from ocpp_test_suite.executor import Timing, run_scenario
 from ocpp_test_suite.loader import load_scenarios
-from ocpp_test_suite.model import Await
+from ocpp_test_suite.model import Await, Sleep
 from ocpp_test_suite.profile import Profile
 from ocpp_test_suite.runner import packaged_root
 
@@ -36,6 +36,7 @@ VALID = "VALID-TOKEN-1"
 INVALID = "INVALID-TOKEN-1"
 EXPIRED = "EXPIRED-TOKEN-1"
 BLOCKED = "BLOCKED-TOKEN-1"
+SIBLING = "SIBLING-TOKEN-1"
 GARBAGE = {"unexpected": "garbage"}
 HOOK = Path(__file__).parent / "acceptance" / "hooks" / "fake_csms_call.sh"
 
@@ -53,7 +54,13 @@ SCENARIOS = {ocpp: scenarios(ocpp) for ocpp in VERSIONS}
 
 def profile(**hooks: str) -> Profile:
     return Profile(
-        id_tokens={"valid": VALID, "invalid": INVALID, "expired": EXPIRED, "blocked": BLOCKED},
+        id_tokens={
+            "valid": VALID,
+            "invalid": INVALID,
+            "expired": EXPIRED,
+            "blocked": BLOCKED,
+            "sibling": SIBLING,
+        },
         hooks=hooks,
         hooks_timeout=5,
         default_timeout=1,
@@ -470,6 +477,39 @@ def no_answer_to_firmware_status(status: str):
     return broken("FirmwareStatusNotification", lambda r: None, lambda p: p.get("status") == status)
 
 
+def holds_the_reservation(action, payload, reply, seen):
+    """Refuses a transaction on a connector it once saw as Reserved."""
+    reserved = any(p.get("status") == "Reserved" for _, p in seen)
+    if action == "StartTransaction" and reserved:
+        return with_status(reply, "ConcurrentTx")
+    return reply
+
+
+def no_answer_to_available_after_reserved(action, payload, reply, seen):
+    reserved = any(p.get("status") == "Reserved" for _, p in seen)
+    freed = action == "StatusNotification" and payload["status"] == "Available"
+    return None if reserved and freed else reply
+
+
+def profile_changed(action: str, **changes):
+    """``call_changed`` for the fields of the charging profile inside the call."""
+    key = "chargingProfile" if action == "RemoteStartTransaction" else "csChargingProfiles"
+    return call_changed(action, lambda p: {**p, key: {**p[key], **changes}})
+
+
+def profile_without(action: str, field: str):
+    key = "csChargingProfiles"
+    return call_changed(
+        action, lambda p: {**p, key: {k: v for k, v in p[key].items() if k != field}}
+    )
+
+
+LATE_SCHEDULE = {
+    "chargingRateUnit": "A",
+    "chargingSchedulePeriod": [{"startPeriod": 60, "limit": 16}],
+}
+
+
 # (scenario id, how the CSMS breaks the rule) for OCPP 1.6 scenarios that need a trigger hook.
 HOOK_CASES = [
     (
@@ -610,6 +650,148 @@ HOOK_CASES = [
         "v16.remote_trigger.trigger_refused",
         call_changed("TriggerMessage", lambda p: {**p, "requestedMessage": "Heartbeat"}),
     ),
+    (
+        "v16.reservation.reservation_expired",
+        call_changed("ReserveNow", lambda p: {**p, "expiryDate": "2001-01-01T00:00:00.000Z"}),
+    ),
+    (
+        "v16.reservation.reservation_expired",
+        stateful(holds_the_reservation),
+    ),
+    (
+        "v16.reservation.reservation_expired",
+        stateful(no_answer_to_available_after_reserved),
+    ),
+    (
+        "v16.reservation.reservation_whole_station",
+        call_changed("ReserveNow", lambda p: {**p, "connectorId": 1}),
+    ),
+    (
+        "v16.reservation.reservation_whole_station",
+        broken(
+            "StartTransaction", lambda r: with_status(r, "Invalid"), lambda p: "reservationId" in p
+        ),
+    ),
+    (
+        "v16.reservation.reservation_cancelled",
+        call_changed("CancelReservation", lambda p: {"reservationId": p["reservationId"] + 1}),
+    ),
+    (
+        "v16.reservation.reservation_cancelled",
+        stateful(no_answer_to_available_after_reserved),
+    ),
+    (
+        "v16.reservation.reservation_cancel_refused",
+        call_changed("CancelReservation", lambda p: {"reservationId": p["reservationId"] + 1}),
+    ),
+    (
+        "v16.reservation.reservation_cancel_refused",
+        no_answer_after("status", "Rejected"),
+    ),
+    (
+        "v16.reservation.reservation_cancel_refused",
+        after_answer(
+            "status", "Rejected", "StartTransaction", lambda r: with_status(r, "ConcurrentTx")
+        ),
+    ),
+    (
+        "v16.reservation.reservation_parent_token",
+        call_changed("ReserveNow", lambda p: {k: v for k, v in p.items() if k != "parentIdTag"}),
+    ),
+    (
+        "v16.reservation.reservation_parent_token",
+        CsmsBehavior(valid_tokens=(VALID,)),
+    ),
+    (
+        "v16.reservation.reservation_parent_token",
+        CsmsBehavior(parents={}),
+    ),
+    (
+        "v16.reservation.reservation_parent_token",
+        CsmsBehavior(parents={VALID: "PARENT-1", SIBLING: "PARENT-2"}),
+    ),
+    (
+        "v16.reservation.reservation_parent_token",
+        broken("StartTransaction", lambda r: with_status(r, "ConcurrentTx")),
+    ),
+    (
+        "v16.smart_charging.default_profile",
+        profile_changed("SetChargingProfile", chargingProfilePurpose="TxProfile"),
+    ),
+    (
+        "v16.smart_charging.default_profile",
+        profile_changed("SetChargingProfile", transactionId=5),
+    ),
+    (
+        "v16.smart_charging.default_profile",
+        profile_changed("SetChargingProfile", chargingSchedule=LATE_SCHEDULE),
+    ),
+    (
+        "v16.smart_charging.default_profile",
+        call_changed("SetChargingProfile", lambda p: {**p, "connectorId": 2}),
+    ),
+    (
+        "v16.smart_charging.transaction_profile",
+        profile_changed("SetChargingProfile", chargingProfilePurpose="TxDefaultProfile"),
+    ),
+    (
+        "v16.smart_charging.transaction_profile",
+        profile_without("SetChargingProfile", "transactionId"),
+    ),
+    (
+        "v16.smart_charging.transaction_profile",
+        profile_changed("SetChargingProfile", transactionId=999999),
+    ),
+    (
+        "v16.smart_charging.transaction_profile",
+        call_changed("SetChargingProfile", lambda p: {**p, "connectorId": 0}),
+    ),
+    (
+        "v16.smart_charging.transaction_profile",
+        profile_changed("SetChargingProfile", chargingSchedule=LATE_SCHEDULE),
+    ),
+    (
+        "v16.smart_charging.remote_start_with_profile",
+        call_changed(
+            "RemoteStartTransaction",
+            lambda p: {k: v for k, v in p.items() if k != "chargingProfile"},
+        ),
+    ),
+    (
+        "v16.smart_charging.remote_start_with_profile",
+        profile_changed("RemoteStartTransaction", chargingProfilePurpose="TxDefaultProfile"),
+    ),
+    (
+        "v16.smart_charging.remote_start_with_profile",
+        profile_changed("RemoteStartTransaction", transactionId=5),
+    ),
+    (
+        "v16.smart_charging.remote_start_with_profile",
+        broken("StartTransaction", lambda r: with_status(r, "Invalid")),
+    ),
+    (
+        "v16.smart_charging.clear_profile",
+        call_changed("ClearChargingProfile", lambda p: {"id": p["id"] + 1}),
+    ),
+    (
+        "v16.smart_charging.clear_profile",
+        call_changed("ClearChargingProfile", lambda p: {"chargingProfilePurpose": "TxProfile"}),
+    ),
+    (
+        "v16.smart_charging.clear_profile",
+        call_changed("ClearChargingProfile", lambda p: {"connectorId": 2}),
+    ),
+    (
+        "v16.smart_charging.clear_profile",
+        call_changed(
+            "ClearChargingProfile",
+            lambda p: {"chargingProfilePurpose": "TxDefaultProfile", "stackLevel": 9},
+        ),
+    ),
+    (
+        "v16.smart_charging.clear_profile",
+        profile_changed("SetChargingProfile", chargingProfilePurpose="TxProfile"),
+    ),
 ]
 
 
@@ -638,7 +820,7 @@ async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csm
         prof = profile(**fake_hooks(scenario, "v16", queue))
         return await run_scenario(scenario, adapter, spec("1.6"), prof, False, timing=FAST)
 
-    correct = await run(scenario, CsmsBehavior(), tmp_path / "correct")
+    correct = await run(quick(scenario), CsmsBehavior(), tmp_path / "correct")
     assert correct.status == "pass", correct.reason
     # A wrong call never matches, so the broken run would sit out the whole ``within``.
     result = await run(shrunk(scenario, within=3), csms, tmp_path / "broken")
@@ -655,11 +837,22 @@ def hook_scenarios(ocpp: str) -> list[str]:
     return sorted(out)
 
 
+def quick(scenario):
+    """The same scenario without the real wait for a reservation to expire."""
+    steps = tuple(
+        dataclasses.replace(step, seconds=0.05)
+        if isinstance(step, Sleep) and step.seconds > 10
+        else step
+        for step in scenario.steps
+    )
+    return dataclasses.replace(scenario, steps=steps)
+
+
 def shrunk(scenario, within: float = 0.3):
     """The same scenario with short waits, so a missing CSMS call fails in a blink."""
     steps = tuple(
         dataclasses.replace(step, within=within) if isinstance(step, Await) else step
-        for step in scenario.steps
+        for step in quick(scenario).steps
     )
     return dataclasses.replace(scenario, steps=steps)
 
@@ -684,7 +877,7 @@ async def test_a_hook_scenario_fails_when_the_csms_never_makes_the_call(ocpp, sc
     [(o, i) for o in VERSIONS for i in hook_scenarios(o)],
 )
 async def test_a_hook_scenario_passes_when_the_csms_makes_the_call(ocpp, scenario_id, tmp_path):
-    scenario = SCENARIOS[ocpp][scenario_id]
+    scenario = quick(SCENARIOS[ocpp][scenario_id])
     hooks = fake_hooks(scenario, VERSION_DIR[ocpp], tmp_path)
     adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
     result = await run_scenario(scenario, adapter, spec(ocpp), profile(**hooks), False, timing=FAST)
@@ -704,6 +897,12 @@ OTHER_PARAM = {
     "all": "HeartbeatInterval",
     "HeartbeatInterval": "OtherSetting",
     "99": "1",
+    "short": "",
+    "station": "",
+    "parent": "",
+    "profile": "",
+    "TxDefaultProfile": "TxProfile",
+    "TxProfile": "TxDefaultProfile",
     "Full": "Differential",
     "Differential": "Full",
     "MeterValues": "Heartbeat",
@@ -759,6 +958,58 @@ async def test_a_hook_scenario_fails_when_the_csms_calls_with_the_wrong_target(
     adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
     result = await run_scenario(scenario, adapter, spec(ocpp), profile(**hooks), False, timing=FAST)
     assert result.status == "fail", (scenario_id, result.reason)
+
+
+#: Every way the protocol lets a CSMS name the default profile it wants gone.
+CLEARED_BY = [
+    {"id": 7},
+    {"id": 7, "connectorId": 9, "stackLevel": 9},
+    {},
+    {"chargingProfilePurpose": "TxDefaultProfile"},
+    {"connectorId": 1},
+    {"stackLevel": 2},
+    {"connectorId": 1, "chargingProfilePurpose": "TxDefaultProfile", "stackLevel": 2},
+]
+
+
+@pytest.mark.parametrize("criteria", CLEARED_BY)
+async def test_every_way_of_naming_the_profile_to_clear_passes(criteria, tmp_path):
+    scenario = SCENARIOS["1.6"]["v16.smart_charging.clear_profile"]
+    hooks = fake_hooks(scenario, "v16", tmp_path)
+    csms = call_changed("ClearChargingProfile", lambda p: criteria)
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "pass", result.reason
+
+
+async def test_a_default_profile_for_connector_0_can_be_set_and_cleared_there(tmp_path):
+    async def on_connector_0(station):
+        correct = station._csms_calls
+
+        def calls(action, payload):
+            if action == "SetChargingProfile":
+                payload = {**payload, "connectorId": 0}
+            if action == "ClearChargingProfile":
+                payload = {"connectorId": 0}
+            correct(action, payload)
+
+        station._csms_calls = calls
+
+    for name in ("default_profile", "clear_profile"):
+        scenario = SCENARIOS["1.6"][f"v16.smart_charging.{name}"]
+        queue = tmp_path / name
+        queue.mkdir()
+        adapter = FakeAdapter(on_connector_0, queue_dir=queue)
+        prof = profile(**fake_hooks(scenario, "v16", queue))
+        result = await run_scenario(scenario, adapter, spec("1.6"), prof, False, timing=FAST)
+        assert result.status == "pass", result.reason
+
+
+def test_the_expiry_scenario_waits_out_the_longest_reservation_its_hook_allows():
+    scenario = SCENARIOS["1.6"]["v16.reservation.reservation_expired"]
+    assert 60 in [s.seconds for s in scenario.steps if isinstance(s, Sleep)]
 
 
 def calls_on_its_own(action: str, payload: dict, delay: float):

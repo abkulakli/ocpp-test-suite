@@ -7,6 +7,7 @@ import os
 import re
 import stat
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -117,7 +118,14 @@ CIT_ENV = {
     "OCPP_ID_TOKEN": "A1B2C3D4",
     "OCPP_TRANSACTION_ID": "tx-1",
 }
-STEVE_ENV = {**CIT_ENV, "STEVE_PASSWORD": "pw", "OCPP_TRANSACTION_ID": "42"}
+STEVE_ENV = {
+    **CIT_ENV,
+    "STEVE_PASSWORD": "pw",
+    "OCPP_TRANSACTION_ID": "42",
+    "OCPP_RESERVATION_ID": "7",
+    "STEVE_DEFAULT_PROFILE_PK": "11",
+    "STEVE_TX_PROFILE_PK": "12",
+}
 STEVE_OK = '{"successResponses":[{"chargeBoxId":"CP1","response":{"status":"Accepted"}}]}'
 
 
@@ -240,6 +248,18 @@ def test_citrineos_stop_hook_needs_a_transaction_and_an_unknown_hook_is_refused(
          {"chargeBoxIdList": ["CP1"], "triggerMessage": "DiagnosticsStatusNotification"}),
         ("trigger_firmware_status", "TriggerMessage",
          {"chargeBoxIdList": ["CP1"], "triggerMessage": "FirmwareStatusNotification"}),
+        ("cancel_reservation", "CancelReservation",
+         {"chargeBoxIdList": ["CP1"], "reservationId": 7}),
+        ("set_default_profile", "SetChargingProfile",
+         {"chargeBoxIdList": ["CP1"], "chargingProfilePk": 11, "connectorId": 3}),
+        ("set_transaction_profile", "SetChargingProfile",
+         {"chargeBoxIdList": ["CP1"], "chargingProfilePk": 12, "connectorId": 3,
+          "transactionId": 42}),
+        ("remote_start_with_profile", "RemoteStartTransaction",
+         {"chargeBoxIdList": ["CP1"], "idTag": "A1B2C3D4", "connectorId": 3,
+          "chargingProfilePk": 12}),
+        ("clear_charging_profile", "ClearChargingProfile",
+         {"chargeBoxIdList": ["CP1"], "filterType": "ChargingProfileId", "chargingProfilePk": 11}),
     ],
 )  # fmt: skip
 def test_steve_hooks_send_the_documented_request(fake_curl, hook, op, expected):
@@ -248,6 +268,33 @@ def test_steve_hooks_send_the_documented_request(fake_curl, hook, op, expected):
     assert _url(args) == f"http://127.0.0.1:18180/steve/api/v1/operations/{op}"
     assert _body(args) == expected
     assert args[args.index("-u") + 1] == "admin:pw"
+
+
+@pytest.mark.parametrize(
+    ("hook", "connector", "seconds"),
+    [
+        ("reserve_now", 3, 3600),
+        ("reserve_now_short", 3, 50),
+        ("reserve_now_station", 0, 3600),
+        ("reserve_now_parent", 3, 3600),
+    ],
+)
+def test_steve_reservation_hooks_name_a_connector_and_an_expiry(
+    fake_curl, hook, connector, seconds
+):
+    done, args = fake_curl(CSMS["steve"][1], hook, STEVE_ENV, body=STEVE_OK)
+    assert done.returncode == 0, done.stderr
+    body = _body(args)
+    assert body["connectorId"] == connector and body["idTag"] == "A1B2C3D4"
+    expiry = datetime.fromisoformat(body["expiry"].replace(".000Z", "+00:00"))
+    assert seconds - 10 < (expiry - datetime.now(timezone.utc)).total_seconds() <= seconds
+
+
+def test_steve_profile_hook_says_so_when_the_profile_is_not_stored(fake_curl):
+    env = {**STEVE_ENV, "STEVE_DEFAULT_PROFILE_PK": ""}
+    done, _ = fake_curl(CSMS["steve"][1], "set_default_profile", env, body="<html></html>")
+    assert done.returncode != 0
+    assert "seed.sh" in done.stderr
 
 
 def test_steve_change_configuration_sets_a_predefined_key(fake_curl):

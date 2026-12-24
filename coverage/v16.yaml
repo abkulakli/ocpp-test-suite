@@ -8,6 +8,8 @@
 # requirement that binds only the charging station is never cited, however the scenario's traffic
 # looks to the CSMS.
 requirements:
+  "1.6:3.10": {}
+  "1.6:3.13.1": {}
   "1.6:4.1": {}
   "1.6:4.2": {}
   "1.6:4.2.1": {}
@@ -19,11 +21,11 @@ requirements:
   "1.6:4.8": {}
   "1.6:4.9": {}
   "1.6:4.10": {}
-  "1.6:5.1": {status: planned}
+  "1.6:5.1": {}
   "1.6:5.2": {status: planned}
   "1.6:5.3": {}
   "1.6:5.4": {status: planned}
-  "1.6:5.5": {status: planned}
+  "1.6:5.5": {}
   "1.6:5.6": {status: planned}
   "1.6:5.7": {status: planned}
   "1.6:5.8": {}
@@ -31,19 +33,21 @@ requirements:
   "1.6:5.10": {status: planned}
   "1.6:5.11": {}
   "1.6:5.12": {}
-  "1.6:5.13": {status: planned}
+  "1.6:5.13": {}
   "1.6:5.14": {}
   "1.6:5.15": {status: planned}
-  "1.6:5.16": {status: planned}
+  "1.6:5.16": {}
   "1.6:5.16.1": {status: planned}
-  "1.6:5.16.2": {status: planned}
-  "1.6:5.16.3": {status: planned}
-  "1.6:5.16.4": {status: planned}
+  "1.6:5.16.2": {}
+  "1.6:5.16.3": {}
+  "1.6:5.16.4": {}
   "1.6:5.17": {}
   "1.6:5.18": {status: planned}
   "1.6:5.19": {status: planned}
   "1.6:7.1": {}
   "1.6:7.2": {}
+  "1.6:7.8": {}
+  "1.6:7.13": {}
   "1.6J:3.1": {status: planned}
   "1.6J:3.1.1": {status: planned}
   "1.6J:3.1.2": {status: planned}

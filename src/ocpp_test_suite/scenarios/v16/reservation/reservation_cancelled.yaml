@@ -1,0 +1,35 @@
+id: v16.reservation.reservation_cancelled
+title: The CSMS cancels a reservation
+ocpp: "1.6"
+spec_refs: ["1.6:5.13", "1.6:5.1", "1.6:4.9", "1.6:4.6"]
+summary: The central system reserves the connector, then sends CancelReservation with the id of that reservation and answers the report that the connector is free and a Heartbeat.
+tags: [remote, reservation]
+requires: [id_token.valid, hooks.reserve_now, hooks.cancel_reservation]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ReserveNow
+    reply:
+      status: Accepted
+  - trigger: reserve_now
+  - await: ReserveNow
+    within: 30s
+    match:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{id_token.valid}}"
+      expiryDate:
+        $future: true
+  - capture:
+      reservation_id: $.reservationId
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Reserved, timestamp: "{{now}}"}
+  - set_reply: CancelReservation
+    reply:
+      status: Accepted
+  - trigger: cancel_reservation
+  - await: CancelReservation
+    within: 30s
+    match:
+      reservationId: "{{reservation_id}}"
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}
+  - send: Heartbeat

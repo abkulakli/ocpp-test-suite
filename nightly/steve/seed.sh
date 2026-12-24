@@ -1,14 +1,18 @@
 #!/bin/sh
-# Register the test charge point and the identifier tokens in a running SteVe.
+# Register the test charge point, the identifier tokens and the charging profiles in a running SteVe.
 # SteVe refuses a charge point it does not know, and it has no REST call to add one, so the
 # charge point goes in through the admin page's own form (sign in, read the form's CSRF token,
 # post it). The tokens go in through the REST API: the valid one, OTS-EXPIRED-01 (its expiry
 # date passes a few seconds after it is added) and OTS-BLOCKED-01 (allowed no transaction).
+# The valid token and OTS-SIBLING-01 get the parent OTS-PARENT-01, for the group reservation.
+# The two charging profiles the hooks send (SteVe has no REST call for them either) go in
+# through the admin page's form.
 #
 #   STEVE_PASSWORD=... nightly/steve/seed.sh [charge point id] [valid token]
 #
 # Defaults: charge point OTSTEVE01, token OTS-VALID-01. Safe to run twice: an existing
-# charge point or token is left alone. STEVE_URL defaults to http://127.0.0.1:18180/steve.
+# charge point, token or profile is left alone, except that the valid token and the sibling
+# are given their parent again. STEVE_URL defaults to http://127.0.0.1:18180/steve.
 set -eu
 cp=${1:-OTSTEVE01}
 token=${2:-OTS-VALID-01}
@@ -77,6 +81,27 @@ add_tag() { # token json-fields
   exit 1
 }
 
+# The primary key of a token, empty when SteVe does not have it.
+tag_pk() { # token
+  curl -sS -f -m 15 -u "admin:$STEVE_PASSWORD" "$base/api/v1/ocppTags?idTag=$1" |
+    python3 -I -c 'import json, sys
+print(next((t["ocppTagPk"] for t in json.load(sys.stdin) if t["idTag"] == sys.argv[1]), ""))' "$1"
+}
+
+set_parent() { # token parent
+  pk=$(tag_pk "$1")
+  code=$(curl -sS -m 15 -o "$dir/tag.json" -w '%{http_code}' -u "admin:$STEVE_PASSWORD" -X PUT \
+    -H 'Content-Type: application/json' \
+    -d "{\"idTag\":\"$1\",\"parentIdTag\":\"$2\",\"maxActiveTransactionCount\":100,\"note\":\"ocpp-test-suite end-to-end run\"}" \
+    "$base/api/v1/ocppTags/$pk")
+  if [ "$code" != 200 ]; then
+    echo "seed.sh: giving the token $1 a parent answered $code:" >&2
+    cat "$dir/tag.json" >&2
+    echo >&2
+    exit 1
+  fi
+}
+
 # maxActiveTransactionCount is raised so a transaction left open by a failed run does not
 # make SteVe refuse the token in the next one.
 add_tag "$token" '"maxActiveTransactionCount":100'
@@ -85,5 +110,36 @@ expiry=$(python3 -I -c 'from datetime import datetime, timedelta, timezone
 print((datetime.now(timezone.utc) + timedelta(seconds=5)).strftime("%Y-%m-%dT%H:%M:%S"))')
 add_tag OTS-EXPIRED-01 "\"maxActiveTransactionCount\":100,\"expiryDate\":\"$expiry\""
 add_tag OTS-BLOCKED-01 '"maxActiveTransactionCount":0'
+add_tag OTS-PARENT-01 '"maxActiveTransactionCount":100'
+add_tag OTS-SIBLING-01 '"maxActiveTransactionCount":100'
+set_parent "$token" OTS-PARENT-01
+set_parent OTS-SIBLING-01 OTS-PARENT-01
+
+# A profile is found again by its description, which steve.sh looks up too.
+add_profile() { # description purpose
+  curl -sS -f -m 15 -c "$jar" -b "$jar" -o "$dir/profiles.html" \
+    "$base/manager/chargingProfiles/query?description=$1"
+  if grep -q 'chargingProfiles/details/' "$dir/profiles.html"; then
+    echo "charging profile $1 exists already"
+    return
+  fi
+  curl -sS -f -m 15 -c "$jar" -b "$jar" -o "$dir/profile.html" "$base/manager/chargingProfiles/add"
+  code=$(curl -sS -m 15 -c "$jar" -b "$jar" -o "$dir/profile-result.html" -w '%{http_code}' \
+    --data-urlencode "description=$1" --data-urlencode "stackLevel=0" \
+    --data-urlencode "chargingProfilePurpose=$2" --data-urlencode "chargingProfileKind=RELATIVE" \
+    --data-urlencode "chargingRateUnit=A" \
+    --data-urlencode "schedulePeriods[0].startPeriodInSeconds=0" \
+    --data-urlencode "schedulePeriods[0].powerLimit=16" \
+    --data-urlencode "add=Add" \
+    --data-urlencode "_csrf=$(csrf "$dir/profile.html" '')" "$base/manager/chargingProfiles/add")
+  if [ "$code" != 302 ]; then
+    echo "seed.sh: adding the charging profile $1 answered $code" >&2
+    exit 1
+  fi
+  echo "charging profile $1 added"
+}
+
+add_profile ots-default-profile TX_DEFAULT_PROFILE
+add_profile ots-transaction-profile TX_PROFILE
 # Wait until the expiry date above has passed, so the run can start right away.
 sleep 6

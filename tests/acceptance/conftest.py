@@ -17,6 +17,8 @@ Contracts these specs pin for the code that comes later:
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from click.testing import CliRunner
 from common import CP_ID, CSMS_URL, OCPP, RunResult, write_profile
@@ -32,6 +34,13 @@ def run(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)  # so "no profile" really means no ocpp-test.yaml in the cwd
     queue_dir = tmp_path / "csms-queue"
     queue_dir.mkdir()
+    # reservation_expired waits 60 s for a reservation to run out; the fake CSMS needs no wait.
+    real_sleep = asyncio.sleep
+
+    async def capped_sleep(delay, *args, **kwargs):
+        return await real_sleep(0.05 if delay == 60 else delay, *args, **kwargs)
+
+    monkeypatch.setattr(asyncio, "sleep", capped_sleep)
     original = adapters.load_adapter
 
     def invoke(
