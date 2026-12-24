@@ -144,6 +144,12 @@ OCPP 1.6:
 | `trigger_meter_values` | TriggerMessage asking for MeterValues |
 | `trigger_diagnostics_status` | TriggerMessage asking for a DiagnosticsStatusNotification |
 | `trigger_firmware_status` | TriggerMessage asking for a FirmwareStatusNotification |
+| `install_manufacturer_root` | InstallCertificate for the type `ManufacturerRootCertificate`, with a PEM certificate |
+| `install_central_root` | InstallCertificate for the type `CentralSystemRootCertificate`, with a PEM certificate |
+| `get_installed_certificates` | The request for the installed certificates (section 5.7 of the security extension), for the type `ManufacturerRootCertificate` |
+| `delete_certificate` | DeleteCertificate for one of the certificates the station reported ([hash data](#certificates-and-signed-firmware)) |
+| `get_security_log` | GetLog for the `SecurityLog` with an upload location |
+| `signed_update_firmware` | SignedUpdateFirmware with a download location, a signing certificate, a signature and a retrieve date of now, or at most 3 seconds ahead |
 
 OCPP 2.0.1 and 2.1 (the OCPP 2.1 scenarios use the same hooks, so one profile serves both when the commands do not depend on the version):
 
@@ -168,6 +174,25 @@ OCPP 2.0.1 and 2.1 (the OCPP 2.1 scenarios use the same hooks, so one profile se
 | `get_log` | GetLog with an upload location |
 
 The two OCPP 2.0.1 and 2.1 reset hooks may send either reset type. The OCPP 1.6 reset hooks send the type their name says.
+
+### Certificates and signed firmware
+
+These scenarios use the messages of the OCPP 1.6 security extension. The simulator does no cryptography: it reads no certificate and verifies no signature or chain. The scenarios check the messages your CSMS sends and how it answers the station. A certificate or a key that your CSMS needs for a hook is yours to make; a test root made for the occasion is enough.
+
+When the CSMS asks which certificates the station holds, the station reports these two, whatever type was asked for:
+
+| Field | First | Second |
+| --- | --- | --- |
+| `hashAlgorithm` | `SHA256` | `SHA256` |
+| `issuerNameHash` | `1234567890123456789012345678901234567890123456789012345678901234` | `2468246824682468246824682468246824682468246824682468246824682468` |
+| `issuerKeyHash` | `9876543210987654321098765432109876543210987654321098765432109876` | `1357135713571357135713571357135713571357135713571357135713571357` |
+| `serialNumber` | `1001` | `1002` |
+
+The `delete_certificate` hook may name either one. All four fields must come from the same entry. A CSMS that only deletes what it has stored from a report gets the report in the same scenario, because `get_installed_certificates` runs first. A CSMS that keeps a record of deleted certificates must accept them again when the station reports them in a later run.
+
+Ask for the manufacturer roots only in `get_installed_certificates`. A request for the central system roots as well would get the same two entries back under that type, and your CSMS may then decline to delete one of them. `v16.security.install_central_root` accepts either type in this request.
+
+`v16.security.signed_firmware` and `v16.security.signed_firmware_bad_signature` start the download three seconds after the request. Send no install date, or one that is just as close: a station waits for a later one.
 
 ### Unlock during a transaction
 

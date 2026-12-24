@@ -53,6 +53,16 @@ HOOKS = {
         "trigger_meter_values": ("TriggerMessage", "MeterValues"),
         "trigger_diagnostics_status": ("TriggerMessage", "DiagnosticsStatusNotification"),
         "trigger_firmware_status": ("TriggerMessage", "FirmwareStatusNotification"),
+        "install_manufacturer_root": ("InstallCertificate", "ManufacturerRootCertificate"),
+        "install_central_root": ("InstallCertificate", "CentralSystemRootCertificate"),
+        "get_installed_certificates": (
+            "GetInstalledCertificateIds",
+            "ManufacturerRootCertificate",
+        ),
+        # The parameter is the serial number of the certificate to delete.
+        "delete_certificate": ("DeleteCertificate", "1001"),
+        "get_security_log": ("GetLog", "SecurityLog"),
+        "signed_update_firmware": ("SignedUpdateFirmware", ""),
     },
     "v201": {
         "request_start": ("RequestStartTransaction", ""),
@@ -79,7 +89,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 85, "v201": 35, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 35, "v21": 35}
 
 
 @dataclass

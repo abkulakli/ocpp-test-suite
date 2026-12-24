@@ -1,0 +1,26 @@
+id: v16.security.central_certificate_refused
+title: The station refuses a central system root
+ocpp: "1.6"
+spec_refs: ["1.6S:5.11", "1.6S:3", "1.6S:5.16", "1.6:4.6"]
+summary: After the station answers InstallCertificate with Rejected, the central system answers its security event and a Heartbeat.
+tags: [remote, security]
+requires: [hooks.install_central_root]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: InstallCertificate
+    reply:
+      status: Rejected
+  # Calls the central system makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: install_central_root
+  - await: InstallCertificate
+    within: 30s
+    match:
+      certificateType: CentralSystemRootCertificate
+  # The protocol names no event for a refused installation; this is the nearest one it lists.
+  - send: SecurityEventNotification
+    payload:
+      type: InvalidCentralSystemCertificate
+      timestamp: "{{now}}"
+      techInfo: The offered root was refused
+  - send: Heartbeat

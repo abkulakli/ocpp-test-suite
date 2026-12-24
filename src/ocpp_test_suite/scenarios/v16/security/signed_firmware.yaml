@@ -1,0 +1,80 @@
+id: v16.security.signed_firmware
+title: A signed firmware update is installed
+ocpp: "1.6"
+spec_refs: ["1.6S:4", "1.6S:5.21", "1.6S:5.20", "1.6S:5.16", "1.6:4.2"]
+summary: The central system sends SignedUpdateFirmware with a location, a signing certificate and a signature, answers each progress report and security event, and accepts the station again after its reboot.
+tags: [remote, security, firmware]
+requires: [hooks.signed_update_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: SignedUpdateFirmware
+    reply:
+      status: Accepted
+  # Calls the central system makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: signed_update_firmware
+  # The suite checks that these fields are filled in; it verifies no signature.
+  - await: SignedUpdateFirmware
+    within: 30s
+    match:
+      firmware:
+        location:
+          $not_empty: true
+        signingCertificate:
+          $not_empty: true
+        signature:
+          $not_empty: true
+  - capture:
+      request_id: $.requestId
+  # A retrieve date a few seconds ahead has passed before the station starts to download.
+  - sleep: 3s
+  - send: SignedFirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{request_id}}"
+  - sleep: 1s
+  - send: SignedFirmwareStatusNotification
+    payload:
+      status: Downloaded
+      requestId: "{{request_id}}"
+  - send: SignedFirmwareStatusNotification
+    payload:
+      status: SignatureVerified
+      requestId: "{{request_id}}"
+  - send: SignedFirmwareStatusNotification
+    payload:
+      status: Installing
+      requestId: "{{request_id}}"
+  - send: SignedFirmwareStatusNotification
+    payload:
+      status: InstallRebooting
+      requestId: "{{request_id}}"
+  # The station reboots into the new firmware.
+  - disconnect: true
+  - sleep: 2s
+  - reconnect: true
+  - send: BootNotification
+    resend_while_pending: true
+    payload:
+      chargePointVendor: "{{station.vendor}}"
+      chargePointModel: "{{station.model}}"
+      chargePointSerialNumber: "{{station.serial}}"
+    expect:
+      match:
+        status: "{{profile.expected_boot_status}}"
+  - send: SecurityEventNotification
+    payload:
+      type: StartupOfTheDevice
+      timestamp: "{{now}}"
+  - send: StatusNotification
+    payload: {connectorId: 0, errorCode: NoError, status: Available, timestamp: "{{now}}"}
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}
+  - send: SignedFirmwareStatusNotification
+    payload:
+      status: Installed
+      requestId: "{{request_id}}"
+  - send: SecurityEventNotification
+    payload:
+      type: FirmwareUpdated
+      timestamp: "{{now}}"

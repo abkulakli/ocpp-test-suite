@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -361,3 +362,23 @@ def test_docs_say_where_hooks_run_and_that_the_cli_flag_stops_at_two():
     assert "`--security-profile` takes 0 to 2" in profile
     tunnel = (REPO / "docs" / "tunnel.md").read_text()
     assert "inside the container" in " ".join(tunnel.split())
+
+
+# Written in two pieces so that this file does not match itself.
+PEM_HEADER = re.compile(rb"-----BEGIN [A-Z0-9 ]*" + rb"(?:PRIVATE KEY|CERTIFICATE)")
+
+
+def test_no_tracked_file_holds_a_private_key_or_a_certificate():
+    listed = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=True
+    ).stdout
+    tracked = [REPO / name for name in listed.decode().split("\0") if name]
+    assert len(tracked) > 100, "git lists the files of the repository"
+    found = [str(p) for p in tracked if p.is_file() and PEM_HEADER.search(p.read_bytes())]
+    assert found == []
+
+
+def test_the_pem_guard_sees_a_key_and_a_certificate_header():
+    for label in ("PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY", "CERTIFICATE"):
+        assert PEM_HEADER.search(f"-----BEGIN {label}-----".encode()), label
+    assert not PEM_HEADER.search(b"-----BEGIN PUBLIC KEY-----")

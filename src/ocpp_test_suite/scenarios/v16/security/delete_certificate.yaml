@@ -1,0 +1,48 @@
+id: v16.security.delete_certificate
+title: The CSMS deletes a certificate the station reported
+ocpp: "1.6"
+spec_refs: ["1.6S:5.7", "1.6S:5.3", "1.6:4.6"]
+summary: The central system asks for the manufacturer roots, sends DeleteCertificate with the exact hash data of one the station reported, and answers a Heartbeat.
+tags: [remote, security]
+requires: [hooks.get_installed_certificates, hooks.delete_certificate]
+steps:
+  - include: _fragments/boot.yaml
+  # What the station reports when it is asked which certificates it holds (docs/profile.md).
+  - set_reply: GetInstalledCertificateIds
+    reply:
+      status: Accepted
+      certificateHashData:
+        - hashAlgorithm: SHA256
+          issuerNameHash: "1234567890123456789012345678901234567890123456789012345678901234"
+          issuerKeyHash: "9876543210987654321098765432109876543210987654321098765432109876"
+          serialNumber: "1001"
+        - hashAlgorithm: SHA256
+          issuerNameHash: "2468246824682468246824682468246824682468246824682468246824682468"
+          issuerKeyHash: "1357135713571357135713571357135713571357135713571357135713571357"
+          serialNumber: "1002"
+  - set_reply: DeleteCertificate
+    reply:
+      status: Accepted
+  # Calls the central system makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: get_installed_certificates
+  - await: GetInstalledCertificateIds
+    within: 30s
+    match:
+      certificateType: ManufacturerRootCertificate
+  - trigger: delete_certificate
+  # All four fields must come from the same reported certificate, the algorithm included.
+  - await: DeleteCertificate
+    within: 30s
+    match:
+      certificateHashData:
+        $any_of:
+          - hashAlgorithm: SHA256
+            issuerNameHash: "1234567890123456789012345678901234567890123456789012345678901234"
+            issuerKeyHash: "9876543210987654321098765432109876543210987654321098765432109876"
+            serialNumber: "1001"
+          - hashAlgorithm: SHA256
+            issuerNameHash: "2468246824682468246824682468246824682468246824682468246824682468"
+            issuerKeyHash: "1357135713571357135713571357135713571357135713571357135713571357"
+            serialNumber: "1002"
+  - send: Heartbeat

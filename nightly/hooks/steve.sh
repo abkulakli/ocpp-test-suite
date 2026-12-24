@@ -20,9 +20,9 @@ base=${STEVE_URL:-http://127.0.0.1:18180/steve}
 cp=${OCPP_CP_ID:?OCPP_CP_ID is set by ocpp-test}
 connector=${OCPP_CONNECTOR_ID:-1}
 
-# The key of the stored charging profile with this description. SteVe has no REST call for it,
-# so this signs in to the admin page and reads the profile list.
-profile_pk() { # description
+# Signs in to the admin page, for the things SteVe has no REST call for. The session is kept in
+# a new folder, $work, which goes when the calling subshell ends.
+sign_in() {
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   curl -sS -m 10 -c "$work/jar" -b "$work/jar" -o "$work/page" "$base/manager/signin" || {
@@ -39,6 +39,11 @@ profile_pk() { # description
       echo "steve.sh: sign-in to $base was refused (wrong STEVE_PASSWORD?)" >&2
       return 1 ;;
   esac
+}
+
+# The key of the stored charging profile with this description, read from the profile list.
+profile_pk() { # description
+  sign_in || return 1
   curl -sS -f -m 10 -c "$work/jar" -b "$work/jar" -o "$work/page" \
     "$base/manager/chargingProfiles/query?description=$1" || {
     echo "steve.sh: could not read the charging profiles from $base" >&2
@@ -52,12 +57,84 @@ profile_pk() { # description
   printf '%s' "$pk"
 }
 
+# SteVe deletes by the key it gave the certificate when the station reported it: the newest row
+# of this charge point with the serial number 1001, the first one the suite's station reports.
+installed_pk() (
+  sign_in
+  curl -sS -f -m 10 -c "$work/jar" -b "$work/jar" -o "$work/page" \
+    "$base/manager/certificates/installed?chargeBoxId=$cp" || {
+    echo "steve.sh: could not read the installed certificates from $base" >&2
+    exit 1
+  }
+  python3 -I - "$work/page" "$cp" <<'PY'
+import re, sys
+
+page, cp = sys.argv[1:3]
+rows = re.findall(r"<tr>(.*?)</tr>", open(page, encoding="utf-8").read(), re.DOTALL)
+keys = [
+    int(key)
+    for row in rows
+    if re.search(r"<td>\s*1001\s*</td>", row)
+    for key in re.findall(rf"/certificates/installed/{re.escape(cp)}/delete/(\d+)", row)
+]
+if not keys:
+    sys.exit("steve.sh: SteVe holds no reported certificate 1001 (run get_installed_certificates first)")
+print(max(keys))
+PY
+)
+
 # ReserveNow for a connector until the time `date` makes of the second argument.
 reserve() { # connector lifetime
   op=ReserveNow
   expiry=$(date -u -d "$2" +%Y-%m-%dT%H:%M:%S.000Z)
   body=$(printf '{"chargeBoxIdList":["%s"],"connectorId":%s,"expiry":"%s","idTag":"%s"}' "$cp" "$1" "$expiry" "${OCPP_ID_TOKEN:?no id token}")
 }
+
+# A self-signed root and its key in a new folder, made for this one request. The caller is a
+# subshell, so the folder goes when it ends.
+throwaway_root() {
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/O=OpenOCPPTest/CN=OCPP test root" \
+    -keyout "$work/key" -out "$work/root" 2>/dev/null || {
+    echo "steve.sh: openssl could not make a root" >&2
+    return 1
+  }
+}
+
+# The InstallCertificate request that carries a throwaway root as this type.
+install_root() ( # type
+  throwaway_root
+  python3 -I - "$cp" "$1" "$work/root" <<'PY'
+import json, sys
+
+cp, kind, root = sys.argv[1:4]
+print(json.dumps({"chargeBoxIdList": [cp], "certificateType": kind, "certificate": open(root).read()}))
+PY
+)
+
+# The SignedUpdateFirmware request: the throwaway root signs a stand-in image and goes along as
+# the signing certificate. The station downloads nothing and verifies nothing.
+signed_update() (
+  throwaway_root
+  printf 'stand-in firmware image\n' >"$work/image"
+  openssl dgst -sha256 -sigopt rsa_padding_mode:pss -sign "$work/key" -out "$work/signature" "$work/image" || {
+    echo "steve.sh: openssl could not sign" >&2
+    exit 1
+  }
+  python3 -I - "$cp" "$work/root" "$work/signature" "$(date -u -d '+2 seconds' +%Y-%m-%dT%H:%M:%S.000Z)" <<'PY'
+import base64, json, sys
+
+cp, root, signature, retrieve = sys.argv[1:5]
+print(json.dumps({
+    "chargeBoxIdList": [cp],
+    "location": "https://download.example.invalid/firmware.bin",
+    "retrieveDateTime": retrieve,
+    "signingCertificate": open(root).read(),
+    "signature": base64.b64encode(open(signature, "rb").read()).decode(),
+}))
+PY
+)
 
 case "$hook" in
   remote_start)
@@ -164,6 +241,25 @@ case "$hook" in
   trigger_firmware_status)
     op=TriggerMessage
     body=$(printf '{"chargeBoxIdList":["%s"],"triggerMessage":"FirmwareStatusNotification"}' "$cp") ;;
+  install_manufacturer_root)
+    op=InstallCertificate
+    body=$(install_root ManufacturerRootCertificate) ;;
+  install_central_root)
+    op=InstallCertificate
+    body=$(install_root CentralSystemRootCertificate) ;;
+  get_installed_certificates)
+    op=GetInstalledCertificateIds
+    body=$(printf '{"chargeBoxIdList":["%s"],"certificateType":"ManufacturerRootCertificate"}' "$cp") ;;
+  delete_certificate)
+    op=DeleteCertificate
+    pk=$(installed_pk)
+    body=$(printf '{"chargeBoxIdList":["%s"],"installedCertificateId":%s}' "$cp" "$pk") ;;
+  get_security_log)
+    op=GetLog
+    body=$(printf '{"chargeBoxIdList":["%s"],"logType":"SecurityLog","location":"ftp://upload.example.invalid/logs"}' "$cp") ;;
+  signed_update_firmware)
+    op=SignedUpdateFirmware
+    body=$(signed_update) ;;
   *)
     echo "steve.sh: unknown hook '$hook'" >&2
     exit 2 ;;

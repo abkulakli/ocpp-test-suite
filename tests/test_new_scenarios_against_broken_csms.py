@@ -511,6 +511,112 @@ LATE_SCHEDULE = {
 }
 
 
+def certificate_changed(**changes):
+    """A DeleteCertificate whose hash data differs from the reported one in these fields."""
+    return call_changed(
+        "DeleteCertificate",
+        lambda p: {"certificateHashData": {**p["certificateHashData"], **changes}},
+    )
+
+
+def firmware_changed(**changes):
+    return call_changed(
+        "SignedUpdateFirmware", lambda p: {**p, "firmware": {**p["firmware"], **changes}}
+    )
+
+
+def of_type(action: str, certificate_type: str):
+    return call_changed(action, lambda p: {**p, "certificateType": certificate_type})
+
+
+def no_answer_to(action: str, key: str, value):
+    """No usable answer to the station's ``action`` whose ``key`` is ``value``."""
+    return broken(action, lambda r: None, lambda p: p.get(key) == value)
+
+
+def refuses_the_boot_after_a_signed_update(action, payload, reply, seen):
+    installing = any(p.get("status") == "InstallRebooting" for _, p in seen)
+    return {**reply, "status": "Rejected"} if action == "BootNotification" and installing else reply
+
+
+def forgets_the_station_after(status: str):
+    """No answer to the Heartbeat that follows the station's report of ``status``."""
+
+    def change(action, payload, reply, seen):
+        reported = any(p.get("status") == status for _, p in seen)
+        return None if reported and action == "Heartbeat" else reply
+
+    return stateful(change)
+
+
+MANUFACTURER_ROOT = "ManufacturerRootCertificate"
+CENTRAL_ROOT = "CentralSystemRootCertificate"
+SIGNED_STATUS = "SignedFirmwareStatusNotification"
+EVENT = "SecurityEventNotification"
+
+SECURITY_HOOK_CASES = [
+    (
+        "v16.security.install_manufacturer_root",
+        of_type("InstallCertificate", CENTRAL_ROOT),
+    ),
+    (
+        "v16.security.install_manufacturer_root",
+        call_changed("InstallCertificate", lambda p: {**p, "certificate": ""}),
+    ),
+    (
+        "v16.security.install_manufacturer_root",
+        of_type("GetInstalledCertificateIds", CENTRAL_ROOT),
+    ),
+    ("v16.security.install_manufacturer_root", no_answer_after("status", "Accepted")),
+    ("v16.security.install_central_root", of_type("InstallCertificate", MANUFACTURER_ROOT)),
+    (
+        "v16.security.install_central_root",
+        call_changed("InstallCertificate", lambda p: {**p, "certificate": ""}),
+    ),
+    ("v16.security.install_central_root", no_answer_after("status", "Accepted")),
+    ("v16.security.delete_certificate", of_type("GetInstalledCertificateIds", CENTRAL_ROOT)),
+    ("v16.security.delete_certificate", certificate_changed(serialNumber="9999")),
+    # The serial number of one reported certificate with the hashes of the other.
+    ("v16.security.delete_certificate", certificate_changed(serialNumber="1002")),
+    ("v16.security.delete_certificate", certificate_changed(hashAlgorithm="SHA512")),
+    ("v16.security.delete_certificate", no_answer_after("status", "Accepted")),
+    (
+        "v16.security.central_certificate_refused",
+        of_type("InstallCertificate", MANUFACTURER_ROOT),
+    ),
+    (
+        "v16.security.central_certificate_refused",
+        no_answer_to(EVENT, "type", "InvalidCentralSystemCertificate"),
+    ),
+    ("v16.security.central_certificate_refused", no_answer_after("status", "Rejected")),
+    (
+        "v16.security.security_log",
+        call_changed("GetLog", lambda p: {**p, "logType": "DiagnosticsLog"}),
+    ),
+    (
+        "v16.security.security_log",
+        call_changed("GetLog", lambda p: {**p, "log": {"remoteLocation": ""}}),
+    ),
+    ("v16.security.security_log", no_answer_to("LogStatusNotification", "status", "Uploaded")),
+    ("v16.security.signed_firmware", firmware_changed(location="")),
+    ("v16.security.signed_firmware", firmware_changed(signingCertificate="")),
+    ("v16.security.signed_firmware", firmware_changed(signature="")),
+    ("v16.security.signed_firmware", stateful(refuses_the_boot_after_a_signed_update)),
+    ("v16.security.signed_firmware", no_answer_to(SIGNED_STATUS, "status", "Installed")),
+    ("v16.security.signed_firmware", no_answer_to(EVENT, "type", "FirmwareUpdated")),
+    ("v16.security.signed_firmware_bad_signature", firmware_changed(signature="")),
+    (
+        "v16.security.signed_firmware_bad_signature",
+        no_answer_to(SIGNED_STATUS, "status", "InvalidSignature"),
+    ),
+    (
+        "v16.security.signed_firmware_bad_signature",
+        no_answer_to(EVENT, "type", "InvalidFirmwareSignature"),
+    ),
+    ("v16.security.signed_firmware_bad_signature", forgets_the_station_after("InvalidSignature")),
+]
+
+
 # (scenario id, how the CSMS breaks the rule) for OCPP 1.6 scenarios that need a trigger hook.
 HOOK_CASES = [
     (
@@ -803,6 +909,7 @@ HOOK_CASES = [
         "v16.smart_charging.clear_profile",
         profile_changed("SetChargingProfile", chargingProfilePurpose="TxProfile"),
     ),
+    *SECURITY_HOOK_CASES,
 ]
 
 
@@ -908,6 +1015,10 @@ OTHER_PARAM = {
     "MeterValues": "Heartbeat",
     "DiagnosticsStatusNotification": "FirmwareStatusNotification",
     "FirmwareStatusNotification": "DiagnosticsStatusNotification",
+    "ManufacturerRootCertificate": "CentralSystemRootCertificate",
+    "CentralSystemRootCertificate": "ManufacturerRootCertificate",
+    "1001": "9999",
+    "SecurityLog": "DiagnosticsLog",
 }
 
 
@@ -922,6 +1033,9 @@ NOT_REACHED_BY_THE_MUTATION = {
     "v21.remote_control.request_stop",
     "v21.provisioning.reset_on_idle",
     "v21.provisioning.reset_with_transaction",
+    # The signed update hook names no connector and no variant: only empty fields are wrong.
+    "v16.security.signed_firmware",
+    "v16.security.signed_firmware_bad_signature",
 }
 
 
@@ -1034,6 +1148,34 @@ OWN_CALLS = [
     ("v16.configuration.read_all_settings", "GetConfiguration", {}),
     ("v16.configuration.read_one_setting", "GetConfiguration", {"key": ["HeartbeatInterval"]}),
     ("v16.remote_trigger.trigger_all", "TriggerMessage", {"requestedMessage": "MeterValues"}),
+    (
+        "v16.security.install_manufacturer_root",
+        "InstallCertificate",
+        {"certificateType": MANUFACTURER_ROOT, "certificate": "stand-in"},
+    ),
+    (
+        "v16.security.delete_certificate",
+        "GetInstalledCertificateIds",
+        {"certificateType": MANUFACTURER_ROOT},
+    ),
+    (
+        "v16.security.security_log",
+        "GetLog",
+        {"logType": "SecurityLog", "requestId": 7, "log": {"remoteLocation": "ftp://a.invalid"}},
+    ),
+    (
+        "v16.security.signed_firmware_bad_signature",
+        "SignedUpdateFirmware",
+        {
+            "requestId": 7,
+            "firmware": {
+                "location": "https://a.invalid/f.bin",
+                "retrieveDateTime": "2020-01-01T00:00:00.000Z",
+                "signingCertificate": "stand-in",
+                "signature": "stand-in",
+            },
+        },
+    ),
 ]
 
 
