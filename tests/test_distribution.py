@@ -37,7 +37,7 @@ PROSE_FILES = [
 # "certificate" is a thing OCPP handles. It stays banned where it words a claim about this tool,
 # and so does every other form of the word. tests/test_nightly.py uses the same pattern.
 BANNED = re.compile(
-    r"certif(?!icates?\b)"
+    r"certif(?!icates?(?:\b|_))"
     r"|certificates?\s+of\s+\w"
     r"|(?:conformance|conformity)[\s-]+certificate"
     r"|certificate-ready"
@@ -157,8 +157,11 @@ def test_the_word_guard_allows_the_noun_certificate_and_nothing_near_it():
         assert not BANNED.search(allowed), allowed
     for allowed in ("a manufacturer root certificate", "Get the installed certificates"):
         assert not BANNED.search(allowed), allowed
+    for allowed in ("v16.security.central_certificate_refused", "install_certificates_twice"):
+        assert not BANNED.search(allowed), allowed
     for claim in (
         "Certified",
+        "certified_station",
         "certification",
         "certifies",
         "we certify",
