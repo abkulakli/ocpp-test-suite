@@ -1,8 +1,8 @@
 id: v16.core.get_diagnostics
 title: The CSMS asks the station to upload diagnostics
 ocpp: "1.6"
-spec_refs: ["1.6:5.9"]
-summary: After the trigger hook runs, the central system sends GetDiagnostics with an upload location and the station's answer is checked against the schema.
+spec_refs: ["1.6:5.9", "1.6:4.4"]
+summary: After the trigger hook runs, the central system sends GetDiagnostics with an upload location, then answers the reports that the upload is running and has succeeded.
 tags: [core, remote, diagnostics]
 requires: [hooks.get_diagnostics]
 steps:
@@ -13,3 +13,10 @@ steps:
   - trigger: get_diagnostics
   - await: GetDiagnostics
     within: 30s
+  - send: DiagnosticsStatusNotification
+    payload:
+      status: Uploading
+  - sleep: 1s
+  - send: DiagnosticsStatusNotification
+    payload:
+      status: Uploaded

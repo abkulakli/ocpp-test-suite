@@ -1,0 +1,57 @@
+id: v16.remote.remote_start_unplugged
+title: A remote start where the cable comes afterwards
+ocpp: "1.6"
+spec_refs: ["1.6:5.11", "1.6:4.1", "1.6:4.8", "1.6:4.10"]
+summary: A RemoteStartTransaction naming this connector or none is followed by an accepted Authorize for its identifier and, once the cable is in, an accepted transaction.
+tags: [remote, transaction]
+requires: [hooks.remote_start]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: RemoteStartTransaction
+    reply:
+      status: Accepted
+  - trigger: remote_start
+  - await: RemoteStartTransaction
+    within: 30s
+    match:
+      connectorId:
+        $any_of: ["{{profile.connector_id}}", {$empty: true}]
+  - capture:
+      remote_id_tag: $.idTag
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Preparing, timestamp: "{{now}}"}
+  - send: Authorize
+    payload:
+      idTag: "{{remote_id_tag}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted
+  # The driver plugs the cable in.
+  - sleep: 2s
+  - send: StartTransaction
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{remote_id_tag}}"
+      meterStart: 0
+      timestamp: "{{now}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted
+  - capture:
+      transaction_id: $.transactionId
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Charging, timestamp: "{{now}}"}
+  - sleep: 1s
+  - send: StopTransaction
+    payload:
+      transactionId: "{{transaction_id}}"
+      idTag: "{{remote_id_tag}}"
+      meterStop: 500
+      timestamp: "{{now}}"
+      reason: Local
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Finishing, timestamp: "{{now}}"}
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}

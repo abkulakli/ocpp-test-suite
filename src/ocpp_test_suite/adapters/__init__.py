@@ -11,6 +11,7 @@ is identical for every simulator.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from importlib.metadata import entry_points
 from typing import Literal, Protocol, runtime_checkable
@@ -121,6 +122,26 @@ class Adapter(Protocol):
     async def frames(self, handle: str, after_seq: int) -> list[Frame]:
         """Every frame with ``seq`` greater than ``after_seq``, in order."""
         ...
+
+
+def _forget_refused_attempts(frames: list[Frame], start: int, refusal: re.Pattern[str]) -> None:
+    """Drop the closes that refused reconnect attempts left between ``start`` and success.
+
+    The executor reads a close that no ``disconnect`` step announced as an unexpected one. A
+    refusal is a close without a code, or one whose reason matches ``refusal``. Any other stays:
+    it may be the announced close arriving late (a drop without a Close frame reads as 1006).
+    """
+    end = next(
+        (i for i in range(start, len(frames)) if frames[i].event == "connected"), len(frames)
+    )
+
+    def refused(frame: Frame) -> bool:
+        if frame.event != "closed":
+            return False
+        detail = frame.detail or {}
+        return detail.get("code") is None or bool(refusal.search(str(detail.get("reason"))))
+
+    frames[start:end] = [f for f in frames[start:end] if not refused(f)]
 
 
 def installed_adapter_names() -> list[str]:

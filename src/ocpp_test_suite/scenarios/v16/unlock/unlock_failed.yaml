@@ -1,0 +1,27 @@
+id: v16.unlock.unlock_failed
+title: The connector lock does not release
+ocpp: "1.6"
+spec_refs: ["1.6:5.18", "1.6:4.9", "1.6:4.6"]
+summary: After the station answers UnlockFailed to an UnlockConnector that names the connector, the central system answers the report of the lock failure and a Heartbeat.
+tags: [remote, unlock, status]
+requires: [hooks.unlock_connector]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Preparing, timestamp: "{{now}}"}
+  - set_reply: UnlockConnector
+    reply:
+      status: UnlockFailed
+  - trigger: unlock_connector
+  - await: UnlockConnector
+    within: 30s
+    match:
+      connectorId: "{{profile.connector_id}}"
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: ConnectorLockFailure, status: Preparing, info: Cable lock did not release, timestamp: "{{now}}"}
+  - send: Heartbeat
+  # The lock comes free and the driver takes the cable out.
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Preparing, timestamp: "{{now}}"}
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}

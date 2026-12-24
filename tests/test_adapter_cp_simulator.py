@@ -6,6 +6,7 @@ answered with one text content item that holds the tool's JSON result.
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import httpx
@@ -13,6 +14,7 @@ import pytest
 import respx
 
 from ocpp_test_suite import adapters
+from ocpp_test_suite._framelog import FrameLog
 from ocpp_test_suite.adapters import (
     ALL_CAPABILITIES,
     Adapter,
@@ -776,7 +778,7 @@ async def test_a_handshake_close_event_right_after_the_id_was_released_is_retrie
 
 
 async def test_the_connect_retry_is_bounded_by_the_settle_timeout(daemon):
-    adapter = await released(daemon, settle_timeout=0.05, poll_interval=0.01)
+    adapter = await released(daemon, settle_timeout=0.5, poll_interval=0.01)
     daemon.tool_errors["cp_connect"] = REFUSED
     creates = len(daemon.called("cp_create"))
     with pytest.raises(AdapterSetupError, match="Expected 101"):
@@ -813,3 +815,185 @@ async def test_a_station_deleted_after_a_failed_open_counts_as_released(daemon):
     daemon.after["cp_connect"] = connected_log()
     daemon.error_queue["cp_connect"] = [REFUSED]
     assert await adapter.open_station(SPEC) == "CP-1"
+
+
+# --- the daemon's request limit -------------------------------------------------------------
+
+
+def limit(daemon, api, *refusals):
+    """Answer the next requests with ``refusals`` before the daemon answers normally."""
+    queue = list(refusals)
+    bodies: list[bytes] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        bodies.append(request.content)
+        return queue.pop(0) if queue else daemon._answer(request)
+
+    api.post(MCP).mock(side_effect=answer)
+    return bodies
+
+
+def too_many(**headers):
+    return httpx.Response(429, text="rate limit exceeded", headers=headers)
+
+
+@pytest.fixture
+def sleeps(monkeypatch):
+    """Record the waits instead of spending them."""
+    waited: list[float] = []
+
+    async def sleep(seconds):
+        waited.append(seconds)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    return waited
+
+
+async def test_a_request_the_limit_refused_is_repeated_until_accepted(daemon, api):
+    daemon.logs = connected_log()
+    bodies = limit(daemon, api, too_many(), too_many())
+    assert await make(rate_limit_wait=0.001).open_station(SPEC) == "CP-1"
+    assert bodies[0] == bodies[1] == bodies[2], "the same request is repeated"
+    assert len(daemon.called("cp_create")) == 1
+
+
+async def test_a_limit_that_does_not_lift_ends_with_a_clear_error(api):
+    route = api.post(MCP).mock(return_value=too_many())
+    adapter = make(rate_limit_wait=0.01, rate_limit_timeout=0.5)
+    with pytest.raises(AdapterSetupError, match="kept refusing.*request limit"):
+        await adapter.open_station(SPEC)
+    assert route.call_count > 1
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [("2", 2.0), ("0.5", 0.5), ("0", 1.0), ("-3", 1.0), ("nan", 1.0), ("soon", 1.0)],
+)
+async def test_a_numeric_retry_after_sets_the_wait(daemon, api, sleeps, header, expected):
+    daemon.logs = connected_log()
+    limit(daemon, api, too_many(**{"Retry-After": header}))
+    await make().open_station(SPEC)
+    assert sleeps == [expected]
+
+
+async def test_a_retry_after_beyond_the_limit_is_not_waited_for(api, sleeps):
+    route = api.post(MCP).mock(return_value=too_many(**{"Retry-After": "3600"}))
+    with pytest.raises(AdapterSetupError, match="request limit"):
+        await make().open_station(SPEC)
+    assert sleeps == [] and route.call_count == 1
+
+
+@pytest.mark.parametrize("status", [400, 401, 404, 409, 422, 500, 503])
+async def test_other_statuses_are_not_repeated(api, status):
+    route = api.post(MCP).mock(return_value=httpx.Response(status))
+    with pytest.raises(AdapterSetupError):
+        await make().open_station(SPEC)
+    assert route.call_count == 1
+
+
+async def test_a_limit_during_the_connect_wait_does_not_hide_the_connection(daemon, api):
+    # The waits run past the connect deadline; the log is still read before the deadline counts.
+    daemon.logs = connected_log()
+    queue = [too_many(), too_many()]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if b"get_logs" in request.content and queue:
+            return queue.pop(0)
+        return daemon._answer(request)
+
+    api.post(MCP).mock(side_effect=answer)
+    adapter = make(connect_timeout=0.01, rate_limit_wait=0.02)
+    assert await adapter.open_station(SPEC) == "CP-1"
+
+
+# --- a refusal on reconnect -----------------------------------------------------------------
+
+LOG_REFUSAL = "WebSocket closed: code=1002, reason=Expected 101 status code, wasClean=false"
+DROPPED = "WebSocket closed: code=1000, reason=none, wasClean=true, cause=manual"
+
+
+async def dropped(daemon, **kwargs):
+    """A station that was accepted and then disconnected on purpose."""
+    adapter, handle = await opened(daemon, **kwargs)
+    daemon.after["cp_disconnect"] = [entry(DROPPED)]
+    await adapter.disconnect(handle)
+    return adapter, handle
+
+
+@pytest.mark.parametrize("as_tool_error", [True, False])
+async def test_a_refused_reconnect_is_retried_and_leaves_no_stray_close(daemon, as_tool_error):
+    adapter, handle = await dropped(daemon, settle_timeout=5)
+    if as_tool_error:
+        daemon.error_queue["cp_connect"] = [REFUSED]
+    daemon.after_queue["cp_connect"] = [
+        [entry(LOG_REFUSAL)],
+        [entry("WebSocket connected successfully")],
+    ]
+    connects = len(daemon.called("cp_connect"))
+    await adapter.reconnect(handle)
+    assert len(daemon.called("cp_connect")) - connects == 2
+    assert len(daemon.called("cp_create")) == 1, "the station is kept"
+    events = [f for f in await adapter.frames(handle, 0) if f.direction == "event"]
+    assert [f.event for f in events] == ["connected", "closed", "connected"]
+    assert events[1].detail["code"] == 1000
+
+
+async def test_a_reconnect_that_stays_refused_is_bounded_by_the_settle_timeout(daemon):
+    adapter, handle = await dropped(daemon, settle_timeout=0.5)
+    daemon.tool_errors["cp_connect"] = REFUSED
+    connects = len(daemon.called("cp_connect"))
+    with pytest.raises(AdapterSetupError, match="could not run cp_connect.*Expected 101"):
+        await asyncio.wait_for(adapter.reconnect(handle), 5)
+    assert len(daemon.called("cp_connect")) - connects >= 2
+
+
+async def test_a_reconnect_refused_in_the_log_for_good_names_the_csms(daemon):
+    adapter, handle = await dropped(daemon, settle_timeout=0.5)
+    daemon.after["cp_connect"] = [entry(LOG_REFUSAL)]
+    with pytest.raises(AdapterSetupError, match="closed the connection.*Expected 101"):
+        await asyncio.wait_for(adapter.reconnect(handle), 5)
+
+
+async def test_a_close_without_a_code_after_a_refusal_is_left_out_with_it(daemon):
+    adapter, handle = await dropped(daemon, settle_timeout=5)
+    daemon.after_queue["cp_connect"] = [
+        [entry(LOG_REFUSAL), entry("WebSocket closed: reason=none, wasClean=false")],
+        [entry("WebSocket connected successfully")],
+    ]
+    await adapter.reconnect(handle)
+    events = [f for f in await adapter.frames(handle, 0) if f.direction == "event"]
+    assert [f.event for f in events] == ["connected", "closed", "connected"]
+    assert events[1].detail["code"] == 1000
+
+
+async def test_another_reconnect_failure_is_not_retried(daemon):
+    adapter, handle = await dropped(daemon, settle_timeout=5)
+    daemon.tool_errors["cp_connect"] = "connect_failed: Connection failed: code=1006 reason=refused"
+    connects = len(daemon.called("cp_connect"))
+    with pytest.raises(AdapterSetupError, match="reason=refused"):
+        await adapter.reconnect(handle)
+    assert len(daemon.called("cp_connect")) - connects == 1
+
+
+async def test_a_close_reason_that_echoes_the_password_does_not_leak_it(daemon):
+    daemon.logs = [entry("WebSocket closed: code=1006, reason=bad password hunter2-pw")]
+    with pytest.raises(AdapterSetupError) as info:
+        await make().open_station(StationSpec(CSMS, "CP-1", "1.6", "hunter2-pw", 1, {}))
+    assert "hunter2-pw" not in info.value.message
+
+
+async def test_a_late_drop_record_still_uses_up_the_disconnects_credit(daemon):
+    adapter, handle = await opened(daemon, settle_timeout=5)
+    await adapter.disconnect(handle)
+    log = FrameLog(adapter, handle, "1.6", False)
+    log.close_credit = 1
+    await log.pull()
+    late = entry("WebSocket closed: code=1006, reason=, wasClean=false")
+    daemon.after_queue["cp_connect"] = [
+        [late, entry(LOG_REFUSAL)],
+        [entry("WebSocket connected successfully")],
+    ]
+    await adapter.reconnect(handle)
+    daemon.logs.append(entry("WebSocket closed: code=1008, reason=policy, wasClean=true"))
+    await log.pull()
+    assert [f.detail["code"] for f in log.stray_closes] == [1008]

@@ -396,6 +396,182 @@ async def test_a_csms_that_stays_silent_on_an_unknown_message_type_passes(ocpp):
     assert result.status == "pass", result.reason
 
 
+def call_changed(action: str, change):
+    """A CSMS script that sends ``action`` with its payload passed through ``change``."""
+
+    async def script(station):
+        correct = station._csms_calls
+
+        def calls(called, payload):
+            correct(called, change(payload) if called == action else payload)
+
+        station._csms_calls = calls
+
+    return script
+
+
+def station_answered(station, key: str, value) -> bool:
+    """Whether the station has answered a CSMS call with ``key`` set to ``value``."""
+    frames = (json.loads(text) for direction, text in station.emitted if direction == "to_csms")
+    return any(frame[0] == 3 and frame[2].get(key) == value for frame in frames)
+
+
+def after_answer(key: str, value, action: str, mutate, when=lambda payload: True):
+    """``broken``, but only once the station has answered ``key: value`` to the CSMS."""
+
+    async def script(station):
+        correct = station.default_reply
+
+        def reply_for(called, payload):
+            reply = correct(called, payload)
+            if called != action or not when(payload):
+                return reply
+            return mutate(reply) if station_answered(station, key, value) else reply
+
+        station.reply_for = reply_for
+
+    return script
+
+
+def no_answer_after(key: str, value, action: str = "Heartbeat"):
+    return after_answer(key, value, action, lambda r: None)
+
+
+def default_profile_for_every_transaction(payload):
+    """A RemoteStartTransaction profile whose purpose is not TxProfile."""
+    return {
+        **payload,
+        "chargingProfile": {
+            "chargingProfileId": 1,
+            "stackLevel": 0,
+            "chargingProfilePurpose": "TxDefaultProfile",
+            "chargingProfileKind": "Relative",
+            "chargingSchedule": {
+                "chargingRateUnit": "A",
+                "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 16}],
+            },
+        },
+    }
+
+
+# (scenario id, how the CSMS breaks the rule) for OCPP 1.6 scenarios that need a trigger hook.
+HOOK_CASES = [
+    (
+        "v16.remote.remote_start_plugged",
+        call_changed("RemoteStartTransaction", default_profile_for_every_transaction),
+    ),
+    (
+        "v16.remote.remote_start_plugged",
+        broken("StartTransaction", lambda r: with_status(r, "Invalid")),
+    ),
+    ("v16.remote.remote_start_unplugged", stateful(takes_authorize_for_a_transaction)),
+    (
+        "v16.remote.remote_start_no_plug",
+        after_answer("status", "Accepted", "Authorize", lambda r: with_status(r, "ConcurrentTx")),
+    ),
+    ("v16.remote.remote_start_refused", no_answer_after("status", "Rejected")),
+    ("v16.remote.remote_stop_refused", no_answer_after("status", "Rejected", "StopTransaction")),
+    ("v16.unlock.unlock_idle_not_supported", no_answer_after("status", "NotSupported")),
+    (
+        "v16.unlock.unlock_during_session",
+        broken("StopTransaction", lambda r: None, lambda p: p.get("reason") == "UnlockCommand"),
+    ),
+    (
+        "v16.unlock.unlock_failed",
+        no_answer_after("status", "UnlockFailed", "StatusNotification"),
+    ),
+    ("v16.configuration.setting_not_supported", no_answer_after("status", "NotSupported")),
+    ("v16.configuration.setting_refused", no_answer_after("status", "Rejected")),
+    ("v16.local_list.list_version_unsupported", no_answer_after("listVersion", -1)),
+    (
+        "v16.diagnostics.diagnostics_failed",
+        broken(
+            "DiagnosticsStatusNotification",
+            lambda r: None,
+            lambda p: p.get("status") == "UploadFailed",
+        ),
+    ),
+    (
+        "v16.reservation.reservation_used",
+        call_changed("ReserveNow", lambda p: {**p, "expiryDate": "2001-01-01T00:00:00.000Z"}),
+    ),
+    (
+        "v16.reservation.reservation_used",
+        broken(
+            "StartTransaction",
+            lambda r: with_status(r, "Invalid"),
+            lambda p: "reservationId" in p,
+        ),
+    ),
+    (
+        "v16.reservation.reservation_faulted",
+        no_answer_after("status", "Faulted", "StatusNotification"),
+    ),
+    (
+        "v16.reservation.reservation_occupied",
+        after_answer(
+            "status", "Occupied", "StartTransaction", lambda r: with_status(r, "ConcurrentTx")
+        ),
+    ),
+    (
+        "v16.reservation.reservation_unavailable",
+        no_answer_after("status", "Unavailable", "StatusNotification"),
+    ),
+    ("v16.reservation.reservation_refused", no_answer_after("status", "Rejected")),
+    (
+        "v16.core.reset_hard",
+        after_answer(
+            "status", "Accepted", "BootNotification", lambda r: {**r, "status": "Rejected"}
+        ),
+    ),
+    (
+        "v16.core.reset_soft",
+        after_answer(
+            "status", "Accepted", "BootNotification", lambda r: {**r, "status": "Rejected"}
+        ),
+    ),
+    (
+        "v16.core.get_diagnostics",
+        broken(
+            "DiagnosticsStatusNotification",
+            lambda r: None,
+            lambda p: p.get("status") == "Uploaded",
+        ),
+    ),
+]
+
+
+def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:
+    """Hook commands that make the fake CSMS send the call each trigger step is for."""
+    from acceptance.common import HOOKS  # the hook name -> fake CSMS call table
+
+    hooks = {}
+    for step in scenario.steps:
+        if type(step).__name__ == "Trigger":
+            action, param = HOOKS[version][step.hook]
+            hooks[step.hook] = (
+                f"FAKE_CSMS_QUEUE={shlex.quote(str(queue_dir))} sh {shlex.quote(str(HOOK))} "
+                f"{action} {param}"
+            ).strip()
+    return hooks
+
+
+@pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES)
+async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csms, tmp_path):
+    scenario = SCENARIOS["1.6"][scenario_id]
+
+    async def run(behavior, queue: Path):
+        queue.mkdir()
+        adapter = FakeAdapter(behavior, queue_dir=queue)
+        prof = profile(**fake_hooks(scenario, "v16", queue))
+        return await run_scenario(scenario, adapter, spec("1.6"), prof, False, timing=FAST)
+
+    correct = await run(CsmsBehavior(), tmp_path / "correct")
+    assert correct.status == "pass", correct.reason
+    result = await run(csms, tmp_path / "broken")
+    assert result.status == "fail", (scenario_id, result.status, result.reason)
+
+
 def hook_scenarios(ocpp: str) -> list[str]:
     """Every packaged scenario that triggers a hook and then awaits a CSMS call."""
     out = []
@@ -435,17 +611,7 @@ async def test_a_hook_scenario_fails_when_the_csms_never_makes_the_call(ocpp, sc
 )
 async def test_a_hook_scenario_passes_when_the_csms_makes_the_call(ocpp, scenario_id, tmp_path):
     scenario = SCENARIOS[ocpp][scenario_id]
-    version = VERSION_DIR[ocpp]
-    from acceptance.common import HOOKS  # the hook name -> fake CSMS call table
-
-    hooks = {}
-    for step in scenario.steps:
-        if type(step).__name__ == "Trigger":
-            action, param = HOOKS[version][step.hook]
-            hooks[step.hook] = (
-                f"FAKE_CSMS_QUEUE={shlex.quote(str(tmp_path))} sh {shlex.quote(str(HOOK))} "
-                f"{action} {param}"
-            ).strip()
+    hooks = fake_hooks(scenario, VERSION_DIR[ocpp], tmp_path)
     adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
     result = await run_scenario(scenario, adapter, spec(ocpp), profile(**hooks), False, timing=FAST)
     assert result.status == "pass", (scenario_id, result.reason)
@@ -468,6 +634,7 @@ OTHER_PARAM = {
 #: on purpose, and the stop scenarios match a transaction id the scenario captured itself.
 NOT_REACHED_BY_THE_MUTATION = {
     "v16.core.remote_stop",
+    "v16.remote.remote_stop_refused",
     "v201.remote_control.request_stop",
     "v201.provisioning.reset_on_idle",
     "v201.provisioning.reset_with_transaction",

@@ -47,8 +47,8 @@ prints it.
 
 ## What has been run
 
-On 2026-12-24 the adapter ran all 47 OCPP 1.6 scenarios against SteVe 3.15.0, and all 47 passed in
-67.7 seconds. The OCPP 2.0.1 and 2.1 scenarios ran against CitrineOS 2.1.0 with the daemon image
+On 2026-12-24 the adapter ran all 64 OCPP 1.6 scenarios against SteVe 3.15.0, and all 64 passed in
+94.2 seconds. The OCPP 2.0.1 and 2.1 scenarios ran against CitrineOS 2.1.0 with the daemon image
 `ghcr.io/shiv3/ocpp-cp-simulator:latest` (it reports version `73403a8-dev`): 34 of 35 pass for each, and the one failure
 is a deviation of CitrineOS itself. Both runs are in [docs/e2e-phase1.md](e2e-phase1.md).
 
@@ -87,6 +87,11 @@ Every check runs on that frame log, so a verdict reads the same as with any othe
   connected for a few seconds after the last station closed and refuse the new connection
   (CitrineOS answers HTTP 401). For an id it closed itself, the adapter retries that refusal for up
   to 15 seconds before it stops the run; a refusal of an id it has not used before stops the run at
-  once, because it is a real answer such as a wrong password.
+  once, because it is a real answer such as a wrong password. A `reconnect` step gets the same
+  15 seconds for that kind of refusal, because the CSMS had accepted the station just before.
+  The refused attempts do not appear in the frame log.
+- The daemon limits how fast it takes requests and answers HTTP 429 above that. The adapter waits
+  and repeats the request (after `Retry-After` when the daemon sends one, otherwise after a
+  second), for up to 10 seconds per request, and then stops the run.
 - Security profile 3 (a client certificate) is not supported by this adapter. Profiles 0, 1 and
   2 work, with the station id as the Basic Auth user.

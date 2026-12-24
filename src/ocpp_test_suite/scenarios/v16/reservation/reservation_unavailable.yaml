@@ -1,0 +1,24 @@
+id: v16.reservation.reservation_unavailable
+title: A reservation meets an unavailable connector
+ocpp: "1.6"
+spec_refs: ["1.6:5.13", "1.6:4.9", "1.6:4.6"]
+summary: After the station answers Unavailable to a ReserveNow that names the connector, the central system answers the report of that state, a Heartbeat and the return to Available.
+tags: [remote, reservation, status]
+requires: [hooks.reserve_now]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ReserveNow
+    reply:
+      status: Unavailable
+  - trigger: reserve_now
+  - await: ReserveNow
+    within: 30s
+    match:
+      connectorId: "{{profile.connector_id}}"
+  - capture:
+      reservation_id: $.reservationId
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Unavailable, timestamp: "{{now}}"}
+  - send: Heartbeat
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}

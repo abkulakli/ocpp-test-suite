@@ -1,0 +1,37 @@
+id: v16.remote.remote_start_no_plug
+title: A remote start that no cable follows
+ocpp: "1.6"
+spec_refs: ["1.6:5.11", "1.6:4.1", "1.6:4.6", "1.6:7.2"]
+summary: The central system names this connector or none in RemoteStartTransaction and, when no transaction follows, answers a Heartbeat and an Authorize for that identifier without ConcurrentTx.
+tags: [remote, authorization]
+requires: [hooks.remote_start]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: RemoteStartTransaction
+    reply:
+      status: Accepted
+  - trigger: remote_start
+  - await: RemoteStartTransaction
+    within: 30s
+    match:
+      connectorId:
+        $any_of: ["{{profile.connector_id}}", {$empty: true}]
+  - capture:
+      remote_id_tag: $.idTag
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Preparing, timestamp: "{{now}}"}
+  # No cable arrives, so the station gives up and frees the connector.
+  - sleep: 2s
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}
+  - send: Heartbeat
+  # The CSMS may have let the token lapse with the attempt, so only ConcurrentTx is wrong:
+  # there is no transaction the identifier could be part of.
+  - send: Authorize
+    payload:
+      idTag: "{{remote_id_tag}}"
+    expect:
+      match:
+        idTagInfo:
+          status:
+            $any_of: [Accepted, Blocked, Expired, Invalid]

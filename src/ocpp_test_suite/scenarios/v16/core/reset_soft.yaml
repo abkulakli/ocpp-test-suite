@@ -1,8 +1,8 @@
 id: v16.core.reset_soft
 title: The CSMS asks for a soft reset
 ocpp: "1.6"
-spec_refs: ["1.6:5.14"]
-summary: After the trigger hook runs, the CSMS calls Reset with type Soft.
+spec_refs: ["1.6:5.14", "1.6:4.2"]
+summary: After the trigger hook runs, the CSMS calls Reset with type Soft, and it does not reject the registration of the rebooted station.
 tags: [core, remote]
 requires: [hooks.reset_soft]
 steps:
@@ -15,3 +15,17 @@ steps:
     within: 30s
     match:
       type: Soft
+  # The station accepts, then restarts and registers again.
+  - sleep: 1s
+  - disconnect: true
+  - sleep: 1s
+  - reconnect: true
+  - send: BootNotification
+    payload:
+      chargePointVendor: "{{station.vendor}}"
+      chargePointModel: "{{station.model}}"
+      chargePointSerialNumber: "{{station.serial}}"
+    expect:
+      match:
+        status:
+          $any_of: [Accepted, Pending]

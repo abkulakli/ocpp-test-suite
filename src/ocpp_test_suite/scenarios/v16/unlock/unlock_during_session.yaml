@@ -1,0 +1,44 @@
+id: v16.unlock.unlock_during_session
+title: The CSMS unlocks a connector during a transaction
+ocpp: "1.6"
+spec_refs: ["1.6:5.18", "1.6:4.8", "1.6:4.10"]
+summary: For a central system that lets an operator unlock during a transaction, it sends UnlockConnector for the connector and answers the StopTransaction with reason UnlockCommand.
+tags: [remote, unlock, transaction]
+requires: [id_token.valid, hooks.unlock_connector]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Preparing, timestamp: "{{now}}"}
+  - send: StartTransaction
+    payload:
+      connectorId: "{{profile.connector_id}}"
+      idTag: "{{id_token.valid}}"
+      meterStart: 0
+      timestamp: "{{now}}"
+    expect:
+      match:
+        idTagInfo:
+          status: Accepted
+  - capture:
+      transaction_id: $.transactionId
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Charging, timestamp: "{{now}}"}
+  - set_reply: UnlockConnector
+    reply:
+      status: Unlocked
+  - trigger: unlock_connector
+  - await: UnlockConnector
+    within: 30s
+    match:
+      connectorId: "{{profile.connector_id}}"
+  - sleep: 1s
+  - send: StopTransaction
+    payload:
+      transactionId: "{{transaction_id}}"
+      meterStop: 500
+      timestamp: "{{now}}"
+      reason: UnlockCommand
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Finishing, timestamp: "{{now}}"}
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}

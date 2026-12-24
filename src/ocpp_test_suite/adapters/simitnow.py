@@ -28,6 +28,7 @@ from ocpp_test_suite.adapters import (
     Frame,
     QuotaExceeded,
     StationSpec,
+    _forget_refused_attempts,
 )
 
 DEFAULT_BASE_URL = "https://api.simitnow.com"
@@ -364,26 +365,42 @@ class SimItNowAdapter:
 
         Opening a station fails on any ``closed`` event. After a reconnect, a ``closed`` event
         that carries a close code belongs to the connection that was dropped on purpose and is
-        skipped; one without a code is a failed attempt.
+        skipped, unless its reason is a refused handshake; one without a code is a failed
+        attempt. A temporary refusal does not end a reconnect at once: the station sleeps a
+        backoff and tries again by itself, so the wait goes on and the refusal is reported only
+        if no connection follows.
         """
         csms_url = station.csms_url
         hint = "If your CSMS is on a private network, see docs/tunnel.md about tunnels."
         deadline = time.monotonic() + self._connect_timeout
+        refused: str | None = None
+
+        def failure(reason: str) -> str:
+            return (
+                f"The simulator could not {verb} to your CSMS at {csms_url}: "
+                f"{self._scrub(reason)}. {hint}"
+            )
+
         while True:
             await self._refresh(station)
             for frame in station.frames[scanned:]:
                 detail = frame.detail or {}
                 if frame.event == "connected":
                     return
-                if frame.event == "closed" and (verb == "connect" or detail.get("code") is None):
-                    reason = detail.get("reason") or "no reason given"
-                    refusal = verb == "connect" and _TEMPORARY_REFUSAL.search(str(reason))
-                    raise (_HandshakeRefused if refusal else AdapterSetupError)(
-                        f"The simulator could not {verb} to your CSMS at {csms_url}: "
-                        f"{self._scrub(str(reason))}. {hint}"
-                    )
+                if frame.event != "closed":
+                    continue
+                reason = detail.get("reason") or "no reason given"
+                refusal = _TEMPORARY_REFUSAL.search(str(reason))
+                if verb == "connect" or refusal or detail.get("code") is None:
+                    if refusal and verb == "reconnect":
+                        refused = str(reason)
+                        continue
+                    error = _HandshakeRefused if refusal else AdapterSetupError
+                    raise error(failure(str(reason)))
             scanned = len(station.frames)
             if time.monotonic() >= deadline:
+                if refused is not None:
+                    raise AdapterSetupError(failure(refused))
                 raise AdapterSetupError(
                     f"The simulator did not {verb} to your CSMS at {csms_url} within "
                     f"{self._connect_timeout:g} seconds. Check the URL and that the charge "
@@ -476,12 +493,17 @@ class SimItNowAdapter:
 
         The API answers before the WebSocket handshake is done, and a message sent in that
         window gets ``not_connected``. So wait for the next ``connected`` event.
+
+        The CSMS may refuse for a moment because it has not noticed the disconnect yet. The
+        station then tries again on its own schedule, which no API call shortens, so this only
+        waits; the closes of the refused attempts are left out of the frame log.
         """
         station = self._station(handle)
         await self._refresh(station)
         mark = len(station.frames)
         if await self._network(handle, "connect"):
             await self._await_connection(station, mark, "reconnect")
+            _forget_refused_attempts(station.frames, mark, _TEMPORARY_REFUSAL)
 
     # --- the frame log ----------------------------------------------------------------
 

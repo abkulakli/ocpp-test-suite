@@ -25,6 +25,8 @@ A scenario lists what it needs in `requires` (for example `id_token.valid` or `h
 
 Every value in `id_tokens` must be a non-empty string. You may add names of your own for custom scenarios, which read them as `{{id_token.<name>}}`.
 
+The scenarios compare a token exactly as written, so write each one in the letter case your CSMS sends.
+
 `id_tokens.valid` is a token your CSMS accepts. The authorization and transaction scenarios use it.
 
 `id_tokens.invalid` must be a token your CSMS will refuse. The authorize-invalid scenario passes when the CSMS answers with one of these statuses:
@@ -52,6 +54,8 @@ Some checks need your CSMS to start something: a remote start, a reset, a variab
 
 Use a test CSMS: a hook may create state in the CSMS, for example a reservation, and that state can stay after the run.
 
+`v16.core.reserve_now` leaves its reservation open, and a CSMS may decline to send a second ReserveNow for that connector while one is open. The later reservation scenarios in the same run then fail although the CSMS is right. If your CSMS does not allow a second reservation, have the `reserve_now` hook first cancel or end the open one for the connector.
+
 ```yaml
 hooks:
   remote_start: >-
@@ -75,6 +79,14 @@ hooks:
   | `OCPP_RESERVATION_ID` | The value the scenario captured under the name `reservation_id`, or empty. An id captured under another name does not reach the hook. |
 
 - It must exit with code 0 and finish within `hooks_timeout` seconds (30 by default). A non-zero exit, a start failure or a timeout fails the scenario, and the report shows the exit code and the end of stderr. A timed-out hook is killed together with its children.
+- Exit 0 once the request has reached the station, whatever the station answered. The examples use `curl -f`, so that a wrong password or URL shows as a hook error. The exception is an admin API that answers a station's refusal with an HTTP error: the scenarios in which the station refuses then fail with a hook error. Let the hook accept that one status, here 409, and fail on everything else:
+
+  ```sh
+  code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$URL") &&
+  case $code in 2??|409) ;; *) echo "HTTP $code" >&2; false ;; esac
+  ```
+
+  Put your API's address in place of `$URL`.
 - An `await` step after a trigger only counts CSMS calls that arrived after the hook started. A call the CSMS made earlier, after registration for example, cannot stand in for the one the hook is meant to cause.
 - A hook may return as soon as your CSMS has accepted the request; the CSMS call can arrive after the hook exits. The suite waits up to 30 seconds for it.
 
@@ -125,6 +137,10 @@ OCPP 2.0.1 and 2.1 (the OCPP 2.1 scenarios use the same hooks, so one profile se
 | `get_log` | GetLog with an upload location |
 
 The two OCPP 2.0.1 and 2.1 reset hooks may send either reset type. The OCPP 1.6 reset hooks send the type their name says.
+
+### Unlock during a transaction
+
+`v16.unlock.unlock_during_session` is for a CSMS that lets an operator unlock a connector while a transaction runs. OCPP 1.6 section 5.18 advises against using UnlockConnector to stop a transaction, so a CSMS may refuse to send it, and the scenario then fails. No option leaves out a single scenario: `--select` and `--tag` only name what to run, and a profile without the `unlock_connector` hook skips every OCPP 1.6 scenario that uses it.
 
 ### Remote stop
 
