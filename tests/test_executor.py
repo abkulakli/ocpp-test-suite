@@ -828,3 +828,128 @@ async def test_a_skip_for_a_missing_capability_carries_no_profile_key():
     adapter = FakeAdapter(capabilities=frozenset())
     result, _ = await run(Send("Heartbeat"), adapter=adapter)
     assert result.status == "skipped" and result.needs == ()
+
+
+# --- resend_while_pending: a later boot the CSMS may put off -------------------------------
+
+
+def later_boot(**expect) -> Send:
+    return Send("BootNotification", BOOT, Expect(**expect), resend_while_pending=True)
+
+
+MATCH_ACCEPTED = {"status": "Accepted"}
+
+
+@pytest.mark.parametrize("match", [None, MATCH_ACCEPTED])
+async def test_a_later_boot_is_resent_after_pending_and_passes_once_accepted(match):
+    timing = Timing(poll_interval=0.01, grace=0.3, boot_interval_bounds=(0.2, 0.2))
+    started = time.monotonic()
+    result, adapter = await run(
+        later_boot(match=match),
+        Send("Heartbeat"),
+        behavior=CsmsBehavior(boot_pending_times=1),
+        timing=timing,
+    )
+    assert result.status == "pass", result.reason
+    assert adapter.calls("BootNotification") == 2
+    assert time.monotonic() - started >= 0.2
+
+
+@pytest.mark.parametrize("match", [None, MATCH_ACCEPTED])
+async def test_a_later_boot_that_is_rejected_fails_the_scenario_without_a_resend(match):
+    result, adapter = await run(
+        later_boot(match=match),
+        Send("Heartbeat"),
+        behavior=CsmsBehavior(boot_status="Rejected"),
+    )
+    assert result.status == "fail" and "Rejected" in result.reason, result.reason
+    assert adapter.calls("BootNotification") == 1
+    assert adapter.calls("Heartbeat") == 0
+
+
+@pytest.mark.parametrize("match", [None, MATCH_ACCEPTED])
+async def test_a_later_boot_still_pending_after_the_last_resend_fails_the_scenario(match):
+    result, adapter = await run(
+        later_boot(match=match),
+        Send("Heartbeat"),
+        behavior=CsmsBehavior(boot_status="Pending"),
+    )
+    assert result.status == "fail" and "Pending" in result.reason, result.reason
+    assert adapter.calls("BootNotification") == 4
+    assert adapter.calls("Heartbeat") == 0
+
+
+@pytest.mark.parametrize("match", [None, {"status": "Pending"}])
+async def test_a_later_boot_is_not_resent_when_pending_is_the_expected_status(match):
+    result, adapter = await run(
+        later_boot(match=match),
+        behavior=CsmsBehavior(boot_status="Pending"),
+        profile=Profile(expected_boot_status="Pending"),
+    )
+    assert result.status == "pass", result.reason
+    assert adapter.calls("BootNotification") == 1
+
+
+async def test_without_the_field_a_later_boot_answered_pending_is_not_resent():
+    result, adapter = await run(
+        Send("BootNotification", BOOT, Expect(match=MATCH_ACCEPTED)),
+        behavior=CsmsBehavior(boot_pending_times=1),
+    )
+    assert result.status == "fail" and adapter.calls("BootNotification") == 1
+
+
+async def test_a_later_boot_that_expects_a_call_error_is_judged_like_any_send():
+    async def refuses(station):
+        station.reply_for = lambda action, payload: None
+
+    result, adapter = await run(later_boot(call_error=("NotImplemented",)), behavior=refuses)
+    assert result.status == "pass", result.reason
+    assert adapter.calls("BootNotification") == 1
+
+
+async def test_a_setup_boot_with_the_field_still_ends_the_run():
+    adapter = FakeAdapter(CsmsBehavior(boot_status="Rejected"))
+    with pytest.raises(BootNotAccepted):
+        await run_scenario(
+            scenario(boot(resend_while_pending=True)),
+            adapter,
+            spec("CPX"),
+            Profile(),
+            False,
+            timing=FAST,
+        )
+
+
+async def test_a_later_boot_judges_the_accepted_answer_with_its_match():
+    result, _ = await run(
+        later_boot(match={"interval": 999}), behavior=CsmsBehavior(boot_pending_times=1)
+    )
+    assert result.status == "fail" and "did not match" in result.reason, result.reason
+
+
+async def test_a_later_boot_judges_the_last_pending_answer_with_its_match():
+    result, _ = await run(
+        later_boot(match=MATCH_ACCEPTED), behavior=CsmsBehavior(boot_status="Pending")
+    )
+    assert result.status == "fail" and "did not match" in result.reason, result.reason
+
+
+async def test_a_later_boot_that_expects_pending_still_applies_its_match():
+    result, _ = await run(
+        later_boot(match=MATCH_ACCEPTED),
+        behavior=CsmsBehavior(boot_status="Pending"),
+        profile=Profile(expected_boot_status="Pending"),
+    )
+    assert result.status == "fail" and "did not match" in result.reason, result.reason
+
+
+async def test_the_field_changes_nothing_about_the_match_of_a_setup_boot():
+    step = boot(expect=Expect(match=MATCH_ACCEPTED), resend_while_pending=True)
+    with pytest.raises(SetupError) as info:
+        await run(step, behavior=CsmsBehavior(boot_pending_times=1))
+    assert "did not match" in info.value.message
+
+
+async def test_a_setup_step_that_is_not_a_boot_is_not_judged_by_a_boot_status():
+    result, _ = await run(Send("Heartbeat", setup=True))
+    assert result.status == "pass", result.reason

@@ -782,7 +782,7 @@ def calls_on_its_own(action: str, payload: dict, delay: float):
 OWN_CALLS = [
     ("v16.configuration.read_all_settings", "GetConfiguration", {}),
     ("v16.configuration.read_one_setting", "GetConfiguration", {"key": ["HeartbeatInterval"]}),
-    ("v16.remote_trigger.trigger_all", "TriggerMessage", {"requestedMessage": "Heartbeat"}),
+    ("v16.remote_trigger.trigger_all", "TriggerMessage", {"requestedMessage": "MeterValues"}),
 ]
 
 
@@ -814,6 +814,34 @@ async def test_a_call_the_csms_makes_after_registration_does_not_break_the_scena
         scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
     )
     assert result.status == "pass", result.reason
+
+
+def puts_off_the_second_boot(action, payload, reply, seen):
+    boots = sum(a == "BootNotification" for a, _ in seen)
+    if action == "BootNotification" and boots == 1:
+        return {**reply, "status": "Pending", "interval": 1}
+    return reply
+
+
+@pytest.mark.parametrize(
+    "scenario_id",
+    [
+        "v16.connection.reconnect_reboot",
+        "v16.firmware.firmware_installed",
+        "v16.offline.power_loss_stop",
+    ],
+)
+async def test_a_csms_that_answers_the_boot_after_a_restart_with_pending_once_passes(
+    scenario_id, tmp_path
+):
+    scenario = SCENARIOS["1.6"][scenario_id]
+    hooks = fake_hooks(scenario, "v16", tmp_path)
+    adapter = FakeAdapter(stateful(puts_off_the_second_boot), queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "pass", result.reason
+    assert adapter.calls("BootNotification") == 3
 
 
 async def test_a_backdated_start_is_stopped_with_the_id_the_csms_chose():

@@ -29,6 +29,7 @@ steps:
   - sleep: 2s
   - reconnect: true
   - send: BootNotification
+    resend_while_pending: true
     payload:
       chargePointVendor: "{{station.vendor}}"
       chargePointModel: "{{station.model}}"

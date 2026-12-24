@@ -127,7 +127,11 @@ def _expect(raw: dict | None) -> Expect:
 def _build_step(kind: str, raw: dict) -> Step | Include:
     if kind == "send":
         return Send(
-            raw["send"], raw.get("payload", {}), _expect(raw.get("expect")), raw.get("setup", False)
+            raw["send"],
+            raw.get("payload", {}),
+            _expect(raw.get("expect")),
+            raw.get("setup", False),
+            raw.get("resend_while_pending", False),
         )
     if kind == "send_raw":
         return SendRaw(raw["send_raw"], _expect(raw.get("expect")))
@@ -193,6 +197,10 @@ def _parse_step(raw: Any, path: Path, index: int) -> Step | Include:
     problem = _first_error(_step_validator(kind), raw)
     if problem:
         raise ScenarioFileError(path, f"{where} ({kind}): {problem}")
+    if "resend_while_pending" in raw and raw.get("send") != "BootNotification":
+        raise ScenarioFileError(
+            path, f"{where} ({kind}): resend_while_pending is only for BootNotification"
+        )
     match = raw.get("match") if kind == "await" else (raw.get("expect") or {}).get("match")
     problem = _operator_problem(match)
     if problem:
