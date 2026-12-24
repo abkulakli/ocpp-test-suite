@@ -24,15 +24,27 @@ connector=${OCPP_CONNECTOR_ID:-1}
 # so this signs in to the admin page and reads the profile list.
 profile_pk() { # description
   work=$(mktemp -d)
-  curl -sS -m 10 -c "$work/jar" -b "$work/jar" -o "$work/page" "$base/manager/signin" &&
-    token=$(sed -n 's/.*name="_csrf" value="\([^"]*\)".*/\1/p' "$work/page" | head -n 1) &&
-    curl -sS -m 10 -c "$work/jar" -b "$work/jar" -o /dev/null \
-      --data-urlencode "username=admin" --data-urlencode "password=$STEVE_PASSWORD" \
-      --data-urlencode "_csrf=$token" "$base/manager/signin" &&
-    curl -sS -f -m 10 -c "$work/jar" -b "$work/jar" -o "$work/page" \
-      "$base/manager/chargingProfiles/query?description=$1" || true
-  pk=$(sed -n 's/.*chargingProfiles\/details\/\([0-9]*\).*/\1/p' "$work/page" 2>/dev/null | head -n 1)
-  rm -rf "$work"
+  trap 'rm -rf "$work"' EXIT
+  curl -sS -m 10 -c "$work/jar" -b "$work/jar" -o "$work/page" "$base/manager/signin" || {
+    echo "steve.sh: no answer from $base" >&2
+    return 1
+  }
+  token=$(sed -n 's/.*name="_csrf" value="\([^"]*\)".*/\1/p' "$work/page" | head -n 1)
+  # A good sign-in redirects to the start page; a bad one redirects back to the sign-in page.
+  where=$(curl -sS -m 10 -c "$work/jar" -b "$work/jar" -o /dev/null -w '%{redirect_url}' \
+    --data-urlencode "username=admin" --data-urlencode "password=$STEVE_PASSWORD" \
+    --data-urlencode "_csrf=$token" "$base/manager/signin") || where=
+  case $where in
+    */manager/signin* | '')
+      echo "steve.sh: sign-in to $base was refused (wrong STEVE_PASSWORD?)" >&2
+      return 1 ;;
+  esac
+  curl -sS -f -m 10 -c "$work/jar" -b "$work/jar" -o "$work/page" \
+    "$base/manager/chargingProfiles/query?description=$1" || {
+    echo "steve.sh: could not read the charging profiles from $base" >&2
+    return 1
+  }
+  pk=$(sed -n 's/.*chargingProfiles\/details\/\([0-9]*\).*/\1/p' "$work/page" | head -n 1)
   if [ -z "$pk" ]; then
     echo "steve.sh: no charging profile $1 in SteVe (run nightly/steve/seed.sh)" >&2
     return 1
@@ -40,7 +52,7 @@ profile_pk() { # description
   printf '%s' "$pk"
 }
 
-# ReserveNow for a connector until the time `date` makes of the third argument.
+# ReserveNow for a connector until the time `date` makes of the second argument.
 reserve() { # connector lifetime
   op=ReserveNow
   expiry=$(date -u -d "$2" +%Y-%m-%dT%H:%M:%S.000Z)

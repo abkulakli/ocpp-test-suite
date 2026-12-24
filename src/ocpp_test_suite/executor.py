@@ -282,7 +282,12 @@ class _Run:
         while True:
             # A Pending that will be followed by a resend is not the answer to judge yet.
             hold = later_boot and expected != "Pending" and resends < BOOT_MAX_RESENDS
-            reply = await self.send_once(step, hold_pending=hold)
+            try:
+                reply = await self.send_once(step, hold_pending=hold)
+            except _StepFailed as exc:
+                if not resends:
+                    raise
+                raise _StepFailed(f"{exc.message} (after {resends} resend(s))") from None
             if not (setup_boot or later_boot):
                 return
             if later_boot and reply is None:

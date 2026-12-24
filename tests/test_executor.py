@@ -953,3 +953,14 @@ async def test_the_field_changes_nothing_about_the_match_of_a_setup_boot():
 async def test_a_setup_step_that_is_not_a_boot_is_not_judged_by_a_boot_status():
     result, _ = await run(Send("Heartbeat", setup=True))
     assert result.status == "pass", result.reason
+
+
+async def test_a_later_boot_still_pending_with_a_match_says_how_often_it_was_resent():
+    result, _ = await run(
+        later_boot(match=MATCH_ACCEPTED), behavior=CsmsBehavior(boot_status="Pending")
+    )
+    assert "after 3 resend(s)" in result.reason, result.reason
+    at_once, _ = await run(
+        later_boot(match=MATCH_ACCEPTED), behavior=CsmsBehavior(boot_status="Rejected")
+    )
+    assert "resend" not in at_once.reason, at_once.reason

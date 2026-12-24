@@ -297,6 +297,17 @@ def test_steve_profile_hook_says_so_when_the_profile_is_not_stored(fake_curl):
     assert "seed.sh" in done.stderr
 
 
+def test_steve_profile_hook_says_so_when_the_sign_in_is_refused(fake_curl):
+    env = {**STEVE_ENV, "STEVE_PASSWORD": "not-the-one", "STEVE_DEFAULT_PROFILE_PK": ""}
+    # The fake curl prints ``status`` for -w, which for the sign-in is the redirect address.
+    refused = "http://127.0.0.1:18180/steve/manager/signin?error"
+    done, _ = fake_curl(CSMS["steve"][1], "set_default_profile", env, body="", status=refused)
+    assert done.returncode != 0
+    assert "sign-in" in done.stderr and "STEVE_PASSWORD" in done.stderr
+    assert "seed.sh" not in done.stderr
+    assert "not-the-one" not in done.stderr
+
+
 def test_steve_change_configuration_sets_a_predefined_key(fake_curl):
     done, args = fake_curl(CSMS["steve"][1], "change_configuration", STEVE_ENV, body=STEVE_OK)
     assert done.returncode == 0, done.stderr

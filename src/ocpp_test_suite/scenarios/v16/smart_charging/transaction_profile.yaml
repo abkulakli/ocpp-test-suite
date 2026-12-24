@@ -1,5 +1,5 @@
 id: v16.smart_charging.transaction_profile
-title: The CSMS sets a charging profile for a running transaction
+title: A live session gets a TxProfile of its own
 ocpp: "1.6"
 spec_refs: ["1.6:5.16", "1.6:5.16.3", "1.6:3.13.1", "1.6:7.8", "1.6:7.13", "1.6:4.8", "1.6:4.10"]
 summary: With a transaction running, the central system sends SetChargingProfile for its connector with a TxProfile that names that transaction and whose schedule has a period starting at 0.

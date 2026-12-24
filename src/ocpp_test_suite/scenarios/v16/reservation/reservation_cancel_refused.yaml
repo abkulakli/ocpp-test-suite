@@ -1,8 +1,8 @@
 id: v16.reservation.reservation_cancel_refused
 title: The station does not find the reservation to cancel
 ocpp: "1.6"
-spec_refs: ["1.6:5.13", "1.6:5.1", "1.6:4.6", "1.6:4.8", "1.6:4.10"]
-summary: After the station answers Rejected to a CancelReservation that names the reservation made before, the central system answers a Heartbeat and accepts a transaction of the valid identifier on the connector.
+spec_refs: ["1.6:5.13", "1.6:5.1", "1.6:4.9", "1.6:4.6", "1.6:4.8", "1.6:4.10"]
+summary: After the station answers Rejected to a CancelReservation that names the reservation made before, the central system answers the report of a fault, the report that clears it and a Heartbeat, and accepts a transaction of the valid identifier on the connector.
 tags: [remote, reservation, transaction]
 requires: [id_token.valid, hooks.reserve_now, hooks.cancel_reservation]
 steps:
@@ -30,11 +30,14 @@ steps:
     within: 30s
     match:
       reservationId: "{{reservation_id}}"
-  # The station holds no such reservation, so the connector is free and it says so.
+  # The station holds no such reservation. A connector fault ends any reservation on it (section
+  # 5.13), so reporting one, and then its end, tells the central system where the connector stands.
+  - send: StatusNotification
+    payload: {connectorId: "{{profile.connector_id}}", errorCode: InternalError, status: Faulted, timestamp: "{{now}}"}
   - send: StatusNotification
     payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Available, timestamp: "{{now}}"}
   - send: Heartbeat
-  # The driver still comes, which also uses up a reservation the central system may have kept.
+  # The driver still comes and charges, without a reservation id.
   - send: StatusNotification
     payload: {connectorId: "{{profile.connector_id}}", errorCode: NoError, status: Preparing, timestamp: "{{now}}"}
   - send: StartTransaction

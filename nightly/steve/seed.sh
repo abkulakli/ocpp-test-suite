@@ -11,8 +11,10 @@
 #   STEVE_PASSWORD=... nightly/steve/seed.sh [charge point id] [valid token]
 #
 # Defaults: charge point OTSTEVE01, token OTS-VALID-01. Safe to run twice: an existing
-# charge point, token or profile is left alone, except that the valid token and the sibling
-# are given their parent again. STEVE_URL defaults to http://127.0.0.1:18180/steve.
+# charge point, token or profile is left alone. The one exception: when the valid token or the
+# sibling does not have the parent OTS-PARENT-01, its whole record is replaced with that parent,
+# maxActiveTransactionCount 100, this script's note and no expiry date.
+# STEVE_URL defaults to http://127.0.0.1:18180/steve.
 set -eu
 cp=${1:-OTSTEVE01}
 token=${2:-OTS-VALID-01}
@@ -81,15 +83,22 @@ add_tag() { # token json-fields
   exit 1
 }
 
-# The primary key of a token, empty when SteVe does not have it.
-tag_pk() { # token
+# The primary key and the parent of a token, as "<key> <parent>".
+tag_record() { # token
   curl -sS -f -m 15 -u "admin:$STEVE_PASSWORD" "$base/api/v1/ocppTags?idTag=$1" |
     python3 -I -c 'import json, sys
-print(next((t["ocppTagPk"] for t in json.load(sys.stdin) if t["idTag"] == sys.argv[1]), ""))' "$1"
+for tag in json.load(sys.stdin):
+    if tag["idTag"] == sys.argv[1]:
+        print(tag["ocppTagPk"], tag.get("parentIdTag") or "")' "$1"
 }
 
 set_parent() { # token parent
-  pk=$(tag_pk "$1")
+  record=$(tag_record "$1")
+  pk=${record%% *}
+  if [ "${record#* }" = "$2" ]; then
+    echo "token $1 has the parent $2 already"
+    return
+  fi
   code=$(curl -sS -m 15 -o "$dir/tag.json" -w '%{http_code}' -u "admin:$STEVE_PASSWORD" -X PUT \
     -H 'Content-Type: application/json' \
     -d "{\"idTag\":\"$1\",\"parentIdTag\":\"$2\",\"maxActiveTransactionCount\":100,\"note\":\"ocpp-test-suite end-to-end run\"}" \
@@ -100,6 +109,7 @@ set_parent() { # token parent
     echo >&2
     exit 1
   fi
+  echo "token $1 given the parent $2"
 }
 
 # maxActiveTransactionCount is raised so a transaction left open by a failed run does not

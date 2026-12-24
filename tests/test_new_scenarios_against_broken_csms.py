@@ -691,6 +691,16 @@ HOOK_CASES = [
     (
         "v16.reservation.reservation_cancel_refused",
         after_answer(
+            "status",
+            "Rejected",
+            "StatusNotification",
+            lambda r: None,
+            lambda p: p.get("status") == "Faulted",
+        ),
+    ),
+    (
+        "v16.reservation.reservation_cancel_refused",
+        after_answer(
             "status", "Rejected", "StartTransaction", lambda r: with_status(r, "ConcurrentTx")
         ),
     ),
@@ -1075,22 +1085,22 @@ def puts_off_the_second_boot(action, payload, reply, seen):
 
 
 @pytest.mark.parametrize(
-    "scenario_id",
+    ("ocpp", "scenario_id"),
     [
-        "v16.connection.reconnect_reboot",
-        "v16.firmware.firmware_installed",
-        "v16.offline.power_loss_stop",
+        ("1.6", "v16.connection.reconnect_reboot"),
+        ("1.6", "v16.firmware.firmware_installed"),
+        ("1.6", "v16.offline.power_loss_stop"),
+        ("2.0.1", "v201.connection.reconnect_reboot"),
+        ("2.1", "v21.connection.reconnect_reboot"),
     ],
 )
 async def test_a_csms_that_answers_the_boot_after_a_restart_with_pending_once_passes(
-    scenario_id, tmp_path
+    ocpp, scenario_id, tmp_path
 ):
-    scenario = SCENARIOS["1.6"][scenario_id]
-    hooks = fake_hooks(scenario, "v16", tmp_path)
+    scenario = SCENARIOS[ocpp][scenario_id]
+    hooks = fake_hooks(scenario, VERSION_DIR[ocpp], tmp_path)
     adapter = FakeAdapter(stateful(puts_off_the_second_boot), queue_dir=tmp_path)
-    result = await run_scenario(
-        scenario, adapter, spec("1.6"), profile(**hooks), False, timing=FAST
-    )
+    result = await run_scenario(scenario, adapter, spec(ocpp), profile(**hooks), False, timing=FAST)
     assert result.status == "pass", result.reason
     assert adapter.calls("BootNotification") == 3
 

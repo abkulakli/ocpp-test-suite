@@ -40,7 +40,7 @@ Three more names are optional. A scenario that requires one of them is skipped w
 
 - `id_tokens.expired` is a token your CSMS knows and answers as `Expired`.
 - `id_tokens.blocked` is a token your CSMS knows and answers as `Blocked`.
-- `id_tokens.sibling` is a second accepted token that has the same parent id as `valid`. The CSMS returns that parent id in its Authorize answer for the token. The group reservation scenario uses it.
+- `id_tokens.sibling` is a second accepted token that has the same parent id as `valid`. The CSMS returns that parent id in its Authorize answer for the token. The group reservation scenario uses it. Leave `sibling` out when your CSMS has no groups or does not return the parent id, and the scenario is skipped.
 
 ## Registration status
 
