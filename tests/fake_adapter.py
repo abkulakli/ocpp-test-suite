@@ -60,8 +60,8 @@ class CsmsBehavior:
     #: "NotImplemented" (correct), "close" (CSMS closes the socket), "wrong_code",
     #: "empty_description" (the correct code with an empty description).
     unknown_action_reply: str = "NotImplemented"
-    #: "FormatViolation" (the version's correct code), "wrong_code" (InternalError),
-    #: "close", "none" (silence).
+    #: "FormatViolation" (the version's correct code), "MessageTypeNotSupported" (the 2.x code
+    #: for an unknown message type), "wrong_code" (InternalError), "close", "none" (silence).
     malformed_reply: str = "FormatViolation"
     #: After BootNotification the CSMS calls GetConfiguration (1.6) or GetBaseReport (2.0.1)
     #: before it answers the boot call, so matching must go by message id.
@@ -550,6 +550,8 @@ class FakeStation:
         else:
             if mode == "wrong_code":
                 code = "InternalError"
+            elif mode == "MessageTypeNotSupported":
+                code = mode
             else:
                 code = "FormationViolation" if self.version == "v16" else "FormatViolation"
             text = self._describe("Message is not a valid OCPP-J frame")

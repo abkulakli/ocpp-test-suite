@@ -40,6 +40,16 @@ MALFORMED_CASES = [
     ("wrong_code", "fail", 1),
 ]
 
+#: The same for an unknown message type, which a CSMS may also ignore. The code
+#: MessageTypeNotSupported exists in 2.0.1 and 2.1, not in 1.6.
+UNKNOWN_TYPE_CASES = [
+    ("none", "pass", 0),
+    ("close", "warn", 0),
+    ("wrong_code", "fail", 1),
+]
+UNKNOWN_TYPE_CASES_V2X = [("MessageTypeNotSupported", "pass", 0), *UNKNOWN_TYPE_CASES]
+UNKNOWN_TYPE_CASES_V16 = [("MessageTypeNotSupported", "fail", 1), *UNKNOWN_TYPE_CASES]
+
 
 def check_all_core_pass(run, version: str) -> None:
     r: RunResult = run(version, html=True)
@@ -93,6 +103,12 @@ def check_malformed_frame(run, version: str, reply: str, status: str, exit_code:
     r = run(version, CsmsBehavior(malformed_reply=reply), select=("malformed_frame",))
     assert r.exit_code == exit_code, r.describe()
     assert r.by_name("malformed_frame")["status"] == status, r.cases()
+
+
+def check_unknown_message_type(run, version: str, reply: str, status: str, exit_code: int) -> None:
+    r = run(version, CsmsBehavior(malformed_reply=reply), select=("unknown_message_type",))
+    assert r.exit_code == exit_code, r.describe()
+    assert r.by_name("unknown_message_type")["status"] == status, r.cases()
 
 
 def check_unsolicited_call(run, version: str) -> None:
