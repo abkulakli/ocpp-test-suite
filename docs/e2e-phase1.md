@@ -121,7 +121,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-76 of 77 pass with each adapter and 1 is a deviation. Run on 2026-12-25 with the `ocpp-cp-simulator` and the `simitnow` adapter. The `ocpp-cp-simulator` run used one charge point id and took 94.5 seconds. The `simitnow` run was split into three parts under three charge point ids; the longest part took 82.0 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
+76 of 77 pass with each adapter and 1 is a deviation. Run on 2026-12-25 with the `ocpp-cp-simulator` and the `simitnow` adapter. The `ocpp-cp-simulator` run used one charge point id and took 126.2 seconds. The `simitnow` run was split into three parts under three charge point ids; the longest part took 93.5 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
