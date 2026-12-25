@@ -15,6 +15,7 @@ import pytest
 import respx
 from checks import (
     MALFORMED_CASES,
+    UNKNOWN_TYPE_CASES_V16,
     check_all_core_pass,
     check_failing_hook,
     check_invalid_payload,
@@ -23,6 +24,7 @@ from checks import (
     check_station_closed_after_failure,
     check_station_closed_after_setup_error,
     check_unknown_action_wrong_code,
+    check_unknown_message_type,
     check_unsolicited_call,
 )
 from common import CP_ID, CSMS_URL, FOOTER_URL, SCENARIO_COUNT
@@ -242,6 +244,11 @@ def test_quota_exceeded_in_the_middle_of_a_scenario(run):
 
 
 # --- structure of a run ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("reply", "status", "exit_code"), UNKNOWN_TYPE_CASES_V16)
+def test_unknown_message_type_outcomes(run, reply, status, exit_code):
+    check_unknown_message_type(run, V, reply, status, exit_code)
 
 
 def test_station_is_closed_after_a_failing_scenario(run):
