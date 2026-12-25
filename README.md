@@ -166,25 +166,25 @@ A requirement counts as covered only when a scenario checks the CSMS's behavior 
 
 | Block | Covered | Total | Percent | Not wire-testable |
 | --- | ---: | ---: | ---: | ---: |
-| A Security | 1 | 67 | 1% | 0 |
-| B Provisioning | 7 | 137 | 5% | 0 |
-| C Authorization | 3 | 122 | 2% | 0 |
+| A Security | 1 | 72 | 1% | 0 |
+| B Provisioning | 7 | 147 | 5% | 0 |
+| C Authorization | 3 | 136 | 2% | 0 |
 | D Local Authorization List Management | 1 | 21 | 5% | 0 |
-| E Transactions | 6 | 178 | 3% | 0 |
-| F Remote Control | 8 | 97 | 8% | 0 |
-| G Availability | 4 | 41 | 10% | 0 |
-| H Reservation | 0 | 35 | 0% | 0 |
+| E Transactions | 6 | 176 | 3% | 0 |
+| F Remote Control | 8 | 98 | 8% | 0 |
+| G Availability | 4 | 43 | 9% | 0 |
+| H Reservation | 0 | 41 | 0% | 0 |
 | I Tariff and Cost | 0 | 25 | 0% | 0 |
-| J Meter Values | 2 | 42 | 5% | 0 |
-| K Smart Charging | 1 | 185 | 1% | 0 |
-| L Firmware Management | 1 | 66 | 2% | 0 |
+| J Meter Values | 2 | 44 | 5% | 0 |
+| K Smart Charging | 1 | 188 | 1% | 0 |
+| L Firmware Management | 1 | 70 | 1% | 0 |
 | M ISO 15118 Certificate Management | 0 | 43 | 0% | 0 |
-| N Diagnostics | 1 | 118 | 1% | 0 |
-| O Display Message | 0 | 56 | 0% | 0 |
+| N Diagnostics | 1 | 126 | 1% | 0 |
+| O Display Message | 0 | 60 | 0% | 0 |
 | P Data Transfer | 2 | 17 | 12% | 0 |
 | Generic requirements | 1 | 5 | 20% | 0 |
-| OCPP-J | 5 | 37 | 14% | 0 |
-| **Total** | 43 | 1292 | 3% | 0 |
+| OCPP-J | 5 | 38 | 13% | 0 |
+| **Total** | 43 | 1350 | 3% | 0 |
 
 #### OCPP 2.1
 

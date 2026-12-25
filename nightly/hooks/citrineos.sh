@@ -52,10 +52,10 @@ case "$hook" in
     body=$(printf '{"requestedMessage":"StatusNotification","evse":{"id":%s,"connectorId":%s}}' "$evse" "$connector") ;;
   change_availability_inoperative)
     path=configuration/changeAvailability
-    body=$(printf '{"operationalStatus":"Inoperative","evse":{"id":%s,"connectorId":%s}}' "$evse" "$connector") ;;
+    body=$(printf '{"operationalStatus":"Inoperative","evse":{"id":%s}}' "$evse") ;;
   change_availability_operative)
     path=configuration/changeAvailability
-    body=$(printf '{"operationalStatus":"Operative","evse":{"id":%s,"connectorId":%s}}' "$evse" "$connector") ;;
+    body=$(printf '{"operationalStatus":"Operative","evse":{"id":%s}}' "$evse") ;;
   clear_cache)
     path=evdriver/clearCache
     body='{}' ;;

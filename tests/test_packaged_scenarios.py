@@ -419,7 +419,58 @@ V201_HOOKS = {
     "get_log",
 }
 
-PROFILE_KEYS_V201 = {"id_token.valid", "id_token.invalid"} | {f"hooks.{n}" for n in V201_HOOKS}
+#: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
+ID_TOKENS_V201 = ("valid", "invalid", "expired", "blocked", "sibling", "master")
+PROFILE_KEYS_V201 = (
+    {f"id_token.{name}" for name in ID_TOKENS_V201}
+    | {f"hooks.{n}" for n in V201_HOOKS}
+    | {"second_evse_id"}
+)
+
+#: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
+ONLY_IN_V201: set[str] = set()
+
+
+def test_the_2_0_1_profile_keys_are_documented_and_can_be_set():
+    full = Profile(id_tokens={n: f"TOKEN-{n}" for n in ID_TOKENS_V201}, second_evse_id=2)
+    empty = Profile()
+    doc = (REPO / "docs" / "profile.md").read_text(encoding="utf-8")
+    example = (REPO / "examples" / "ocpp-test.yaml").read_text(encoding="utf-8")
+    for name in ID_TOKENS_V201:
+        assert full.has(f"id_token.{name}") and not empty.has(f"id_token.{name}"), name
+        assert f"`id_tokens.{name}`" in doc and f"{name}: " in example, name
+    assert full.has("second_evse_id") and not empty.has("second_evse_id")
+    assert "`second_evse_id`" in doc and "second_evse_id:" in example
+
+
+def test_a_scenario_that_needs_a_second_evse_is_skipped_without_one(tmp_path, monkeypatch):
+    scenario = tmp_path / "mine" / "v201" / "availability" / "second.yaml"
+    scenario.parent.mkdir(parents=True)
+    scenario.write_text(
+        "id: v201.availability.second\n"
+        "title: A title\n"
+        'ocpp: "2.0.1"\n'
+        'spec_refs: ["G01"]\n'
+        "summary: One sentence.\n"
+        "requires: [second_evse_id]\n"
+        "steps:\n"
+        "  - send: Heartbeat\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(adapters, "load_adapter", lambda name: FakeAdapter())
+    result = CliRunner().invoke(
+        main,
+        [
+            "run", "--csms-url", "wss://csms.example.test/ocpp", "--cp-id", "CP1",
+            "--ocpp", "2.0.1", "--simulator", "fake", "--no-color",
+            "--scenarios-dir", str(tmp_path / "mine"),
+            "--select", "v201.availability.second",
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert "SKIP  v201.availability.second" in result.output
+    assert "Skipped scenarios need: second_evse_id\n" in result.output
+
 
 #: A use case id (``B01``), one of its requirements (``B01.FR.01``) or a requirement of the
 #: generic section (``FR.03``).

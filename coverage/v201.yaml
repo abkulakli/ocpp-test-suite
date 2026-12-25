@@ -1,7 +1,7 @@
 # OCPP 2.0.1 requirements and whether a scenario covers them. Whether a requirement is covered is
 # derived from the spec_refs of the scenarios and never stored here. The only stored states are
 # "planned" (the default, also for an entry with no status) and "not_wire_testable", which needs
-# a one-line reason. Refs are use case ids of part 2 of the OCPP 2.0.1 specification (edition 2,
+# a one-line reason. Refs are use case ids of part 2 of the OCPP 2.0.1 specification (edition 4,
 # "B01") and their requirement ids ("B01.FR.01"). "FR.NN" is a requirement of the generic
 # requirements section of the same part, and "OCPP-J:<section>" is a section of the OCPP-J 2.0.1
 # guide (the RPC rules).
@@ -31,7 +31,6 @@ requirements:
   "A02.FR.06": {status: planned}
   "A02.FR.07": {status: planned}
   "A02.FR.08": {status: planned}
-  "A02.FR.09": {status: planned}
   "A02.FR.10": {status: planned}
   "A02.FR.11": {status: planned}
   "A02.FR.12": {status: planned}
@@ -44,6 +43,8 @@ requirements:
   "A02.FR.19": {status: planned}
   "A02.FR.20": {status: planned}
   "A02.FR.21": {status: planned}
+  "A02.FR.28": {status: planned}
+  "A02.FR.29": {status: planned}
   "A03": {status: planned}
   "A03.FR.01": {status: planned}
   "A03.FR.02": {status: planned}
@@ -53,7 +54,6 @@ requirements:
   "A03.FR.06": {status: planned}
   "A03.FR.07": {status: planned}
   "A03.FR.08": {status: planned}
-  "A03.FR.09": {status: planned}
   "A03.FR.10": {status: planned}
   "A03.FR.11": {status: planned}
   "A03.FR.12": {status: planned}
@@ -64,6 +64,8 @@ requirements:
   "A03.FR.17": {status: planned}
   "A03.FR.18": {status: planned}
   "A03.FR.19": {status: planned}
+  "A03.FR.24": {status: planned}
+  "A03.FR.25": {status: planned}
   "A04": {status: planned}
   "A04.FR.01": {status: planned}
   "A04.FR.02": {status: planned}
@@ -76,6 +78,9 @@ requirements:
   "A05.FR.05": {status: planned}
   "A05.FR.06": {status: planned}
   "A05.FR.07": {status: planned}
+  "A05.FR.08": {status: planned}
+  "A05.FR.09": {status: planned}
+  "A05.FR.10": {status: planned}
   "B01": {}
   "B01.FR.01": {status: planned}
   "B01.FR.02": {}
@@ -176,14 +181,20 @@ requirements:
   "B08.FR.16": {status: planned}
   "B08.FR.17": {status: planned}
   "B08.FR.18": {status: planned}
-  "B08.FR.19": {status: planned}
   "B08.FR.20": {status: planned}
   "B08.FR.21": {status: planned}
+  "B08.FR.22": {status: planned}
+  "B08.FR.23": {status: planned}
+  "B08.FR.24": {status: planned}
+  "B08.FR.25": {status: planned}
   "B09": {status: planned}
   "B09.FR.01": {status: planned}
   "B09.FR.02": {status: planned}
   "B09.FR.03": {status: planned}
   "B09.FR.04": {status: planned}
+  "B09.FR.05": {status: planned}
+  "B09.FR.06": {status: planned}
+  "B09.FR.31": {status: planned}
   "B10": {status: planned}
   "B10.FR.01": {status: planned}
   "B10.FR.02": {status: planned}
@@ -192,6 +203,9 @@ requirements:
   "B10.FR.05": {status: planned}
   "B10.FR.06": {status: planned}
   "B10.FR.07": {status: planned}
+  "B10.FR.08": {status: planned}
+  "B10.FR.09": {status: planned}
+  "B10.FR.10": {status: planned}
   "B11": {}
   "B11.FR.01": {status: planned}
   "B11.FR.02": {status: planned}
@@ -213,6 +227,7 @@ requirements:
   "B12.FR.07": {status: planned}
   "B12.FR.08": {status: planned}
   "B12.FR.09": {status: planned}
+  "B12.FR.10": {status: planned}
   "C01": {}
   "C01.FR.01": {status: planned}
   "C01.FR.02": {status: planned}
@@ -235,6 +250,8 @@ requirements:
   "C01.FR.22": {status: planned}
   "C01.FR.23": {status: planned}
   "C01.FR.24": {status: planned}
+  "C01.FR.25": {status: planned}
+  "C01.FR.26": {status: planned}
   "C02": {status: planned}
   "C02.FR.01": {status: planned}
   "C02.FR.02": {status: planned}
@@ -272,6 +289,11 @@ requirements:
   "C07.FR.10": {status: planned}
   "C07.FR.11": {status: planned}
   "C07.FR.12": {status: planned}
+  "C07.FR.13": {status: planned}
+  "C07.FR.14": {status: planned}
+  "C07.FR.15": {status: planned}
+  "C07.FR.16": {status: planned}
+  "C07.FR.17": {status: planned}
   "C08": {status: planned}
   "C08.FR.01": {status: planned}
   "C08.FR.02": {status: planned}
@@ -285,19 +307,20 @@ requirements:
   "C09.FR.10": {status: planned}
   "C09.FR.11": {status: planned}
   "C09.FR.12": {status: planned}
+  "C09.FR.13": {status: planned}
   "C10": {status: planned}
   "C10.FR.01": {status: planned}
   "C10.FR.02": {status: planned}
   "C10.FR.03": {status: planned}
   "C10.FR.04": {status: planned}
   "C10.FR.05": {status: planned}
-  "C10.FR.06": {status: planned}
   "C10.FR.07": {status: planned}
   "C10.FR.08": {status: planned}
   "C10.FR.09": {status: planned}
   "C10.FR.10": {status: planned}
   "C10.FR.11": {status: planned}
   "C10.FR.12": {status: planned}
+  "C10.FR.13": {status: planned}
   "C11": {status: planned}
   "C11.FR.01": {status: planned}
   "C11.FR.02": {status: planned}
@@ -316,10 +339,14 @@ requirements:
   "C13.FR.02": {status: planned}
   "C13.FR.03": {status: planned}
   "C13.FR.04": {status: planned}
+  "C13.FR.05": {status: planned}
+  "C13.FR.06": {status: planned}
   "C14": {status: planned}
   "C14.FR.01": {status: planned}
   "C14.FR.02": {status: planned}
   "C14.FR.03": {status: planned}
+  "C14.FR.04": {status: planned}
+  "C14.FR.05": {status: planned}
   "C15": {status: planned}
   "C15.FR.01": {status: planned}
   "C15.FR.02": {status: planned}
@@ -335,6 +362,8 @@ requirements:
   "C16.FR.03": {status: planned}
   "C16.FR.04": {status: planned}
   "C16.FR.05": {status: planned}
+  "C16.FR.07": {status: planned}
+  "C16.FR.08": {status: planned}
   "D01": {status: planned}
   "D01.FR.01": {status: planned}
   "D01.FR.02": {status: planned}
@@ -420,8 +449,6 @@ requirements:
   "E04.FR.04": {status: planned}
   "E04.FR.05": {status: planned}
   "E04.FR.06": {status: planned}
-  "E04.FR.07": {status: planned}
-  "E04.FR.08": {status: planned}
   "E04.FR.09": {status: planned}
   "E04.FR.10": {status: planned}
   "E04.FR.11": {status: planned}
@@ -441,7 +468,6 @@ requirements:
   "E06.FR.02": {status: planned}
   "E06.FR.03": {status: planned}
   "E06.FR.04": {status: planned}
-  "E06.FR.05": {status: planned}
   "E06.FR.06": {status: planned}
   "E06.FR.07": {status: planned}
   "E06.FR.08": {status: planned}
@@ -534,6 +560,7 @@ requirements:
   "E15.FR.02": {status: planned}
   "E15.FR.03": {status: planned}
   "E15.FR.04": {status: planned}
+  "E15.FR.05": {status: planned}
   "F01": {}
   "F01.FR.01": {status: planned}
   "F01.FR.02": {status: planned}
@@ -613,6 +640,7 @@ requirements:
   "F05.FR.04": {status: planned}
   "F05.FR.05": {status: planned}
   "F05.FR.06": {status: planned}
+  "F05.FR.07": {status: planned}
   "F06": {}
   "F06.FR.01": {}
   "F06.FR.02": {status: planned}
@@ -645,6 +673,7 @@ requirements:
   "G01.FR.06": {status: planned}
   "G01.FR.07": {status: planned}
   "G01.FR.08": {status: planned}
+  "G01.FR.09": {status: planned}
   "G02": {}
   "G02.FR.01": {status: planned}
   "G02.FR.02": {status: planned}
@@ -662,6 +691,7 @@ requirements:
   "G03.FR.06": {status: planned}
   "G03.FR.07": {status: planned}
   "G03.FR.08": {status: planned}
+  "G03.FR.09": {status: planned}
   "G04": {status: planned}
   "G04.FR.01": {status: planned}
   "G04.FR.02": {status: planned}
@@ -699,6 +729,10 @@ requirements:
   "H02": {status: planned}
   "H02.FR.01": {status: planned}
   "H02.FR.02": {status: planned}
+  "H02.FR.03": {status: planned}
+  "H02.FR.04": {status: planned}
+  "H02.FR.05": {status: planned}
+  "H02.FR.06": {status: planned}
   "H03": {status: planned}
   "H03.FR.01": {status: planned}
   "H03.FR.02": {status: planned}
@@ -708,6 +742,8 @@ requirements:
   "H03.FR.06": {status: planned}
   "H03.FR.07": {status: planned}
   "H03.FR.08": {status: planned}
+  "H03.FR.09": {status: planned}
+  "H03.FR.10": {status: planned}
   "H04": {status: planned}
   "H04.FR.01": {status: planned}
   "H04.FR.02": {status: planned}
@@ -757,6 +793,7 @@ requirements:
   "J01.FR.19": {status: planned}
   "J01.FR.20": {status: planned}
   "J01.FR.21": {status: planned}
+  "J01.FR.22": {status: planned}
   "J02": {status: planned}
   "J02.FR.01": {status: planned}
   "J02.FR.02": {status: planned}
@@ -777,6 +814,7 @@ requirements:
   "J02.FR.19": {status: planned}
   "J02.FR.20": {status: planned}
   "J02.FR.21": {status: planned}
+  "J02.FR.22": {status: planned}
   "J03": {status: planned}
   "J03.FR.04": {status: planned}
   "K01": {status: planned}
@@ -829,6 +867,8 @@ requirements:
   "K01.FR.51": {status: planned}
   "K01.FR.52": {status: planned}
   "K01.FR.53": {status: planned}
+  "K01.FR.60": {status: planned}
+  "K01.FR.61": {status: planned}
   "K02": {status: planned}
   "K02.FR.01": {status: planned}
   "K02.FR.02": {status: planned}
@@ -885,7 +925,6 @@ requirements:
   "K10.FR.03": {status: planned}
   "K10.FR.04": {status: planned}
   "K10.FR.05": {status: planned}
-  "K10.FR.06": {status: planned}
   "K10.FR.07": {status: planned}
   "K10.FR.08": {status: planned}
   "K10.FR.09": {status: planned}
@@ -933,6 +972,7 @@ requirements:
   "K15.FR.17": {status: planned}
   "K15.FR.18": {status: planned}
   "K15.FR.19": {status: planned}
+  "K15.FR.22": {status: planned}
   "K16": {status: planned}
   "K16.FR.01": {status: planned}
   "K16.FR.02": {status: planned}
@@ -964,6 +1004,7 @@ requirements:
   "K17.FR.14": {status: planned}
   "K17.FR.15": {status: planned}
   "K17.FR.16": {status: planned}
+  "K17.FR.17": {status: planned}
   "L01": {status: planned}
   "L01.FR.01": {status: planned}
   "L01.FR.02": {status: planned}
@@ -994,6 +1035,8 @@ requirements:
   "L01.FR.30": {status: planned}
   "L01.FR.31": {status: planned}
   "L01.FR.32": {status: planned}
+  "L01.FR.33": {status: planned}
+  "L01.FR.34": {status: planned}
   "L02": {status: planned}
   "L02.FR.01": {status: planned}
   "L02.FR.02": {status: planned}
@@ -1013,6 +1056,8 @@ requirements:
   "L02.FR.19": {status: planned}
   "L02.FR.20": {status: planned}
   "L02.FR.21": {status: planned}
+  "L02.FR.22": {status: planned}
+  "L02.FR.23": {status: planned}
   "L03": {status: planned}
   "L03.FR.01": {status: planned}
   "L03.FR.02": {status: planned}
@@ -1092,6 +1137,9 @@ requirements:
   "N01.FR.18": {status: planned}
   "N01.FR.19": {status: planned}
   "N01.FR.20": {status: planned}
+  "N01.FR.21": {status: planned}
+  "N01.FR.22": {status: planned}
+  "N01.FR.23": {status: planned}
   "N02": {status: planned}
   "N02.FR.01": {status: planned}
   "N02.FR.02": {status: planned}
@@ -1107,9 +1155,12 @@ requirements:
   "N02.FR.12": {status: planned}
   "N02.FR.13": {status: planned}
   "N02.FR.14": {status: planned}
-  "N02.FR.15": {status: planned}
   "N02.FR.16": {status: planned}
   "N02.FR.17": {status: planned}
+  "N02.FR.18": {status: planned}
+  "N02.FR.19": {status: planned}
+  "N02.FR.20": {status: planned}
+  "N02.FR.21": {status: planned}
   "N03": {status: planned}
   "N03.FR.01": {status: planned}
   "N03.FR.02": {status: planned}
@@ -1136,6 +1187,7 @@ requirements:
   "N04.FR.17": {status: planned}
   "N04.FR.18": {status: planned}
   "N04.FR.19": {status: planned}
+  "N04.FR.20": {status: planned}
   "N05": {status: planned}
   "N05.FR.01": {status: planned}
   "N05.FR.02": {status: planned}
@@ -1181,6 +1233,7 @@ requirements:
   "N09.FR.06": {status: planned}
   "N09.FR.07": {status: planned}
   "N09.FR.08": {status: planned}
+  "N09.FR.09": {status: planned}
   "N10": {status: planned}
   "N10.FR.01": {status: planned}
   "N10.FR.02": {status: planned}
@@ -1209,6 +1262,10 @@ requirements:
   "O01.FR.15": {status: planned}
   "O01.FR.16": {status: planned}
   "O01.FR.17": {status: planned}
+  "O01.FR.20": {status: planned}
+  "O01.FR.21": {status: planned}
+  "O01.FR.22": {status: planned}
+  "O01.FR.23": {status: planned}
   "O02": {status: planned}
   "O02.FR.01": {status: planned}
   "O02.FR.02": {status: planned}
@@ -1288,6 +1345,7 @@ requirements:
   "OCPP-J:5.2": {status: planned}
   "OCPP-J:5.3": {status: planned}
   "OCPP-J:5.4": {status: planned}
+  "OCPP-J:5.5": {status: planned}
   "OCPP-J:6.1": {status: planned}
   "OCPP-J:6.2": {status: planned}
   "OCPP-J:6.3": {status: planned}

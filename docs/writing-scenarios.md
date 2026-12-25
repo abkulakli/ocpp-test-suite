@@ -191,8 +191,9 @@ They also work as alternatives inside `$any_of`.
 | `uuid` | A fresh UUID on every use. Capture it to keep one. |
 | `station.vendor`, `station.model`, `station.serial` | From the profile. |
 | `id_token.valid`, `id_token.invalid` | From the profile. |
-| `id_token.expired`, `id_token.blocked` | From the profile, which may leave them out. A scenario that uses one lists it in `requires`. |
+| `id_token.expired`, `id_token.blocked`, `id_token.sibling`, `id_token.master` | From the profile, which may leave them out. A scenario that uses one lists it in `requires`. |
 | `profile.connector_id`, `profile.evse_id`, `profile.id_token_type` | From the profile. |
+| `profile.second_evse_id` | From the profile, which may leave it out. A scenario that uses it lists `second_evse_id` in `requires`. |
 | `cp_id` | The charge point id. |
 | any `capture` name | The captured value. |
 

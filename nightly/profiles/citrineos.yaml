@@ -6,11 +6,15 @@ station:
   serial: OTS-CITRINE-1
 
 # CitrineOS accepts only hexadecimal ISO14443 tokens (8 or 14 characters). nightly/citrineos/seed.sh
-# adds the valid one; the invalid one is well-formed and unknown, which CitrineOS answers with
-# Unknown.
+# adds all of them but the invalid one, which is well-formed and unknown: CitrineOS answers it with
+# Unknown. valid, sibling and master are in one group.
 id_tokens:
   valid: A1B2C3D4
   invalid: 0BADF00D
+  expired: DEADBEE1
+  blocked: B10CBEEF
+  sibling: A1B2C3D5
+  master: A1B2C3D6
 id_token_type: ISO14443
 
 connector_id: 1

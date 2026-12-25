@@ -338,3 +338,15 @@ def test_the_ocpp_16_security_refs_have_their_own_block_inside_the_total():
 def test_a_security_block_without_entries_adds_no_row():
     rows = coverage.summarize("1.6", matrix(**{"1.6:4.1": {}}), set())
     assert [r.block for r in rows] == ["Operations (CP→CS)"]
+
+
+def test_the_ocpp_201_matrix_lists_the_ids_of_edition_4():
+    text = (REPO / "coverage" / "v201.yaml").read_text(encoding="utf-8")
+    ids = set(yaml.safe_load(text)["requirements"])
+    assert "(edition 4," in text
+    assert {"A02.FR.28", "C07.FR.17", "O01.FR.23", "OCPP-J:5.5"} <= ids
+    assert not ids & {
+        "A02.FR.09", "A03.FR.09", "B08.FR.19", "C10.FR.06", "E04.FR.07",
+        "E04.FR.08", "E06.FR.05", "K10.FR.06", "N02.FR.15",
+    }  # fmt: skip
+    assert len(ids) == 1350

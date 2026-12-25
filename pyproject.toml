@@ -38,6 +38,7 @@ dev = [
     "pytest",
     "pytest-asyncio",
     "pytest-cov",
+    "pytest-xdist",
     "respx",
     "ruff",
     "tomli; python_version < '3.11'",

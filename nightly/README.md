@@ -13,7 +13,7 @@ The results of the run with these two examples are in [docs/e2e-phase1.md](../do
 | `steve/docker-compose.yml`, `steve/Dockerfile` | SteVe 3.15.0 (upstream commit `d0c41872bdbbd9d8d6c46f13f5ae66387371996d`) with MariaDB 10.11.16, images pinned by digest. |
 | `steve/seed.sh` | Registers the test charge point, the identifier tokens and the charging profiles in SteVe. |
 | `citrineos/docker-compose.yml` | CitrineOS 2.1.0 (image `ghcr.io/citrineos/citrineos-server:v2.1.0`), RabbitMQ and PostGIS, pinned by digest. |
-| `citrineos/seed.sh` | Adds the valid identifier token to the CitrineOS database. |
+| `citrineos/seed.sh` | Adds the identifier tokens (valid, expired, blocked, sibling, master) to the CitrineOS database. |
 | `citrineos/count_messages.sh` | Counts the frames CitrineOS stored for a charge point id. |
 | `profiles/steve.yaml`, `profiles/citrineos.yaml`, `profiles/citrineos-21.yaml` | One profile per central system and OCPP version: tokens, station identity and hooks. The 2.1 profile sets `CITRINEOS_OCPP=2.1` on every hook, so the hooks call CitrineOS's 2.1 routes. |
 | `hooks/steve.sh`, `hooks/citrineos.sh` | The trigger hooks. Each one calls the central system's own REST API. |
@@ -91,7 +91,7 @@ The first start downloads the images. After that, SteVe takes about two minutes 
    until [ "$(docker inspect -f '{{.State.Health.Status}}' ots-citrineos-citrine-1)" = healthy ]; do sleep 5; done
    ```
 
-2. Add the token `A1B2C3D4`. CitrineOS creates the charge point itself the first time it connects:
+2. Add the tokens: `A1B2C3D4` (valid), `A1B2C3D5` (sibling) and `A1B2C3D6` (master), which share the group id `C0DE0001`, `DEADBEE1` (expired) and `B10CBEEF` (blocked). CitrineOS creates the charge point itself the first time it connects:
 
    ```bash
    nightly/citrineos/seed.sh

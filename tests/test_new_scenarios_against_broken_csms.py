@@ -21,6 +21,7 @@ import pytest
 import yaml
 from click.testing import CliRunner
 from fake_adapter import CsmsBehavior, FakeAdapter
+from test_packaged_scenarios import ONLY_IN_V201
 
 from ocpp_test_suite import adapters
 from ocpp_test_suite.adapters import StationSpec
@@ -378,14 +379,14 @@ WIRE_CASES = [
 WIRE_CASES += [
     ("2.1", scenario_id.replace("v201.", "v21.", 1), csms, expected)
     for ocpp, scenario_id, csms, expected in WIRE_CASES
-    if ocpp == "2.0.1"
+    if ocpp == "2.0.1" and scenario_id not in ONLY_IN_V201
 ]
 
 
 def test_every_wire_scenario_with_a_row_in_2_0_1_has_the_same_row_in_2_1():
     rows = {(o, i) for o, i, _, _ in WIRE_CASES}
     assert {i for o, i in rows if o == "2.1"} == {
-        i.replace("v201.", "v21.", 1) for o, i in rows if o == "2.0.1"
+        i.replace("v201.", "v21.", 1) for o, i in rows if o == "2.0.1" and i not in ONLY_IN_V201
     }
     assert {i for o, i in rows if o == "2.1"} <= set(SCENARIOS["2.1"])
 

@@ -64,10 +64,24 @@ def test_the_citrineos_tokens_pass_the_iso14443_format_check(name):
         assert re.fullmatch(r"[0-9A-Fa-f]{8}|[0-9A-Fa-f]{14}", token)
 
 
+CITRINEOS_TOKENS = ("valid", "invalid", "expired", "blocked", "sibling", "master")
+
+
+def test_the_2_0_1_profile_names_every_token_and_the_seed_adds_the_known_ones():
+    tokens = load_profile(NIGHTLY / "profiles" / "citrineos.yaml").id_tokens
+    assert set(tokens) == set(CITRINEOS_TOKENS)
+    assert len(set(tokens.values())) == len(tokens)
+    seed = (NIGHTLY / "citrineos" / "seed.sh").read_text(encoding="utf-8")
+    for name, token in tokens.items():
+        assert (token in seed) == (name != "invalid"), name
+
+
 def test_the_two_citrineos_profiles_differ_only_in_the_hook_prefix_and_the_station_serial():
     one = load_profile(NIGHTLY / "profiles" / "citrineos.yaml")
     two = load_profile(NIGHTLY / "profiles" / "citrineos-21.yaml")
-    assert one.id_tokens == two.id_tokens and one.id_token_type == two.id_token_type
+    # 2.1 names no token the 2.0.1 profile does not have with the same value.
+    assert two.id_tokens.items() <= one.id_tokens.items()
+    assert one.id_token_type == two.id_token_type
     assert one.station["serial"] != two.station["serial"], "CitrineOS keeps one record per id"
     assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in two.hooks.items()} == one.hooks
 
@@ -159,6 +173,19 @@ def test_citrineos_hooks_send_the_documented_request(fake_curl, hook, path, expe
     assert done.returncode == 0, done.stderr
     assert _url(args) == f"http://127.0.0.1:18080/ocpp/2.0.1/{path}?identifier=CP1&tenantId=1"
     assert _body(args) == expected
+
+
+@pytest.mark.parametrize(
+    ("hook", "status"),
+    [
+        ("change_availability_inoperative", "Inoperative"),
+        ("change_availability_operative", "Operative"),
+    ],
+)
+def test_citrineos_availability_hooks_name_the_evse_and_no_connector(fake_curl, hook, status):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _body(args) == {"operationalStatus": status, "evse": {"id": 2}}
 
 
 def test_citrineos_hooks_use_the_rest_path_of_the_ocpp_version_in_CITRINEOS_OCPP(fake_curl):

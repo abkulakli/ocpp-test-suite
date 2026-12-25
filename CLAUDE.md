@@ -69,7 +69,7 @@ simulators can be plugged in through the `ocpp_test_suite.adapters` entry-point 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # set up
 .venv/bin/pytest -v                                           # tests
-.venv/bin/pytest --cov=ocpp_test_suite --cov-branch --cov-fail-under=80
+.venv/bin/pytest -n 16 --dist worksteal --cov=ocpp_test_suite --cov-branch --cov-fail-under=80   # as CI
 .venv/bin/ruff check .                                        # lint
 .venv/bin/ocpp-test --version                                 # prints "ocpp-test 0.5.0"
 ```

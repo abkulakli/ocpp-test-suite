@@ -9,10 +9,11 @@ A profile describes the station the suite simulates and the CSMS it talks to. Pa
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `station` | vendor `OpenOCPPTest`, model `VirtualCP`, serial `OTS-0001` | Identity sent in the registration message. Set `vendor`, `model` and `serial`; keys you leave out keep the default. |
-| `id_tokens` | none | Named identifier tokens. `valid` and `invalid` are the main two; `expired`, `blocked` and `sibling` are optional. See below. |
+| `id_tokens` | none | Named identifier tokens. `valid` and `invalid` are the main two; `expired`, `blocked`, `sibling` and `master` are optional. See below. |
 | `id_token_type` | `ISO14443` | The `type` of every `idToken` the OCPP 2.0.1 and 2.1 scenarios send. One of `Central`, `eMAID`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `MacAddress`, `NoAuthorization`. OCPP 1.6 has no token types and ignores it. |
 | `connector_id` | `1` | Connector the scenarios use. |
 | `evse_id` | `1` | EVSE the OCPP 2.0.1 and 2.1 scenarios use. |
+| `second_evse_id` | none | A second EVSE your CSMS accepts beside `evse_id`, a number from 1 up that differs from `evse_id`. OCPP 2.0.1 scenarios that need two EVSEs are skipped without it. |
 | `expected_boot_status` | `Accepted` | The registration status that counts as success. See below. |
 | `default_timeout` | `5` | Seconds a step waits for the CSMS to answer when the scenario sets no limit. |
 | `hooks` | none | Trigger hooks, by name. See below. |
@@ -36,11 +37,16 @@ The scenarios compare a token exactly as written, so write each one in the lette
 
 Any other status, `Accepted` included, fails the scenario. Pick a string that cannot belong to a real user.
 
-Three more names are optional. A scenario that requires one of them is skipped when it is not set.
+Four more names are optional. A scenario that requires one of them is skipped when it is not set.
 
-- `id_tokens.expired` is a token your CSMS knows and answers as `Expired`.
-- `id_tokens.blocked` is a token your CSMS knows and answers as `Blocked`.
-- `id_tokens.sibling` is a second accepted token that has the same parent id as `valid`. The CSMS returns that parent id in its Authorize answer for the token. The group reservation scenario uses it. Leave `sibling` out when your CSMS has no groups or does not return the parent id, and the scenario is skipped.
+- `id_tokens.expired` is a token your CSMS knows and answers as `Expired`. In OCPP 2.0.1 that is the `status` in the `idTokenInfo` of the Authorize answer.
+- `id_tokens.blocked` is a token your CSMS knows and answers as `Blocked`, in the same place.
+- `id_tokens.sibling` is a second accepted token of the same group as `valid`.
+  - In OCPP 1.6 the two share a parent id, and the CSMS returns it in its Authorize answer for the token. The group reservation scenario uses it.
+  - In OCPP 2.0.1 the two share a group: the CSMS answers Authorize with `Accepted` and the same `groupIdToken` for both.
+
+  Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
+- `id_tokens.master` (OCPP 2.0.1) is an accepted token of the group that may stop any transaction; the CSMS answers it with `Accepted` and a group id.
 
 ## Registration status
 

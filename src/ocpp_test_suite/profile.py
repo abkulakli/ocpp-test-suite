@@ -44,6 +44,8 @@ class Profile:
     security_profile: int = 0
     #: The ``type`` of every ``idToken`` the OCPP 2.0.1 scenarios send (2.0.1 and 2.1).
     id_token_type: str = "ISO14443"
+    #: A second EVSE the CSMS accepts beside ``evse_id``; scenarios that need two require it.
+    second_evse_id: int | None = None
 
     def context(self) -> dict[str, Any]:
         """Names a scenario can use in ``{{...}}`` placeholders.
@@ -75,6 +77,7 @@ class Profile:
             "hooks_timeout": self.hooks_timeout,
             "security_profile": self.security_profile,
             "id_token_type": self.id_token_type,
+            "second_evse_id": self.second_evse_id,
         }
         for part in requirement.split("."):
             if not isinstance(current, dict) or part not in current:
@@ -137,6 +140,8 @@ def load_profile(path: Path | str | None) -> Profile:
             values[key] = _string_map(path, key, value)
         elif key in ("connector_id", "evse_id"):
             values[key] = _number(path, key, value, integer=True, minimum=0)
+        elif key == "second_evse_id":
+            values[key] = _number(path, key, value, integer=True, minimum=1)
         elif key == "security_profile":
             values[key] = _number(path, key, value, integer=True, minimum=0)
             if values[key] > 3:
@@ -155,4 +160,8 @@ def load_profile(path: Path | str | None) -> Profile:
             values[key] = value
     if "station" in values:
         values["station"] = {**_DEFAULT_STATION, **values["station"]}
-    return Profile(**values)
+    profile = Profile(**values)
+    if profile.second_evse_id == profile.evse_id:
+        both = profile.evse_id
+        raise _error(path, f"'second_evse_id' and 'evse_id' must differ, both are {both}")
+    return profile

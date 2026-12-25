@@ -16,14 +16,18 @@ id_tokens:
   # Optional: tokens your CSMS knows and refuses as Expired and as Blocked.
   # expired: REPLACE-WITH-AN-EXPIRED-TOKEN
   # blocked: REPLACE-WITH-A-BLOCKED-TOKEN
-  # Optional: a second accepted token with the same parent id as valid.
+  # Optional: a second accepted token of the same group (1.6: parent id) as valid.
   # sibling: REPLACE-WITH-A-TOKEN-OF-THE-SAME-GROUP
+  # Optional, OCPP 2.0.1: an accepted token of that group that may stop any transaction.
+  # master: REPLACE-WITH-A-MASTER-TOKEN
 
 # OCPP 2.0.1 and 2.1 only: the type sent with every token.
 id_token_type: ISO14443
 
 connector_id: 1
 evse_id: 1
+# Optional: a second EVSE your CSMS accepts, different from evse_id.
+# second_evse_id: 2
 
 # Registration status that counts as success. Keep Accepted for the full set.
 expected_boot_status: Accepted
