@@ -1,7 +1,7 @@
 # Assumed station behaviour: a change asked for during charging stays pending until the
 # session is over and the cable is out.
 id: v201.availability.evse_busy
-title: An EVSE taken out of service while it is charging
+title: A running session outlasts a request to make its EVSE Inoperative
 ocpp: "2.0.1"
 spec_refs: [G03]
 summary: A ChangeAvailability naming the EVSE arrives during charging, and the CSMS goes on answering that session's events after the Scheduled reply and answers the out-of-service report sent once the driver has left.

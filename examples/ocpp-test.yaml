@@ -58,6 +58,9 @@ hooks:
   change_configuration: >-
     curl -fsS -X POST https://csms.example.com/admin/change-configuration
     -d "cp=$OCPP_CP_ID" -d "key=HeartbeatInterval" -d "value=300"
+  # trigger_status_notification and change_availability_* also serve OCPP 2.0.1 and 2.1. There
+  # the trigger names the EVSE and the connector. Availability names the EVSE only, so the
+  # connector is left out.
   trigger_status_notification: >-
     curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&connector=$OCPP_CONNECTOR_ID&message=StatusNotification"
   trigger_heartbeat: >-

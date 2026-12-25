@@ -185,7 +185,9 @@ The OCPP 2.0.1 and 2.1 `reset_with_transaction` hook may send either reset type.
 
 The remote start scenarios use the token your CSMS puts in RequestStartTransaction and expect the CSMS to accept it afterwards. It does not have to be `id_tokens.valid`. `v201.remote_control.request_start_authorize` has the station send Authorize for it, and `v201.remote_control.request_start_no_plug` does so after the attempt, which a station does not do for a token of type `Central` or `NoAuthorization`, so send another type.
 
-`v201.remote_control.request_start` needs a CSMS that sends RequestStartTransaction for an EVSE where a transaction started by the cable is already running.
+`v201.remote_control.request_start` and its 2.1 twin need a CSMS that sends RequestStartTransaction for an EVSE where a transaction started by the cable is already running.
+
+`v201.remote_control.trigger_status_occupied` fails if the `trigger_status_notification` hook sends no connector id.
 
 `v201.diagnostics.log_replaced` needs a CSMS that sends a second GetLog while an upload is running. It runs `get_log` twice in one scenario, a little over a second apart.
 

@@ -1279,6 +1279,20 @@ V201_HOOK_CASES = [
         (f"{version}.diagnostics.get_log", broken("LogStatusNotification", lambda r: None))
         for version in ("v201", "v21")
     ],
+    # The event that stops the transaction carries the token, so its answer needs a status.
+    *[
+        (
+            scenario_id,
+            broken("TransactionEvent", answer, lambda p: p["eventType"] == "Ended"),
+        )
+        for scenario_id in (
+            "v201.remote_control.request_start",
+            "v21.remote_control.request_start",
+            "v201.remote_control.request_start_authorize",
+            "v201.remote_control.request_start_unplugged",
+        )
+        for answer in (lambda r: INVALID_ANSWER, lambda r: {})
+    ],
 ]
 
 

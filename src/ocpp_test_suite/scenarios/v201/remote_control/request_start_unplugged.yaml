@@ -71,6 +71,11 @@ steps:
         transactionId: "{{transaction_id}}"
         chargingState: EVConnected
         stoppedReason: Local
+      idToken: "{{remote_token}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
   # The driver takes the cable out.
   - send: StatusNotification
     payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
