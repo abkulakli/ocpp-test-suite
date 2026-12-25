@@ -1,9 +1,10 @@
 id: v201.rpc.unknown_message_type
 title: A frame with an unknown message type does not break the connection
 ocpp: "2.0.1"
-spec_refs: [OCPP-J:4.1.2, OCPP-J:4.2.3]
+spec_refs: [OCPP-J:4.1.2, OCPP-J:4.1.3, OCPP-J:4.2.3, OCPP-J:4.3]
 summary: A frame whose message type id is not defined is either answered with a CallError of a protocol-error kind or ignored, and the connection still serves a Heartbeat afterwards.
 tags: [rpc, negative]
+# OCPP-J 4.3 defines MessageTypeNotSupported for this case.
 steps:
   - include: _fragments/boot.yaml
   - send_raw: '[9,"{{uuid}}","Heartbeat",{}]'
@@ -13,6 +14,7 @@ steps:
         - ProtocolError
         - GenericError
         - RpcFrameworkError
+        - MessageTypeNotSupported
         - NotSupported
         - NotImplemented
       within: 3s

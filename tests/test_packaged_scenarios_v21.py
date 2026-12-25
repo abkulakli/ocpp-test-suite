@@ -1,15 +1,13 @@
 """The OCPP 2.1 scenarios shipped inside the package.
 
 OCPP 2.1 keeps the behavior the 2.0.1 scenarios check, so the 2.1 set is the 2.0.1 set with its
-own ids, its own schemas and the two changes 2.1 brings that a scenario sees (the extra RPC
-error code for an unknown message type). These tests pin that relation: any other difference is
-a deliberate change and has to be named here.
+own ids and its own schemas. These tests pin that relation: any other difference is a deliberate
+change and has to be named here.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -33,8 +31,6 @@ REPO = Path(__file__).resolve().parents[1]
 V21_IDS = {"v21." + i.removeprefix("v201.") for i in V201_IDS}
 #: A use case id, one of its requirements, a generic requirement or an OCPP-J section.
 REF_V21 = re.compile(r"^([A-S]\d{2}(\.FR\.\d{2})?|FR\.\d{2}|OCPP-J:\d+(\.\d+)*)$")
-#: Scenarios whose steps differ from their 2.0.1 twin, and why.
-DIFFERS = {"v21.rpc.unknown_message_type"}
 
 
 @pytest.fixture(scope="module")
@@ -70,17 +66,8 @@ def test_v21_scenarios_check_what_their_v201_twin_checks(v21, v201):
             twin.tags,
             twin.requires,
         ), s.id
-        if s.id in DIFFERS:  # it also checks the message type table and the error code table
-            assert s.spec_refs == (
-                *twin.spec_refs[:1],
-                "OCPP-J:4.1.3",
-                *twin.spec_refs[1:],
-                "OCPP-J:4.3",
-            )
-        else:
-            assert s.spec_refs == twin.spec_refs, s.id
-        if s.id not in DIFFERS:
-            assert s.steps == twin.steps, s.id
+        assert s.spec_refs == twin.spec_refs, s.id
+        assert s.steps == twin.steps, s.id
 
 
 def test_v21_every_cited_ref_is_in_the_coverage_file(v21):
@@ -195,19 +182,25 @@ def test_v21_negative_rpc_scenarios_use_raw_frames(v21):
         assert any(isinstance(step, SendRaw) for step in by_id(v21, f"v21.rpc.{name}").steps)
 
 
-def test_v21_unknown_message_type_also_accepts_the_error_code_2_1_adds(v21, v201):
-    ours = next(
-        s for s in by_id(v21, "v21.rpc.unknown_message_type").steps if isinstance(s, SendRaw)
-    )
-    theirs = next(
-        s for s in by_id(v201, "v201.rpc.unknown_message_type").steps if isinstance(s, SendRaw)
-    )
-    assert "MessageTypeNotSupported" in ours.expect.call_error
-    assert "MessageTypeNotSupported" not in theirs.expect.call_error
-    assert set(ours.expect.call_error) == set(theirs.expect.call_error) | {
-        "MessageTypeNotSupported"
+def test_an_unknown_message_type_may_be_refused_with_the_code_2_0_1_and_2_1_define_for_it(
+    v21, v201
+):
+    # OCPP-J 4.3 lists MessageTypeNotSupported in both versions; 1.6 does not have it.
+    v16 = load_scenarios(packaged_root(), "v16")
+    accepted = {
+        version: next(
+            s.expect.call_error
+            for s in by_id(scenarios, f"{version}.rpc.unknown_message_type").steps
+            if isinstance(s, SendRaw)
+        )
+        for version, scenarios in (("v16", v16), ("v201", v201), ("v21", v21))
     }
-    assert replace(ours.expect, call_error=theirs.expect.call_error) == theirs.expect
+    assert "MessageTypeNotSupported" in accepted["v201"]
+    assert "MessageTypeNotSupported" in accepted["v21"]
+    assert "MessageTypeNotSupported" not in accepted["v16"]
+    for version, scenarios in (("v201", v201), ("v21", v21)):  # the type table and the error codes
+        refs = by_id(scenarios, f"{version}.rpc.unknown_message_type").spec_refs
+        assert {"OCPP-J:4.1.3", "OCPP-J:4.3"} <= set(refs)
 
 
 def test_v21_unknown_action_accepts_only_not_implemented(v21):

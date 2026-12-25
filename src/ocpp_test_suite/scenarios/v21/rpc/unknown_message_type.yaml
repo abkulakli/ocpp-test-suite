@@ -4,7 +4,7 @@ ocpp: "2.1"
 spec_refs: [OCPP-J:4.1.2, OCPP-J:4.1.3, OCPP-J:4.2.3, OCPP-J:4.3]
 summary: A frame whose message type id is not defined is either answered with a CallError of a protocol-error kind or ignored, and the connection still serves a Heartbeat afterwards.
 tags: [rpc, negative]
-# MessageTypeNotSupported is the error code OCPP 2.1 adds for this case (OCPP-J:4.3).
+# OCPP-J 4.3 defines MessageTypeNotSupported for this case.
 steps:
   - include: _fragments/boot.yaml
   - send_raw: '[9,"{{uuid}}","Heartbeat",{}]'
