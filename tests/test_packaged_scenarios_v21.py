@@ -198,6 +198,9 @@ def test_an_unknown_message_type_may_be_refused_with_the_code_2_0_1_and_2_1_defi
     assert "MessageTypeNotSupported" in accepted["v201"]
     assert "MessageTypeNotSupported" in accepted["v21"]
     assert "MessageTypeNotSupported" not in accepted["v16"]
+    for version, scenarios in (("v201", v201), ("v21", v21)):  # the type table and the error codes
+        refs = by_id(scenarios, f"{version}.rpc.unknown_message_type").spec_refs
+        assert {"OCPP-J:4.1.3", "OCPP-J:4.3"} <= set(refs)
 
 
 def test_v21_unknown_action_accepts_only_not_implemented(v21):
