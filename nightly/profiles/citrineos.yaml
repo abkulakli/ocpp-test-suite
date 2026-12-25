@@ -19,6 +19,7 @@ id_token_type: ISO14443
 
 connector_id: 1
 evse_id: 1
+second_evse_id: 2
 expected_boot_status: Accepted
 
 default_timeout: 10

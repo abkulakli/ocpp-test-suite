@@ -1,8 +1,8 @@
 id: v21.authorization.authorize_valid
-title: A known identifier is authorized
+title: Authorize accepts a token the CSMS knows
 ocpp: "2.1"
 spec_refs: [C01, C01.FR.07]
-summary: The central system answers Authorize for the valid identifier from the profile with status Accepted.
+summary: The CSMS replies Accepted when the station asks it to authorize the valid token of the profile.
 tags: [authorization]
 requires: [id_token.valid]
 steps:

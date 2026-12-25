@@ -349,4 +349,7 @@ def test_the_ocpp_201_matrix_lists_the_ids_of_edition_4():
         "A02.FR.09", "A03.FR.09", "B08.FR.19", "C10.FR.06", "E04.FR.07",
         "E04.FR.08", "E06.FR.05", "K10.FR.06", "N02.FR.15",
     }  # fmt: skip
-    assert len(ids) == 1350
+    # OCPP-J chapter 9 (customData) has no numbered subsections, so tools/extract_req_ids.py
+    # does not list it; a scenario cites the chapter itself.
+    assert "OCPP-J:9" in ids
+    assert len(ids) == 1351

@@ -1,0 +1,33 @@
+id: v201.rpc.custom_data
+title: Unknown customData does not get a request refused
+ocpp: "2.0.1"
+spec_refs: [OCPP-J:9]
+summary: The CSMS answers requests normally when they carry customData from a vendor it does not know, at the top level and nested.
+tags: [rpc]
+steps:
+  - include: _fragments/boot.yaml
+  - send: Heartbeat
+    payload:
+      customData:
+        vendorId: org.example.ocpp-test-suite
+        note: top level, with a property of its own
+  - send: MeterValues
+    payload:
+      evseId: "{{profile.evse_id}}"
+      customData:
+        vendorId: org.example.ocpp-test-suite
+      meterValue:
+        - timestamp: "{{now}}"
+          customData:
+            vendorId: org.example.ocpp-test-suite
+          sampledValue:
+            - value: 120
+              context: Sample.Clock
+              measurand: Energy.Active.Import.Register
+              customData:
+                vendorId: org.example.ocpp-test-suite
+                reading: {source: test}
+              unitOfMeasure:
+                unit: Wh
+  # The CSMS still serves the station.
+  - send: Heartbeat

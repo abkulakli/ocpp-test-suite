@@ -1359,3 +1359,4 @@ requirements:
   "OCPP-J:8.2": {status: planned}
   "OCPP-J:8.3": {status: planned}
   "OCPP-J:8.4": {status: planned}
+  "OCPP-J:9": {}

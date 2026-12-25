@@ -1,0 +1,39 @@
+id: v201.availability.lock_failure
+title: A connector that cannot lock is reported
+ocpp: "2.0.1"
+spec_refs: [G05, G05.FR.03]
+summary: The CSMS answers the NotifyEvent that reports a connector lock problem.
+tags: [availability]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: NotifyEvent
+    payload:
+      generatedAt: "{{now}}"
+      seqNo: 0
+      eventData:
+        - eventId: 1
+          timestamp: "{{now}}"
+          trigger: Alerting
+          actualValue: "true"
+          eventNotificationType: HardWiredNotification
+          component:
+            name: ConnectorPlugRetentionLock
+            evse:
+              id: "{{profile.evse_id}}"
+              connectorId: "{{profile.connector_id}}"
+          variable:
+            name: Problem
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Available
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  # The CSMS still serves the station.
+  - send: Heartbeat

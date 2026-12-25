@@ -41,9 +41,13 @@ from ocpp_test_suite.adapters import (
 )
 
 PLANS_URL = "https://plans.example.test/pricing"
-DEFAULT_VALID_TOKENS = ("VALID-TOKEN-1", "SIBLING-TOKEN-1")
+DEFAULT_VALID_TOKENS = ("VALID-TOKEN-1", "SIBLING-TOKEN-1", "MASTER-TOKEN-1")
 #: Tokens that share a parent id: the second one is the group mate of the first.
-DEFAULT_PARENTS = {"VALID-TOKEN-1": "PARENT-1", "SIBLING-TOKEN-1": "PARENT-1"}
+DEFAULT_PARENTS = {
+    "VALID-TOKEN-1": "PARENT-1",
+    "SIBLING-TOKEN-1": "PARENT-1",
+    "MASTER-TOKEN-1": "MASTER-GROUP",
+}
 #: Tokens the CSMS knows and refuses with a status of their own.
 DEFAULT_REFUSED_TOKENS = {"EXPIRED-TOKEN-1": "Expired", "BLOCKED-TOKEN-1": "Blocked"}
 
@@ -90,7 +94,7 @@ class CsmsBehavior:
     #: when ``refused_tokens`` names it.
     valid_tokens: tuple[str, ...] = DEFAULT_VALID_TOKENS
     refused_tokens: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_REFUSED_TOKENS))
-    #: The parent id the CSMS reports for a token it accepts.
+    #: The parent id (1.6) or group id (2.0.1) the CSMS reports for a token it accepts.
     parents: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_PARENTS))
     #: What the CSMS does with a CallResult for a call it never made: "ignore" (correct) or
     #: "close" (it drops the connection).
@@ -492,7 +496,7 @@ class FakeStation:
             )
             if v == "v16":
                 return {"idTagInfo": self._tag_info(token)}
-            return {"idTokenInfo": {"status": self._token_status(token)}}
+            return {"idTokenInfo": self._token_info(token)}
         if action == "StartTransaction":
             self.adapter.next_transaction_id += 1
             self.last_transaction_id = self.adapter.next_transaction_id
@@ -507,7 +511,7 @@ class FakeStation:
             token = (payload.get("idToken") or {}).get("idToken")
             if token is not None:
                 status = "Accepted" if token in b.valid_tokens else "Invalid"
-                return {"idTokenInfo": {"status": status}}
+                return {"idTokenInfo": self._with_group(token, {"status": status})}
             return {}
         if action == "DataTransfer":
             return {"status": "UnknownVendorId"}
@@ -517,6 +521,15 @@ class FakeStation:
         if token in self.behavior.valid_tokens:
             return "Accepted"
         return self.behavior.refused_tokens.get(token, "Invalid")
+
+    def _token_info(self, token: str) -> dict:
+        """The OCPP 2.0.1 idTokenInfo for ``token``."""
+        return self._with_group(token, {"status": self._token_status(token)})
+
+    def _with_group(self, token: str, info: dict) -> dict:
+        if info["status"] == "Accepted" and token in self.behavior.parents:
+            info["groupIdToken"] = {"idToken": self.behavior.parents[token], "type": "Central"}
+        return info
 
     def _tag_info(self, token: str) -> dict:
         """The OCPP 1.6 idTagInfo for ``token``."""

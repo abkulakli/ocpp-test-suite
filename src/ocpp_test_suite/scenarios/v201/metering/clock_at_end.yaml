@@ -1,0 +1,84 @@
+# Station setup assumed: AlignedDataTxEndedMeasurands and AlignedDataTxEndedInterval are set.
+id: v201.metering.clock_at_end
+title: Clock-aligned readings arrive with the end of a transaction
+ocpp: "2.0.1"
+spec_refs: [J02, J02.FR.19]
+summary: The CSMS answers an Ended event that carries the clock-aligned readings of several intervals.
+tags: [metering, transactions]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - capture:
+      first_reading: "{{now}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ChargingStateChanged
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - sleep: 1s
+  - capture:
+      second_reading: "{{now}}"
+  - sleep: 1s
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: EVCommunicationLost
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Idle
+        stoppedReason: EVDisconnected
+      meterValue:
+        - timestamp: "{{first_reading}}"
+          sampledValue:
+            - value: 100
+              context: Sample.Clock
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+        - timestamp: "{{second_reading}}"
+          sampledValue:
+            - value: 600
+              context: Sample.Clock
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 1100
+              context: Sample.Clock
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Available
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  # The CSMS still serves the station.
+  - send: Heartbeat
