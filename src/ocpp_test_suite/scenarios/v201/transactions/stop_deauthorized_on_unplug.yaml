@@ -1,0 +1,92 @@
+# Station setup assumed: StopTxOnEVSideDisconnect is true, TxStopPoint is Authorized and
+# the station keeps the cable locked until the driver is authorized again.
+id: v201.transactions.stop_deauthorized_on_unplug
+title: Pulling the cable from the vehicle ends the authorization
+ocpp: "2.0.1"
+spec_refs: [C01.FR.07, E02.FR.02, E09]
+summary: The CSMS accepts the token on the end event of a session cut off at the vehicle, and accepts it again in Authorize when the driver returns to free the cable.
+tags: [transactions, authorization]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ChargingStateChanged
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - sleep: 200ms
+  # The authorization ends here, so the token is reported.
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: EVCommunicationLost
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Idle
+        stoppedReason: EVDisconnected
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  # The same token, now with no transaction open, unlocks the cable.
+  - send: Authorize
+    payload:
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Available
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"

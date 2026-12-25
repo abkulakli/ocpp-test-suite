@@ -1,0 +1,101 @@
+# Station setup assumed: TxStopPoint is ParkingBayOccupancy.
+id: v201.transactions.stop_parking_bay_left
+title: A transaction ends when the vehicle leaves the bay
+ocpp: "2.0.1"
+spec_refs: [E02.FR.02, E06, E07]
+summary: The CSMS keeps answering after the stop token and the unplug, up to the end event sent when the vehicle drives away.
+tags: [transactions]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ChargingStateChanged
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Available
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: EVCommunicationLost
+      seqNo: 4
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Idle
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: EVDeparted
+      seqNo: 5
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        stoppedReason: Local
+  # The CSMS still serves the station.
+  - send: Heartbeat

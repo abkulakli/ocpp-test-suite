@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -360,7 +361,31 @@ def test_remote_start_does_not_pin_the_identifier(v16):
 
 # --- OCPP 2.0.1 ------------------------------------------------------------------------
 
+#: One scenario per way a transaction starts, stops or is interrupted.
+V201_TRANSACTION_FLOWS = [
+    "v201.transactions.start_ev_connected",
+    "v201.transactions.start_authorized",
+    "v201.transactions.start_data_signed",
+    "v201.transactions.start_power_path_closed",
+    "v201.transactions.start_energy_transfer",
+    "v201.transactions.start_parking_bay",
+    "v201.transactions.token_before_cable",
+    "v201.transactions.stop_power_path_opened",
+    "v201.transactions.stop_energy_ended",
+    "v201.transactions.stop_unplugged_at_station",
+    "v201.transactions.stop_unplugged_at_ev",
+    "v201.transactions.stop_token_refused",
+    "v201.transactions.stop_deauthorized_on_unplug",
+    "v201.transactions.stop_parking_bay_left",
+    "v201.transactions.stop_ev_suspended",
+    "v201.transactions.unplug_and_resume",
+    "v201.transactions.ev_not_ready",
+    "v201.transactions.stop_connect_timeout",
+    "v201.transactions.sequence_restarts",
+]
+
 V201_IDS = {
+    *V201_TRANSACTION_FLOWS,
     "v201.authorization.authorize_invalid",
     "v201.authorization.authorize_valid",
     "v201.authorization.clear_cache",
@@ -428,7 +453,7 @@ PROFILE_KEYS_V201 = (
 )
 
 #: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
-ONLY_IN_V201: set[str] = set()
+ONLY_IN_V201: set[str] = set(V201_TRANSACTION_FLOWS)
 
 
 def test_the_2_0_1_profile_keys_are_documented_and_can_be_set():
@@ -520,7 +545,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 35
+    assert len(ids) == len(set(ids)) == 54
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
@@ -694,6 +719,8 @@ def transaction_events(scenario):
         "v201.transactions.transaction_full",
         "v201.remote_control.request_stop",
         "v201.provisioning.reset_with_transaction",
+        # sequence_restarts has two transactions and is checked on its own below.
+        *(i for i in V201_TRANSACTION_FLOWS if not i.endswith(".sequence_restarts")),
     ],
 )
 def test_v201_transactions_have_one_id_and_strictly_increasing_seq_no(v201, scenario_id):
@@ -710,6 +737,44 @@ def test_v201_transactions_have_one_id_and_strictly_increasing_seq_no(v201, scen
     positions = [scenario.steps.index(e) for e in events]
     for before, after in zip(positions, positions[1:], strict=False):
         assert any(isinstance(s, Sleep) for s in scenario.steps[before + 1 : after]), scenario_id
+
+
+def test_v201_sequence_restarts_counts_each_transaction_from_zero(v201):
+    scenario = by_id(v201, "v201.transactions.sequence_restarts")
+    captures = [s for s in scenario.steps if isinstance(s, Capture)]
+    assert [c.values for c in captures] == [{"transaction_id": "{{uuid}}"}] * 2
+    # By position: the two transactions may hold equal steps.
+    second = max(i for i, s in enumerate(scenario.steps) if isinstance(s, Capture))
+    halves = [
+        transaction_events(replace(scenario, steps=steps))
+        for steps in (scenario.steps[:second], scenario.steps[second:])
+    ]
+    for half in halves:
+        assert [e.payload["seqNo"] for e in half] == list(range(len(half)))
+        assert half[0].payload["eventType"] == "Started"
+        assert half[-1].payload["eventType"] == "Ended"
+
+
+def test_v201_no_two_transaction_flows_send_the_same_messages(v201):
+    def shape(scenario):
+        return tuple(
+            (
+                s.action,
+                s.payload.get("eventType"),
+                s.payload.get("triggerReason"),
+                s.payload.get("connectorStatus"),
+                (s.payload.get("transactionInfo") or {}).get("chargingState"),
+                (s.payload.get("transactionInfo") or {}).get("stoppedReason"),
+                "idToken" in s.payload,
+                "evse" in s.payload,
+                "meterValue" in s.payload,
+            )
+            for s in scenario.steps
+            if isinstance(s, Send)
+        )
+
+    shapes = [shape(by_id(v201, i)) for i in V201_TRANSACTION_FLOWS]
+    assert len(set(shapes)) == len(shapes)
 
 
 def test_v201_transaction_full_is_started_updated_twice_ended(v201):

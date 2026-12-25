@@ -1,0 +1,58 @@
+# Station setup assumed: TxStopPoint is PowerPathClosed and the driver uses a stop button.
+# A locally requested stop may leave out stoppedReason.
+id: v201.transactions.stop_power_path_opened
+title: A local stop ends the transaction as the power path opens
+ocpp: "2.0.1"
+spec_refs: [E01.FR.12, E06]
+summary: The CSMS answers an end event that has neither a token nor a stop reason, sent after the driver stops the session at the station.
+tags: [transactions]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 1500
+              context: Transaction.End
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+  # The CSMS still serves the station.
+  - send: Heartbeat

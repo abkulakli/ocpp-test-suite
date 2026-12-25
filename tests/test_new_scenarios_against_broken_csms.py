@@ -21,7 +21,7 @@ import pytest
 import yaml
 from click.testing import CliRunner
 from fake_adapter import CsmsBehavior, FakeAdapter
-from test_packaged_scenarios import ONLY_IN_V201
+from test_packaged_scenarios import ONLY_IN_V201, V201_TRANSACTION_FLOWS
 
 from ocpp_test_suite import adapters
 from ocpp_test_suite.adapters import StationSpec
@@ -373,6 +373,118 @@ WIRE_CASES = [
         "fail",
     ),
 ]
+
+
+# The OCPP 2.0.1 transaction flows. Each broken CSMS trips on what sets its flow apart.
+
+
+def event(**wanted):
+    """Whether a TransactionEvent has these values; a key is looked up in the payload and in its
+    transactionInfo, and ``has_token``/``has_evse`` say whether the field is there at all."""
+
+    def when(payload) -> bool:
+        flat = {**payload, **(payload.get("transactionInfo") or {})}
+        flat["has_token"] = "idToken" in payload
+        flat["has_evse"] = "evse" in payload
+        return all(flat.get(key) == value for key, value in wanted.items())
+
+    return when
+
+
+def error_on(**wanted):
+    return broken("TransactionEvent", lambda reply: None, event(**wanted))
+
+
+def reply_on(reply, **wanted):
+    return broken("TransactionEvent", lambda _: reply, event(**wanted))
+
+
+def holds_the_token_of_an_earlier_transaction(action, payload, reply, seen):
+    used = any(a == "TransactionEvent" and p["eventType"] == "Ended" for a, p in seen)
+    if action == "Authorize" and used:
+        return {"idTokenInfo": {"status": "ConcurrentTx"}}
+    return reply
+
+
+def takes_authorize_for_an_open_transaction(action, payload, reply, seen):
+    authorized = any(a == "Authorize" for a, _ in seen)
+    if action == "TransactionEvent" and "idToken" in payload and authorized:
+        return {"idTokenInfo": {"status": "ConcurrentTx"}}
+    return reply
+
+
+def refuses_the_resume(action, payload, reply, seen):
+    lost = any(p.get("triggerReason") == "EVCommunicationLost" for _, p in seen)
+    return None if lost and payload.get("triggerReason") == "CablePluggedIn" else reply
+
+
+def refuses_a_sequence_number_it_has_seen(action, payload, reply, seen):
+    numbers = [p["seqNo"] for a, p in seen if a == "TransactionEvent"]
+    return None if action == "TransactionEvent" and payload["seqNo"] in numbers else reply
+
+
+CONCURRENT = {"idTokenInfo": {"status": "ConcurrentTx"}}
+TRANSACTION_FLOW_FAULTS = {
+    "start_ev_connected": error_on(eventType="Started", triggerReason="CablePluggedIn"),
+    "start_authorized": error_on(eventType="Started", chargingState="Idle", has_evse=False),
+    "start_data_signed": error_on(triggerReason="SignedDataReceived"),
+    # Looks for a token only when the trigger says Authorized.
+    "start_power_path_closed": reply_on({}, triggerReason="CablePluggedIn", has_token=True),
+    "start_energy_transfer": stateful(takes_authorize_for_an_open_transaction),
+    "start_parking_bay": error_on(triggerReason="EVDetected"),
+    "token_before_cable": error_on(eventType="Updated", triggerReason="CablePluggedIn"),
+    "stop_power_path_opened": error_on(eventType="Ended", stoppedReason=None),
+    # Ignores the token that ends the authorization while the transaction runs on.
+    "stop_energy_ended": reply_on({}, eventType="Updated", triggerReason="StopAuthorized"),
+    "stop_unplugged_at_station": error_on(
+        triggerReason="EVCommunicationLost", stoppedReason="Local"
+    ),
+    "stop_unplugged_at_ev": error_on(eventType="Ended", stoppedReason="EVDisconnected"),
+    "stop_token_refused": reply_on(
+        {"idTokenInfo": {"status": "Accepted"}}, triggerReason="Authorized"
+    ),
+    "stop_deauthorized_on_unplug": stateful(holds_the_token_of_an_earlier_transaction),
+    "stop_parking_bay_left": error_on(triggerReason="EVDeparted"),
+    "stop_ev_suspended": error_on(eventType="Ended", stoppedReason="StoppedByEV"),
+    "unplug_and_resume": stateful(refuses_the_resume),
+    "ev_not_ready": error_on(chargingState="SuspendedEV", triggerReason="ChargingStateChanged"),
+    "stop_connect_timeout": error_on(triggerReason="EVConnectTimeout"),
+    "sequence_restarts": stateful(refuses_a_sequence_number_it_has_seen),
+}
+WIRE_CASES += [
+    ("2.0.1", f"v201.transactions.{name}", csms, "fail")
+    for name, csms in TRANSACTION_FLOW_FAULTS.items()
+]
+# Two more faults on the answer that carries a token.
+WIRE_CASES += [
+    ("2.0.1", "v201.transactions.start_authorized", reply_on(CONCURRENT, has_token=True), "fail"),
+    (
+        "2.0.1",
+        "v201.transactions.sequence_restarts",
+        stateful(
+            lambda action, payload, reply, seen: CONCURRENT
+            if "idToken" in payload and any(p.get("eventType") == "Ended" for _, p in seen)
+            else reply
+        ),
+        "fail",
+    ),
+]
+
+
+@pytest.mark.parametrize("scenario_id", V201_TRANSACTION_FLOWS)
+async def test_a_transaction_flow_accepts_an_empty_answer_to_an_event_without_a_token(
+    scenario_id,
+):
+    empty = []
+
+    def note(action, payload, reply, seen):
+        if action == "TransactionEvent" and "idToken" not in payload:
+            empty.append(reply == {})
+        return reply
+
+    result = await verdict("2.0.1", scenario_id, stateful(note))
+    assert result.status == "pass", result.reason
+    assert empty and all(empty)
 
 
 # OCPP 2.1 keeps these rules, so each 2.0.1 row has a 2.1 twin: the same CSMS fault, the v21 id.

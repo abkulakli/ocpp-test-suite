@@ -397,7 +397,7 @@ requirements:
   "E01.FR.09": {status: planned}
   "E01.FR.10": {status: planned}
   "E01.FR.11": {status: planned}
-  "E01.FR.12": {status: planned}
+  "E01.FR.12": {}
   "E01.FR.13": {status: planned}
   "E01.FR.14": {status: planned}
   "E01.FR.15": {status: planned}
@@ -427,9 +427,9 @@ requirements:
   "E02.FR.19": {status: planned}
   "E02.FR.20": {status: planned}
   "E02.FR.21": {status: planned}
-  "E03": {status: planned}
+  "E03": {}
   "E03.FR.01": {status: planned}
-  "E03.FR.02": {status: planned}
+  "E03.FR.02": {}
   "E03.FR.03": {status: planned}
   "E03.FR.05": {status: planned}
   "E03.FR.06": {status: planned}
@@ -452,8 +452,8 @@ requirements:
   "E04.FR.09": {status: planned}
   "E04.FR.10": {status: planned}
   "E04.FR.11": {status: planned}
-  "E05": {status: planned}
-  "E05.FR.01": {status: planned}
+  "E05": {}
+  "E05.FR.01": {}
   "E05.FR.02": {status: planned}
   "E05.FR.03": {status: planned}
   "E05.FR.04": {status: planned}
@@ -504,7 +504,7 @@ requirements:
   "E08.FR.10": {status: planned}
   "E08.FR.11": {status: planned}
   "E08.FR.12": {status: planned}
-  "E09": {status: planned}
+  "E09": {}
   "E09.FR.01": {status: planned}
   "E09.FR.02": {status: planned}
   "E09.FR.03": {status: planned}
@@ -513,7 +513,7 @@ requirements:
   "E09.FR.06": {status: planned}
   "E09.FR.07": {status: planned}
   "E09.FR.08": {status: planned}
-  "E10": {status: planned}
+  "E10": {}
   "E10.FR.01": {status: planned}
   "E10.FR.02": {status: planned}
   "E10.FR.03": {status: planned}
