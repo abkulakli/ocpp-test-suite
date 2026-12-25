@@ -20,6 +20,18 @@ token=${1:-A1B2C3D4}
 case "$token" in
   *[!0-9A-Fa-f]*) echo "seed.sh: the token must be hexadecimal" >&2; exit 1 ;;
 esac
+# CitrineOS compares tokens without case, so the valid token must differ from the fixed ones.
+case "$(printf %s "$token" | tr a-f A-F)" in
+  A1B2C3D5) role=sibling ;;
+  A1B2C3D6) role=master ;;
+  DEADBEE1) role=expired ;;
+  B10CBEEF) role=blocked ;;
+  *) role= ;;
+esac
+if [ -n "$role" ]; then
+  echo "seed.sh: $token is already the $role token; choose another valid token" >&2
+  exit 1
+fi
 cd "$(dirname "$0")"
 docker compose -f docker-compose.yml exec -T ocpp-db psql -U citrine -d citrine -v ON_ERROR_STOP=1 <<SQL
 INSERT INTO "Authorizations" ("idToken", "idTokenType", status, "tenantId", "createdAt", "updatedAt")

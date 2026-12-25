@@ -49,7 +49,7 @@ jobs:
       - name: Coverage matrix
         run: ocpp-test coverage --check
       - name: Test
-        run: pytest --cov=ocpp_test_suite --cov-branch --cov-fail-under=80
+        run: pytest -n 16 --dist worksteal --cov=ocpp_test_suite --cov-branch --cov-fail-under=80
 
   pypi:
     needs: check

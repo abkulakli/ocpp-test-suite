@@ -51,9 +51,12 @@ class Profile:
         """Names a scenario can use in ``{{...}}`` placeholders.
 
         ``station``, ``id_token`` (also ``id_tokens``), ``connector_id`` and ``evse_id`` are
-        available at the top level, and everything except the hooks under ``profile``.
+        available at the top level, and everything except the hooks under ``profile``. An unset
+        ``second_evse_id`` is left out, so a placeholder that names it is unresolved.
         """
         public = {f.name: getattr(self, f.name) for f in fields(self) if f.name not in ("hooks",)}
+        if self.second_evse_id is None:
+            del public["second_evse_id"]
         return {
             "profile": public,
             "station": self.station,

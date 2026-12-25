@@ -6,6 +6,7 @@ import pytest
 
 from ocpp_test_suite.adapters import SetupError
 from ocpp_test_suite.profile import Profile, load_profile
+from ocpp_test_suite.templating import UnresolvedTemplate, render
 
 
 def write(tmp_path, text):
@@ -227,6 +228,13 @@ def test_second_evse_id_is_unset_by_default():
     p = load_profile(None)
     assert p.second_evse_id is None
     assert not p.has("second_evse_id")
+
+
+def test_an_unset_second_evse_id_placeholder_is_unresolved():
+    ctx = Profile().context()
+    assert "second_evse_id" not in ctx["profile"]
+    with pytest.raises(UnresolvedTemplate, match="profile.second_evse_id"):
+        render("{{profile.second_evse_id}}", ctx)
 
 
 def test_second_evse_id_loads_and_can_be_required(tmp_path):

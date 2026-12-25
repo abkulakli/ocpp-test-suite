@@ -67,13 +67,61 @@ def test_the_citrineos_tokens_pass_the_iso14443_format_check(name):
 CITRINEOS_TOKENS = ("valid", "invalid", "expired", "blocked", "sibling", "master")
 
 
-def test_the_2_0_1_profile_names_every_token_and_the_seed_adds_the_known_ones():
+def run_seed(tmp_path, *args):
+    """Run seed.sh with a ``docker`` that keeps the SQL; return the result and the SQL or None."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    sql = tmp_path / "seed.sql"
+    sql.unlink(missing_ok=True)
+    docker = bin_dir / "docker"
+    docker.write_text(f'#!/bin/sh\ncat > "{sql}"\n')
+    docker.chmod(docker.stat().st_mode | stat.S_IEXEC)
+    done = subprocess.run(
+        ["sh", str(NIGHTLY / "citrineos" / "seed.sh"), *args],
+        env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    return done, sql.read_text() if sql.exists() else None
+
+
+#: One row of the VALUES list: token, status and whether it is in the group.
+SEED_ROW = re.compile(r"\('([0-9A-Fa-f]+)', '(\w+)', (true|false)\)")
+
+
+def test_the_seed_adds_every_known_token_of_the_2_0_1_profile_and_the_group(tmp_path):
     tokens = load_profile(NIGHTLY / "profiles" / "citrineos.yaml").id_tokens
     assert set(tokens) == set(CITRINEOS_TOKENS)
     assert len(set(tokens.values())) == len(tokens)
-    seed = (NIGHTLY / "citrineos" / "seed.sh").read_text(encoding="utf-8")
-    for name, token in tokens.items():
-        assert (token in seed) == (name != "invalid"), name
+    done, sql = run_seed(tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert sorted(SEED_ROW.findall(sql)) == sorted(
+        [
+            (tokens["valid"], "Accepted", "true"),
+            (tokens["sibling"], "Accepted", "true"),
+            (tokens["master"], "Accepted", "true"),
+            (tokens["expired"], "Expired", "false"),
+            (tokens["blocked"], "Blocked", "false"),
+        ]
+    )
+    assert "VALUES ('C0DE0001', 'Central', 'Accepted', 1, now(), now())" in sql
+    assert """"idToken" = 'C0DE0001' AND "idTokenType" = 'Central'""" in sql
+
+
+def test_the_seed_takes_another_valid_token(tmp_path):
+    done, sql = run_seed(tmp_path, "0123ABCD")
+    assert done.returncode == 0, done.stderr
+    assert ("0123ABCD", "Accepted", "true") in SEED_ROW.findall(sql)
+
+
+@pytest.mark.parametrize(
+    "token", ["A1B2C3D5", "a1b2c3d6", "DEADBEE1", "deadbee1", "B10CBEEF", "b10cBeef"]
+)
+def test_the_seed_refuses_a_valid_token_it_already_uses_for_another_role(tmp_path, token):
+    done, sql = run_seed(tmp_path, token)
+    assert done.returncode == 1 and sql is None, "nothing may be written"
+    assert f"seed.sh: {token} is already the" in done.stderr
 
 
 def test_the_two_citrineos_profiles_differ_only_in_the_hook_prefix_and_the_station_serial():
@@ -81,6 +129,7 @@ def test_the_two_citrineos_profiles_differ_only_in_the_hook_prefix_and_the_stati
     two = load_profile(NIGHTLY / "profiles" / "citrineos-21.yaml")
     # 2.1 names no token the 2.0.1 profile does not have with the same value.
     assert two.id_tokens.items() <= one.id_tokens.items()
+    assert {"valid", "invalid"} <= set(two.id_tokens)
     assert one.id_token_type == two.id_token_type
     assert one.station["serial"] != two.station["serial"], "CitrineOS keeps one record per id"
     assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in two.hooks.items()} == one.hooks
