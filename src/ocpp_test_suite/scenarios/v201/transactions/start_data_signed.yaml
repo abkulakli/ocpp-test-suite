@@ -41,9 +41,10 @@ steps:
               unitOfMeasure:
                 unit: Wh
               signedMeterValue:
-                signedMeterData: "c2FtcGxlIHNpZ25lZCBtZXRlciByZWFkaW5n"
-                signingMethod: ECDSA-secp256r1-SHA256
-                encodingMethod: OCMF
+                # A test value: plain text, not a signature, under names no real format uses.
+                signedMeterData: "b2NwcC10ZXN0LXN1aXRlIHRlc3QgdmFsdWUsIG5vdCBhIHNpZ25hdHVyZQ=="
+                signingMethod: OcppTestSuite-None
+                encodingMethod: OcppTestSuite-PlainText
                 publicKey: ""
     expect:
       match:
@@ -79,9 +80,10 @@ steps:
               unitOfMeasure:
                 unit: Wh
               signedMeterValue:
-                signedMeterData: "c2FtcGxlIHNpZ25lZCBtZXRlciByZWFkaW5n"
-                signingMethod: ECDSA-secp256r1-SHA256
-                encodingMethod: OCMF
+                # A test value: plain text, not a signature, under names no real format uses.
+                signedMeterData: "b2NwcC10ZXN0LXN1aXRlIHRlc3QgdmFsdWUsIG5vdCBhIHNpZ25hdHVyZQ=="
+                signingMethod: OcppTestSuite-None
+                encodingMethod: OcppTestSuite-PlainText
                 publicKey: ""
   # The CSMS still serves the station.
   - send: Heartbeat

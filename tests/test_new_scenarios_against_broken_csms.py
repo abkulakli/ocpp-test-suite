@@ -428,7 +428,6 @@ def refuses_a_sequence_number_it_has_seen(action, payload, reply, seen):
 
 CONCURRENT = {"idTokenInfo": {"status": "ConcurrentTx"}}
 TRANSACTION_FLOW_FAULTS = {
-    "start_ev_connected": error_on(eventType="Started", triggerReason="CablePluggedIn"),
     "start_authorized": error_on(eventType="Started", chargingState="Idle", has_evse=False),
     "start_data_signed": error_on(triggerReason="SignedDataReceived"),
     # Looks for a token only when the trigger says Authorized.

@@ -363,7 +363,6 @@ def test_remote_start_does_not_pin_the_identifier(v16):
 
 #: One scenario per way a transaction starts, stops or is interrupted.
 V201_TRANSACTION_FLOWS = [
-    "v201.transactions.start_ev_connected",
     "v201.transactions.start_authorized",
     "v201.transactions.start_data_signed",
     "v201.transactions.start_power_path_closed",
@@ -570,7 +569,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 67
+    assert len(ids) == len(set(ids)) == 66
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
@@ -780,26 +779,47 @@ def test_v201_sequence_restarts_counts_each_transaction_from_zero(v201):
         assert half[-1].payload["eventType"] == "Ended"
 
 
-def test_v201_no_two_transaction_flows_send_the_same_messages(v201):
-    def shape(scenario):
-        return tuple(
-            (
-                s.action,
-                s.payload.get("eventType"),
-                s.payload.get("triggerReason"),
-                s.payload.get("connectorStatus"),
-                (s.payload.get("transactionInfo") or {}).get("chargingState"),
-                (s.payload.get("transactionInfo") or {}).get("stoppedReason"),
-                "idToken" in s.payload,
-                "evse" in s.payload,
-                "meterValue" in s.payload,
-            )
-            for s in scenario.steps
-            if isinstance(s, Send)
+def message_shape(scenario):
+    """What a scenario sends and waits for, without ids, clock values and meter numbers."""
+
+    def of(step):
+        if isinstance(step, Trigger):
+            return ("trigger", step.hook)
+        if isinstance(step, Await):
+            return ("await", step.action)
+        if isinstance(step, SendRaw):
+            return ("raw", step.text)
+        if not isinstance(step, Send):
+            return None
+        payload = step.payload
+        info = payload.get("transactionInfo") or {}
+        return (
+            step.action,
+            payload.get("eventType"),
+            payload.get("triggerReason"),
+            payload.get("connectorStatus"),
+            info.get("chargingState"),
+            info.get("stoppedReason"),
+            (payload.get("idToken") or {}).get("idToken"),
+            "evse" in payload,
+            "customData" in payload,
+            tuple(
+                (sample.get("context"), sample.get("measurand"), "signedMeterValue" in sample)
+                for reading in payload.get("meterValue", ())
+                for sample in reading["sampledValue"]
+            ),
         )
 
-    shapes = [shape(by_id(v201, i)) for i in V201_TRANSACTION_FLOWS]
-    assert len(set(shapes)) == len(shapes)
+    return tuple(shape for shape in map(of, scenario.steps) if shape)
+
+
+def test_v201_no_two_charging_scenarios_send_the_same_messages(v201):
+    groups = ("v201.transactions.", "v201.metering.", "v201.authorization.")
+    seen = {}
+    for scenario in v201:
+        if scenario.id.startswith(groups):
+            seen.setdefault(message_shape(scenario), []).append(scenario.id)
+    assert [ids for ids in seen.values() if len(ids) > 1] == []
 
 
 def test_v201_transaction_full_is_started_updated_twice_ended(v201):
