@@ -9,8 +9,6 @@ steps:
   - include: _fragments/boot.yaml
   - capture:
       transaction_id: "{{uuid}}"
-  - capture:
-      first_reading: "{{now}}"
   - send: StatusNotification
     payload:
       timestamp: "{{now}}"
@@ -29,6 +27,8 @@ steps:
       evse:
         id: "{{profile.evse_id}}"
         connectorId: "{{profile.connector_id}}"
+  - capture:
+      first_reading: "{{now}}"
   - send: TransactionEvent
     payload:
       eventType: Updated

@@ -1,7 +1,7 @@
 # Station setup assumed: TxStartPoint is Authorized, the station has several EVSEs, and
 # SampledDataTxStartedMeasurands is set.
 id: v201.metering.sampled_evse_unknown
-title: First readings follow once the EVSE is known
+title: First readings wait for the cable to pick an EVSE
 ocpp: "2.0.1"
 spec_refs: [J02, J02.FR.19, E01.FR.12]
 summary: The CSMS accepts a token on a transaction with no EVSE yet, then answers the later events that bring the EVSE and the first readings.

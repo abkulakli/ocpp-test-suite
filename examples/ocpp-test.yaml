@@ -18,7 +18,8 @@ id_tokens:
   # blocked: REPLACE-WITH-A-BLOCKED-TOKEN
   # Optional: a second accepted token of the same group (1.6: parent id) as valid.
   # sibling: REPLACE-WITH-A-TOKEN-OF-THE-SAME-GROUP
-  # Optional, OCPP 2.0.1: an accepted token of that group that may stop any transaction.
+  # Optional, OCPP 2.0.1: an accepted token of a group that may stop any transaction. It is a
+  # different group from the one of valid: tokens of that group cannot start a transaction.
   # master: REPLACE-WITH-A-MASTER-TOKEN
 
 # OCPP 2.0.1 and 2.1 only: the type sent with every token.

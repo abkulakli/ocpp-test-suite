@@ -287,7 +287,9 @@ def test_extractor_reads_section_numbers_from_synthetic_texts():
     )
     assert tool.ids(text, "1.6") == ["1.6:4.2", "1.6:4.2.1", "1.6:7.2"]
     assert tool.ids(text, "1.6-j") == ["1.6J:3.1", "1.6J:4.2", "1.6J:4.2.1", "1.6J:6.1"]
-    assert tool.ids(text, "2.0.1-j") == ["OCPP-J:3.1", "OCPP-J:4.2", "OCPP-J:4.2.1", "OCPP-J:6.1"]
+    assert tool.ids(text, "2.0.1-j") == [
+        "OCPP-J:3.1", "OCPP-J:4.2", "OCPP-J:4.2.1", "OCPP-J:6.1", "OCPP-J:9",
+    ]  # fmt: skip
 
 
 def test_extractor_knows_the_ocpp_21_blocks_and_chapters():
@@ -349,7 +351,6 @@ def test_the_ocpp_201_matrix_lists_the_ids_of_edition_4():
         "A02.FR.09", "A03.FR.09", "B08.FR.19", "C10.FR.06", "E04.FR.07",
         "E04.FR.08", "E06.FR.05", "K10.FR.06", "N02.FR.15",
     }  # fmt: skip
-    # OCPP-J chapter 9 (customData) has no numbered subsections, so tools/extract_req_ids.py
-    # does not list it; a scenario cites the chapter itself.
+    # Chapter 9 of OCPP-J has no numbered subsections; the extractor names it (EXTRA_2_0_1_J).
     assert "OCPP-J:9" in ids
     assert len(ids) == 1351

@@ -7,7 +7,7 @@ station:
 
 # CitrineOS accepts only hexadecimal ISO14443 tokens (8 or 14 characters). nightly/citrineos/seed.sh
 # adds all of them but the invalid one, which is well-formed and unknown: CitrineOS answers it with
-# Unknown. valid, sibling and master are in one group.
+# Unknown. valid and sibling are in one group; master is in another, the master pass group.
 id_tokens:
   valid: A1B2C3D4
   invalid: 0BADF00D

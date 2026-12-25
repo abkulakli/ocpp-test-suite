@@ -485,6 +485,33 @@ def test_the_2_0_1_profile_keys_are_documented_and_can_be_set():
     assert "`second_evse_id`" in doc and "second_evse_id:" in example
 
 
+def test_optional_token_scenarios_are_skipped_with_only_the_two_main_tokens(tmp_path, monkeypatch):
+    needs = {
+        "authorize_blocked": "id_token.blocked",
+        "authorize_expired": "id_token.expired",
+        "group_token_stops": "id_token.sibling",
+        "master_stops_one": "id_token.master",
+        "master_stops_all": "id_token.sibling, id_token.master, second_evse_id",
+    }
+    profile = tmp_path / "ocpp-test.yaml"
+    profile.write_text(yaml.safe_dump({"id_tokens": {"valid": "A", "invalid": "B"}}))
+    monkeypatch.setattr(adapters, "load_adapter", lambda name: FakeAdapter())
+    selects = [arg for name in needs for arg in ("--select", f"v201.authorization.{name}")]
+    result = CliRunner().invoke(
+        main,
+        [
+            "run", "--csms-url", "wss://csms.example.test/ocpp", "--cp-id", "CP1",
+            "--ocpp", "2.0.1", "--simulator", "fake", "--no-color",
+            "--profile", str(profile), *selects,
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert "0 passed, 0 failed, 0 warnings, 5 skipped" in result.output
+    for name, keys in needs.items():
+        line = f"SKIP  v201.authorization.{name}: needs {keys} in ocpp-test.yaml"
+        assert line in result.output
+
+
 def test_a_scenario_that_needs_a_second_evse_is_skipped_without_one(tmp_path, monkeypatch):
     scenario = tmp_path / "mine" / "v201" / "availability" / "second.yaml"
     scenario.parent.mkdir(parents=True)

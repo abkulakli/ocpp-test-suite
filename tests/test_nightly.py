@@ -86,8 +86,8 @@ def run_seed(tmp_path, *args):
     return done, sql.read_text() if sql.exists() else None
 
 
-#: One row of the VALUES list: token, status and whether it is in the group.
-SEED_ROW = re.compile(r"\('([0-9A-Fa-f]+)', '(\w+)', (true|false)\)")
+#: One row of the VALUES list: token, status and the group token it belongs to.
+SEED_ROW = re.compile(r"\('([0-9A-Fa-f]+)', '(\w+)', (NULL|'[0-9A-F]+')\)")
 
 
 def test_the_seed_adds_every_known_token_of_the_2_0_1_profile_and_the_group(tmp_path):
@@ -98,21 +98,25 @@ def test_the_seed_adds_every_known_token_of_the_2_0_1_profile_and_the_group(tmp_
     assert done.returncode == 0, done.stderr
     assert sorted(SEED_ROW.findall(sql)) == sorted(
         [
-            (tokens["valid"], "Accepted", "true"),
-            (tokens["sibling"], "Accepted", "true"),
-            (tokens["master"], "Accepted", "true"),
-            (tokens["expired"], "Expired", "false"),
-            (tokens["blocked"], "Blocked", "false"),
+            (tokens["valid"], "Accepted", "'C0DE0001'"),
+            (tokens["sibling"], "Accepted", "'C0DE0001'"),
+            # A token of the master group may not start a transaction, so it has its own group.
+            (tokens["master"], "Accepted", "'C0DE0002'"),
+            (tokens["expired"], "Expired", "NULL"),
+            (tokens["blocked"], "Blocked", "NULL"),
         ]
     )
-    assert "VALUES ('C0DE0001', 'Central', 'Accepted', 1, now(), now())" in sql
-    assert """"idToken" = 'C0DE0001' AND "idTokenType" = 'Central'""" in sql
+    for group in ("C0DE0001", "C0DE0002"):
+        assert f"('{group}', 'Central', 'Accepted', 1, now(), now())" in sql
+    assert """g."idToken" = t.group_token""" in sql
+    # A second run moves a row that already exists to its group.
+    assert '"groupAuthorizationId" = EXCLUDED."groupAuthorizationId"' in sql
 
 
 def test_the_seed_takes_another_valid_token(tmp_path):
     done, sql = run_seed(tmp_path, "0123ABCD")
     assert done.returncode == 0, done.stderr
-    assert ("0123ABCD", "Accepted", "true") in SEED_ROW.findall(sql)
+    assert ("0123ABCD", "Accepted", "'C0DE0001'") in SEED_ROW.findall(sql)
 
 
 @pytest.mark.parametrize(

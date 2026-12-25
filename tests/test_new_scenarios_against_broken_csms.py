@@ -542,7 +542,10 @@ WIRE_BATCH_FAULTS = [
         "metering.clock_during_transaction",
         broken("TransactionEvent", lambda r: None, has_context("Sample.Clock")),
     ),
-    ("metering.clock_at_end", error_on(eventType="Ended")),
+    (
+        "metering.clock_at_end",
+        broken("TransactionEvent", lambda r: None, has_context("Sample.Clock")),
+    ),
     (
         "metering.clock_signed",
         broken("TransactionEvent", lambda r: None, has_context("Sample.Clock", signed=True)),

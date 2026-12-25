@@ -46,7 +46,7 @@ Four more names are optional. A scenario that requires one of them is skipped wh
   - In OCPP 2.0.1 the two share a group: the CSMS answers Authorize with `Accepted` and the same `groupIdToken` for both.
 
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
-- `id_tokens.master` (OCPP 2.0.1) is an accepted token of the group that may stop any transaction; the CSMS answers it with `Accepted` and a group id.
+- `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
 ## Registration status
 

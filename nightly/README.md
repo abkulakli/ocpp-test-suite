@@ -91,7 +91,7 @@ The first start downloads the images. After that, SteVe takes about two minutes 
    until [ "$(docker inspect -f '{{.State.Health.Status}}' ots-citrineos-citrine-1)" = healthy ]; do sleep 5; done
    ```
 
-2. Add the tokens: `A1B2C3D4` (valid), `A1B2C3D5` (sibling) and `A1B2C3D6` (master), which share the group id `C0DE0001`, `DEADBEE1` (expired) and `B10CBEEF` (blocked). CitrineOS creates the charge point itself the first time it connects:
+2. Add the tokens: `A1B2C3D4` (valid) and `A1B2C3D5` (sibling), which share the group id `C0DE0001`, `A1B2C3D6` (master) in its own group `C0DE0002`, `DEADBEE1` (expired) and `B10CBEEF` (blocked). CitrineOS creates the charge point itself the first time it connects:
 
    ```bash
    nightly/citrineos/seed.sh

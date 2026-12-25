@@ -1,4 +1,5 @@
-# Station setup assumed: AlignedDataSignReadings is true.
+# Station setup assumed: AlignedDataSignReadings and AlignedDataSignUpdatedReadings are true,
+# and AlignedDataTxEndedMeasurands names the register the Ended event reports.
 id: v201.metering.clock_signed
 title: Signed clock-aligned readings are accepted
 ocpp: "2.0.1"
