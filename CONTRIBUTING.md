@@ -16,10 +16,10 @@ Python 3.10 or newer.
 ```bash
 .venv/bin/ruff check .
 .venv/bin/ocpp-test coverage --check
-.venv/bin/pytest --cov=ocpp_test_suite --cov-branch --cov-fail-under=80
+.venv/bin/pytest -n 16 --dist worksteal --cov=ocpp_test_suite --cov-branch --cov-fail-under=80
 ```
 
-CI runs the same three on Python 3.10 to 3.14. The tests use a fake adapter (`tests/fake_adapter.py`), so they need no network and no API key.
+CI runs the same three on Python 3.10 to 3.14. The tests spend most of their time waiting, so they run in 16 processes (`pytest-xdist`), also on a machine with fewer cores. The tests use a fake adapter (`tests/fake_adapter.py`), so they need no network and no API key.
 
 Write the test first: a failing test, then the change that makes it pass.
 

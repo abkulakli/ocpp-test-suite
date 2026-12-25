@@ -89,7 +89,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 35, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 67, "v21": 35}
 
 
 @dataclass
@@ -182,9 +182,11 @@ def write_profile(
             "expired": "EXPIRED-TOKEN-1",
             "blocked": "BLOCKED-TOKEN-1",
             "sibling": "SIBLING-TOKEN-1",
+            "master": "MASTER-TOKEN-1",
         },
         "connector_id": 1,
         "evse_id": 1,
+        "second_evse_id": 2,
         "default_timeout": 3,
         "hooks": commands,
         "hooks_timeout": 10,

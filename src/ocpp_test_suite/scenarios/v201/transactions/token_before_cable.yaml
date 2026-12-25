@@ -1,0 +1,75 @@
+# Station setup assumed: TxStartPoint is Authorized and the cable arrives in time.
+id: v201.transactions.token_before_cable
+title: Token first, cable second
+ocpp: "2.0.1"
+spec_refs: [E03, E03.FR.02]
+summary: The CSMS accepts a known token that opens a transaction before the cable is in, then answers the cable and charging events that follow without a token.
+tags: [transactions, authorization]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Idle
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ChargingStateChanged
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted

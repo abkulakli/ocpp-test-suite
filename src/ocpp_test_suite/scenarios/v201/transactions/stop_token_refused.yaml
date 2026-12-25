@@ -1,0 +1,62 @@
+# Station setup assumed: TxStopPoint is Authorized and StopTxOnInvalidId is true. The
+# station authorized the token on stale local data, so only the CSMS can refuse it.
+id: v201.transactions.stop_token_refused
+title: A token refused during a transaction ends it
+ocpp: "2.0.1"
+spec_refs: [E05, E05.FR.01, E06]
+summary: The CSMS refuses an unknown token sent on a running transaction and answers the end event that reports the station deauthorizing it.
+tags: [transactions, authorization]
+requires: [id_token.invalid]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      idToken:
+        idToken: "{{id_token.invalid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status:
+            $any_of: [Invalid, Unknown, Blocked, Expired]
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: Deauthorized
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: DeAuthorized
+  # The CSMS still serves the station.
+  - send: Heartbeat

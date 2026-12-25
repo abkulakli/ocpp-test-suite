@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -360,7 +361,49 @@ def test_remote_start_does_not_pin_the_identifier(v16):
 
 # --- OCPP 2.0.1 ------------------------------------------------------------------------
 
+#: One scenario per way a transaction starts, stops or is interrupted.
+V201_TRANSACTION_FLOWS = [
+    "v201.transactions.start_authorized",
+    "v201.transactions.start_data_signed",
+    "v201.transactions.start_power_path_closed",
+    "v201.transactions.start_energy_transfer",
+    "v201.transactions.start_parking_bay",
+    "v201.transactions.token_before_cable",
+    "v201.transactions.stop_power_path_opened",
+    "v201.transactions.stop_energy_ended",
+    "v201.transactions.stop_unplugged_at_station",
+    "v201.transactions.stop_unplugged_at_ev",
+    "v201.transactions.stop_token_refused",
+    "v201.transactions.stop_deauthorized_on_unplug",
+    "v201.transactions.stop_parking_bay_left",
+    "v201.transactions.stop_ev_suspended",
+    "v201.transactions.unplug_and_resume",
+    "v201.transactions.ev_not_ready",
+    "v201.transactions.stop_connect_timeout",
+    "v201.transactions.sequence_restarts",
+]
+
+#: Authorization by token status and group, meter values and the rest that need no hook.
+V201_WIRE_BATCH = [
+    "v201.authorization.authorize_blocked",
+    "v201.authorization.authorize_expired",
+    "v201.authorization.start_without_authorize",
+    "v201.authorization.group_token_stops",
+    "v201.authorization.master_stops_one",
+    "v201.authorization.master_stops_all",
+    "v201.metering.clock_during_transaction",
+    "v201.metering.clock_at_end",
+    "v201.metering.clock_signed",
+    "v201.metering.sampled_at_start",
+    "v201.metering.sampled_evse_unknown",
+    "v201.metering.sampled_signed",
+    "v201.availability.lock_failure",
+    "v201.rpc.custom_data",
+]
+
 V201_IDS = {
+    *V201_TRANSACTION_FLOWS,
+    *V201_WIRE_BATCH,
     "v201.authorization.authorize_invalid",
     "v201.authorization.authorize_valid",
     "v201.authorization.clear_cache",
@@ -419,7 +462,86 @@ V201_HOOKS = {
     "get_log",
 }
 
-PROFILE_KEYS_V201 = {"id_token.valid", "id_token.invalid"} | {f"hooks.{n}" for n in V201_HOOKS}
+#: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
+ID_TOKENS_V201 = ("valid", "invalid", "expired", "blocked", "sibling", "master")
+PROFILE_KEYS_V201 = (
+    {f"id_token.{name}" for name in ID_TOKENS_V201}
+    | {f"hooks.{n}" for n in V201_HOOKS}
+    | {"second_evse_id"}
+)
+
+#: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
+ONLY_IN_V201: set[str] = {*V201_TRANSACTION_FLOWS, *V201_WIRE_BATCH}
+
+
+def test_the_2_0_1_profile_keys_are_documented_and_can_be_set():
+    full = Profile(id_tokens={n: f"TOKEN-{n}" for n in ID_TOKENS_V201}, second_evse_id=2)
+    empty = Profile()
+    doc = (REPO / "docs" / "profile.md").read_text(encoding="utf-8")
+    example = (REPO / "examples" / "ocpp-test.yaml").read_text(encoding="utf-8")
+    for name in ID_TOKENS_V201:
+        assert full.has(f"id_token.{name}") and not empty.has(f"id_token.{name}"), name
+        assert f"`id_tokens.{name}`" in doc and f"{name}: " in example, name
+    assert full.has("second_evse_id") and not empty.has("second_evse_id")
+    assert "`second_evse_id`" in doc and "second_evse_id:" in example
+
+
+def test_optional_token_scenarios_are_skipped_with_only_the_two_main_tokens(tmp_path, monkeypatch):
+    needs = {
+        "authorize_blocked": "id_token.blocked",
+        "authorize_expired": "id_token.expired",
+        "group_token_stops": "id_token.sibling",
+        "master_stops_one": "id_token.master",
+        "master_stops_all": "id_token.sibling, id_token.master, second_evse_id",
+        "start_without_authorize": "id_token.blocked",
+    }
+    profile = tmp_path / "ocpp-test.yaml"
+    profile.write_text(yaml.safe_dump({"id_tokens": {"valid": "A", "invalid": "B"}}))
+    monkeypatch.setattr(adapters, "load_adapter", lambda name: FakeAdapter())
+    selects = [arg for name in needs for arg in ("--select", f"v201.authorization.{name}")]
+    result = CliRunner().invoke(
+        main,
+        [
+            "run", "--csms-url", "wss://csms.example.test/ocpp", "--cp-id", "CP1",
+            "--ocpp", "2.0.1", "--simulator", "fake", "--no-color",
+            "--profile", str(profile), *selects,
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert "0 passed, 0 failed, 0 warnings, 6 skipped" in result.output
+    for name, keys in needs.items():
+        line = f"SKIP  v201.authorization.{name}: needs {keys} in ocpp-test.yaml"
+        assert line in result.output
+
+
+def test_a_scenario_that_needs_a_second_evse_is_skipped_without_one(tmp_path, monkeypatch):
+    scenario = tmp_path / "mine" / "v201" / "availability" / "second.yaml"
+    scenario.parent.mkdir(parents=True)
+    scenario.write_text(
+        "id: v201.availability.second\n"
+        "title: A title\n"
+        'ocpp: "2.0.1"\n'
+        'spec_refs: ["G01"]\n'
+        "summary: One sentence.\n"
+        "requires: [second_evse_id]\n"
+        "steps:\n"
+        "  - send: Heartbeat\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(adapters, "load_adapter", lambda name: FakeAdapter())
+    result = CliRunner().invoke(
+        main,
+        [
+            "run", "--csms-url", "wss://csms.example.test/ocpp", "--cp-id", "CP1",
+            "--ocpp", "2.0.1", "--simulator", "fake", "--no-color",
+            "--scenarios-dir", str(tmp_path / "mine"),
+            "--select", "v201.availability.second",
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert "SKIP  v201.availability.second" in result.output
+    assert "Skipped scenarios need: second_evse_id\n" in result.output
+
 
 #: A use case id (``B01``), one of its requirements (``B01.FR.01``) or a requirement of the
 #: generic section (``FR.03``).
@@ -441,6 +563,9 @@ WIRE_ONLY_V201 = {
     "firmware_status_notification",
     "unsolicited_call_result",
     "unknown_message_type",
+    "sampled_at_start",
+    "lock_failure",
+    "custom_data",
 }
 
 
@@ -469,7 +594,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 35
+    assert len(ids) == len(set(ids)) == 67
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
@@ -643,6 +768,8 @@ def transaction_events(scenario):
         "v201.transactions.transaction_full",
         "v201.remote_control.request_stop",
         "v201.provisioning.reset_with_transaction",
+        # sequence_restarts has two transactions and is checked on its own below.
+        *(i for i in V201_TRANSACTION_FLOWS if not i.endswith(".sequence_restarts")),
     ],
 )
 def test_v201_transactions_have_one_id_and_strictly_increasing_seq_no(v201, scenario_id):
@@ -659,6 +786,65 @@ def test_v201_transactions_have_one_id_and_strictly_increasing_seq_no(v201, scen
     positions = [scenario.steps.index(e) for e in events]
     for before, after in zip(positions, positions[1:], strict=False):
         assert any(isinstance(s, Sleep) for s in scenario.steps[before + 1 : after]), scenario_id
+
+
+def test_v201_sequence_restarts_counts_each_transaction_from_zero(v201):
+    scenario = by_id(v201, "v201.transactions.sequence_restarts")
+    captures = [s for s in scenario.steps if isinstance(s, Capture)]
+    assert [c.values for c in captures] == [{"transaction_id": "{{uuid}}"}] * 2
+    # By position: the two transactions may hold equal steps.
+    second = max(i for i, s in enumerate(scenario.steps) if isinstance(s, Capture))
+    halves = [
+        transaction_events(replace(scenario, steps=steps))
+        for steps in (scenario.steps[:second], scenario.steps[second:])
+    ]
+    for half in halves:
+        assert [e.payload["seqNo"] for e in half] == list(range(len(half)))
+        assert half[0].payload["eventType"] == "Started"
+        assert half[-1].payload["eventType"] == "Ended"
+
+
+def message_shape(scenario):
+    """What a scenario sends and waits for, without ids, clock values and meter numbers."""
+
+    def of(step):
+        if isinstance(step, Trigger):
+            return ("trigger", step.hook)
+        if isinstance(step, Await):
+            return ("await", step.action)
+        if isinstance(step, SendRaw):
+            return ("raw", step.text)
+        if not isinstance(step, Send):
+            return None
+        payload = step.payload
+        info = payload.get("transactionInfo") or {}
+        return (
+            step.action,
+            payload.get("eventType"),
+            payload.get("triggerReason"),
+            payload.get("connectorStatus"),
+            info.get("chargingState"),
+            info.get("stoppedReason"),
+            (payload.get("idToken") or {}).get("idToken"),
+            "evse" in payload,
+            "customData" in payload,
+            tuple(
+                (sample.get("context"), sample.get("measurand"), "signedMeterValue" in sample)
+                for reading in payload.get("meterValue", ())
+                for sample in reading["sampledValue"]
+            ),
+        )
+
+    return tuple(shape for shape in map(of, scenario.steps) if shape)
+
+
+def test_v201_no_two_charging_scenarios_send_the_same_messages(v201):
+    groups = ("v201.transactions.", "v201.metering.", "v201.authorization.")
+    seen = {}
+    for scenario in v201:
+        if scenario.id.startswith(groups):
+            seen.setdefault(message_shape(scenario), []).append(scenario.id)
+    assert [ids for ids in seen.values() if len(ids) > 1] == []
 
 
 def test_v201_transaction_full_is_started_updated_twice_ended(v201):

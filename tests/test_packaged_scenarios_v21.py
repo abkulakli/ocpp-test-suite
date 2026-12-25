@@ -15,6 +15,7 @@ import yaml
 from test_packaged_scenarios import (
     DEFAULT_REPLY_SCENARIOS,
     FORBIDDEN_WORDS,
+    ONLY_IN_V201,
     STATION_SIDE_REFS,
     V201_HOOKS,
     V201_IDS,
@@ -28,7 +29,7 @@ from ocpp_test_suite.runner import packaged_root
 from ocpp_test_suite.schemas import known_actions, validate
 
 REPO = Path(__file__).resolve().parents[1]
-V21_IDS = {"v21." + i.removeprefix("v201.") for i in V201_IDS}
+V21_IDS = {"v21." + i.removeprefix("v201.") for i in V201_IDS - ONLY_IN_V201}
 #: A use case id, one of its requirements, a generic requirement or an OCPP-J section.
 REF_V21 = re.compile(r"^([A-S]\d{2}(\.FR\.\d{2})?|FR\.\d{2}|OCPP-J:\d+(\.\d+)*)$")
 

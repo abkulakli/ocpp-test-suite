@@ -1,0 +1,67 @@
+# Station setup assumed: TxStartPoint is EVConnected and SampledDataTxStartedMeasurands names
+# the energy register, the active power and the state of charge.
+id: v201.metering.sampled_at_start
+title: Readings arrive with the start of a transaction
+ocpp: "2.0.1"
+spec_refs: [J02, J02.FR.19]
+summary: The CSMS answers a Started event that carries several sampled measurands.
+tags: [metering, transactions]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 1500
+              context: Transaction.Begin
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+            - value: 0
+              context: Transaction.Begin
+              measurand: Power.Active.Import
+              unitOfMeasure:
+                unit: W
+            - value: 31
+              context: Transaction.Begin
+              measurand: SoC
+              unitOfMeasure:
+                unit: Percent
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: EVCommunicationLost
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Idle
+        stoppedReason: EVDisconnected
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Available
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  # The CSMS still serves the station.
+  - send: Heartbeat

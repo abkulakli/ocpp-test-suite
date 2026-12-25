@@ -1,0 +1,42 @@
+# Station setup assumed: TxStartPoint and TxStopPoint are Authorized. The station's
+# EVConnectionTimeOut is not waited for; the event is sent straight away.
+id: v201.transactions.stop_connect_timeout
+title: No vehicle is connected in time and the transaction ends
+ocpp: "2.0.1"
+spec_refs: [E03, E03.FR.02, E06]
+summary: The CSMS accepts the token and then answers the end event sent because no cable was connected within the station's time limit.
+tags: [transactions, authorization]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Idle
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: EVConnectTimeout
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Idle
+        stoppedReason: Timeout
+  # The CSMS still serves the station.
+  - send: Heartbeat

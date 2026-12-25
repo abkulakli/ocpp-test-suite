@@ -1,0 +1,18 @@
+id: v201.authorization.authorize_expired
+title: An expired token is answered as Expired
+ocpp: "2.0.1"
+spec_refs: [C01, C01.FR.07]
+summary: The CSMS answers Authorize for the expired token from the profile with status Expired.
+tags: [authorization]
+requires: [id_token.expired]
+steps:
+  - include: _fragments/boot.yaml
+  - send: Authorize
+    payload:
+      idToken:
+        idToken: "{{id_token.expired}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Expired

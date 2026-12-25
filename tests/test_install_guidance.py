@@ -138,3 +138,13 @@ def test_given_a_tool_install_when_the_command_is_not_found_then_the_readme_fixe
     assert "pipx ensurepath" in section
     assert "uv tool update-shell" in section
     assert section.index("ensurepath") < section.index("ocpp-test run")
+
+
+def test_given_ci_and_release_when_they_run_the_tests_then_16_workers_keep_the_gate():
+    command = (
+        "pytest -n 16 --dist worksteal --cov=ocpp_test_suite --cov-branch --cov-fail-under=80\n"
+    )
+    for name in ("ci.yml", "release.yml"):
+        workflow = (REPO / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        assert f"run: {command}" in workflow, name
+    assert '"pytest-xdist",' in (REPO / "pyproject.toml").read_text(encoding="utf-8")

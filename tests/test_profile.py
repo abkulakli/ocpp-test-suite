@@ -6,6 +6,7 @@ import pytest
 
 from ocpp_test_suite.adapters import SetupError
 from ocpp_test_suite.profile import Profile, load_profile
+from ocpp_test_suite.templating import UnresolvedTemplate, render
 
 
 def write(tmp_path, text):
@@ -221,3 +222,42 @@ def test_id_token_values_must_still_be_non_empty_strings(tmp_path, text):
 @pytest.mark.parametrize("level", [0, 1, 2, 3])
 def test_every_security_profile_the_docs_list_is_accepted(tmp_path, level):
     assert load_profile(write(tmp_path, f"security_profile: {level}\n")).security_profile == level
+
+
+def test_second_evse_id_is_unset_by_default():
+    p = load_profile(None)
+    assert p.second_evse_id is None
+    assert not p.has("second_evse_id")
+
+
+def test_an_unset_second_evse_id_placeholder_is_unresolved():
+    ctx = Profile().context()
+    assert "second_evse_id" not in ctx["profile"]
+    with pytest.raises(UnresolvedTemplate, match="profile.second_evse_id"):
+        render("{{profile.second_evse_id}}", ctx)
+
+
+def test_second_evse_id_loads_and_can_be_required(tmp_path):
+    p = load_profile(write(tmp_path, "second_evse_id: 2\n"))
+    assert p.second_evse_id == 2
+    assert p.has("second_evse_id")
+    assert p.context()["profile"]["second_evse_id"] == 2
+
+
+def test_second_evse_id_may_be_1_when_evse_id_is_another_one(tmp_path):
+    p = load_profile(write(tmp_path, "evse_id: 2\nsecond_evse_id: 1\n"))
+    assert (p.evse_id, p.second_evse_id) == (2, 1)
+
+
+@pytest.mark.parametrize("value", ["0", "-1", '"2"', "true", "null", "2.5"])
+def test_second_evse_id_must_be_a_positive_integer(tmp_path, value):
+    with pytest.raises(SetupError) as info:
+        load_profile(write(tmp_path, f"second_evse_id: {value}\n"))
+    assert "'second_evse_id' must be an integer >= 1" in info.value.message
+
+
+@pytest.mark.parametrize("text", ["second_evse_id: 1\n", "evse_id: 3\nsecond_evse_id: 3\n"])
+def test_second_evse_id_must_differ_from_evse_id(tmp_path, text):
+    with pytest.raises(SetupError) as info:
+        load_profile(write(tmp_path, text))
+    assert "'second_evse_id' and 'evse_id' must differ" in info.value.message

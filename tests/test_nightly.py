@@ -64,10 +64,90 @@ def test_the_citrineos_tokens_pass_the_iso14443_format_check(name):
         assert re.fullmatch(r"[0-9A-Fa-f]{8}|[0-9A-Fa-f]{14}", token)
 
 
+CITRINEOS_TOKENS = ("valid", "invalid", "expired", "blocked", "sibling", "master")
+
+
+def run_seed(tmp_path, *args):
+    """Run seed.sh with a ``docker`` that keeps the SQL; return the result and the SQL or None."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    sql = tmp_path / "seed.sql"
+    sql.unlink(missing_ok=True)
+    docker = bin_dir / "docker"
+    docker.write_text(f'#!/bin/sh\ncat > "{sql}"\n')
+    docker.chmod(docker.stat().st_mode | stat.S_IEXEC)
+    done = subprocess.run(
+        ["sh", str(NIGHTLY / "citrineos" / "seed.sh"), *args],
+        env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    return done, sql.read_text() if sql.exists() else None
+
+
+#: One row of the VALUES list: token, status and the group token it belongs to.
+SEED_ROW = re.compile(r"\('([0-9A-Fa-f]+)', '(\w+)', (NULL|'[0-9A-F]+')\)")
+
+
+def test_the_seed_adds_every_known_token_of_the_2_0_1_profile_and_the_group(tmp_path):
+    tokens = load_profile(NIGHTLY / "profiles" / "citrineos.yaml").id_tokens
+    assert set(tokens) == set(CITRINEOS_TOKENS)
+    assert len(set(tokens.values())) == len(tokens)
+    done, sql = run_seed(tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert sorted(SEED_ROW.findall(sql)) == sorted(
+        [
+            (tokens["valid"], "Accepted", "'C0DE0001'"),
+            (tokens["sibling"], "Accepted", "'C0DE0001'"),
+            # A token of the master group may not start a transaction, so it has its own group.
+            (tokens["master"], "Accepted", "'C0DE0002'"),
+            (tokens["expired"], "Expired", "NULL"),
+            (tokens["blocked"], "Blocked", "NULL"),
+        ]
+    )
+    for group in ("C0DE0001", "C0DE0002"):
+        assert f"('{group}', 'Central', 'Accepted', 1, now(), now())" in sql
+    assert """g."idToken" = t.group_token""" in sql
+    # A second run moves a row that already exists to its group.
+    assert '"groupAuthorizationId" = EXCLUDED."groupAuthorizationId"' in sql
+
+
+def test_the_seed_takes_another_valid_token(tmp_path):
+    done, sql = run_seed(tmp_path, "0123ABCD")
+    assert done.returncode == 0, done.stderr
+    assert ("0123ABCD", "Accepted", "'C0DE0001'") in SEED_ROW.findall(sql)
+
+
+def test_the_seed_refuses_a_token_that_is_not_hexadecimal(tmp_path):
+    done, sql = run_seed(tmp_path, "0123ABCG")
+    assert done.returncode == 1 and sql is None, "nothing may be written"
+    assert "seed.sh: the token must be hexadecimal" in done.stderr
+
+
+def test_a_second_seed_run_restores_the_status_of_an_existing_row(tmp_path):
+    done, sql = run_seed(tmp_path)
+    assert done.returncode == 0, done.stderr
+    update = sql.split('ON CONFLICT ("tenantId", "idToken", "idTokenType") DO UPDATE')[1]
+    assert "SET status = EXCLUDED.status," in update
+
+
+@pytest.mark.parametrize(
+    "token", ["A1B2C3D5", "a1b2c3d6", "DEADBEE1", "deadbee1", "B10CBEEF", "b10cBeef"]
+)
+def test_the_seed_refuses_a_valid_token_it_already_uses_for_another_role(tmp_path, token):
+    done, sql = run_seed(tmp_path, token)
+    assert done.returncode == 1 and sql is None, "nothing may be written"
+    assert f"seed.sh: {token} is already the" in done.stderr
+
+
 def test_the_two_citrineos_profiles_differ_only_in_the_hook_prefix_and_the_station_serial():
     one = load_profile(NIGHTLY / "profiles" / "citrineos.yaml")
     two = load_profile(NIGHTLY / "profiles" / "citrineos-21.yaml")
-    assert one.id_tokens == two.id_tokens and one.id_token_type == two.id_token_type
+    # 2.1 names no token the 2.0.1 profile does not have with the same value.
+    assert two.id_tokens.items() <= one.id_tokens.items()
+    assert {"valid", "invalid"} <= set(two.id_tokens)
+    assert one.id_token_type == two.id_token_type
     assert one.station["serial"] != two.station["serial"], "CitrineOS keeps one record per id"
     assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in two.hooks.items()} == one.hooks
 
@@ -159,6 +239,19 @@ def test_citrineos_hooks_send_the_documented_request(fake_curl, hook, path, expe
     assert done.returncode == 0, done.stderr
     assert _url(args) == f"http://127.0.0.1:18080/ocpp/2.0.1/{path}?identifier=CP1&tenantId=1"
     assert _body(args) == expected
+
+
+@pytest.mark.parametrize(
+    ("hook", "status"),
+    [
+        ("change_availability_inoperative", "Inoperative"),
+        ("change_availability_operative", "Operative"),
+    ],
+)
+def test_citrineos_availability_hooks_name_the_evse_and_no_connector(fake_curl, hook, status):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _body(args) == {"operationalStatus": status, "evse": {"id": 2}}
 
 
 def test_citrineos_hooks_use_the_rest_path_of_the_ocpp_version_in_CITRINEOS_OCPP(fake_curl):
@@ -422,7 +515,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 162
+    assert len(results) == 194
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]

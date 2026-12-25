@@ -48,10 +48,11 @@ prints it.
 ## What has been run
 
 On 2026-12-24 the adapter ran all 92 OCPP 1.6 scenarios against SteVe 3.15.0, and all 92 passed. The
-run was split over three charge point ids and took 119 seconds. The OCPP 2.0.1 and 2.1 scenarios ran
-against CitrineOS 2.1.0 with the daemon image `ghcr.io/shiv3/ocpp-cp-simulator:latest` (it reports
-version `73403a8-dev`): 34 of 35 pass for each, and the one failure is a deviation of CitrineOS
-itself. Both runs are in [docs/e2e-phase1.md](e2e-phase1.md).
+run was split over three charge point ids and took 119 seconds. On 2026-12-25 it ran all 67
+OCPP 2.0.1 scenarios against CitrineOS 2.1.0 with the daemon image
+`ghcr.io/shiv3/ocpp-cp-simulator:latest` (it reports version `73403a8-dev`): 66 passed. The OCPP 2.1
+scenarios ran on 2026-12-21 against the same CitrineOS: 34 of 35 passed. The one failure in each
+run is a deviation of CitrineOS itself. The runs are in [docs/e2e-phase1.md](e2e-phase1.md).
 
 ## How it works
 

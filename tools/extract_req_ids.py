@@ -17,7 +17,8 @@ Which sections count as requirements is a choice made here and nowhere else:
   cross-reference list (one such id exists) is not listed.
 * ``2.1`` reads the same way and also takes the blocks Q, R and S that 2.1 adds. ``2.1-j``
   reads the OCPP-J guide of 2.1 like ``2.0.1-j``.
-* ``2.0.1-j`` and ``1.6-j``: numbered sections of chapters 3 and up (1.6-j: 3 to 7).
+* ``2.0.1-j`` and ``1.6-j``: numbered sections of chapters 3 and up (1.6-j: 3 to 7); ``2.0.1-j``
+  also takes the whole chapters in ``EXTRA_2_0_1_J`` that a scenario cites.
 * ``1.6``: numbered sections of the operations chapters 4 and 5, plus the data type section
   numbers in ``EXTRA_1_6`` that a scenario cites.
 """
@@ -40,6 +41,8 @@ TOP_SECTION = re.compile(r"^(\d+)\.\s+[A-Z]")
 
 #: OCPP 1.6 data type sections that a scenario cites (the operations chapters carry the rest).
 EXTRA_1_6 = ("7.2",)
+#: OCPP-J 2.0.1 chapter 9 (customData) is cited as a whole: it has no numbered subsections.
+EXTRA_2_0_1_J = ("9",)
 
 
 def _sort_key(section: str) -> tuple[int, ...]:
@@ -70,7 +73,10 @@ def ids(text: str, version: str) -> list[str]:
     if version == "2.1":
         return part2_ids(text, "S")
     if version in ("2.0.1-j", "2.1-j"):
-        return [f"OCPP-J:{s}" for s in sections(text, range(3, 10))]
+        found = sections(text, range(3, 10))
+        if version == "2.0.1-j":
+            found = sorted([*found, *EXTRA_2_0_1_J], key=_sort_key)
+        return [f"OCPP-J:{s}" for s in found]
     if version == "1.6-j":
         return [f"1.6J:{s}" for s in sections(text, range(3, 8))]
     if version == "1.6":

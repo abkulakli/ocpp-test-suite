@@ -1,0 +1,112 @@
+# Station setup assumed: AlignedDataSignReadings and AlignedDataSignUpdatedReadings are true,
+# and AlignedDataTxEndedMeasurands names the register the Ended event reports.
+id: v201.metering.clock_signed
+title: Signed clock-aligned readings are accepted
+ocpp: "2.0.1"
+spec_refs: [J02, J02.FR.19, E02.FR.02]
+summary: The CSMS accepts the token and answers transaction events whose clock-aligned readings carry signed meter data, without needing to verify it.
+tags: [metering, transactions]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  # The driver is authorized before any energy flows.
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ChargingStateChanged
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: MeterValueClock
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 500
+              context: Sample.Clock
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+              signedMeterValue:
+                # A test value: plain text, not a signature, under names no real format uses.
+                signedMeterData: "b2NwcC10ZXN0LXN1aXRlIHRlc3QgdmFsdWUsIG5vdCBhIHNpZ25hdHVyZQ=="
+                signingMethod: OcppTestSuite-None
+                encodingMethod: OcppTestSuite-PlainText
+                publicKey: ""
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: EVCommunicationLost
+      seqNo: 4
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Idle
+        stoppedReason: EVDisconnected
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 900
+              context: Sample.Clock
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+              signedMeterValue:
+                # A test value: plain text, not a signature, under names no real format uses.
+                signedMeterData: "b2NwcC10ZXN0LXN1aXRlIHRlc3QgdmFsdWUsIG5vdCBhIHNpZ25hdHVyZQ=="
+                signingMethod: OcppTestSuite-None
+                encodingMethod: OcppTestSuite-PlainText
+                publicKey: ""
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Available
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  # The CSMS still serves the station.
+  - send: Heartbeat

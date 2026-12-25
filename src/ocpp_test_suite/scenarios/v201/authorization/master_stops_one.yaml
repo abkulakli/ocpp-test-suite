@@ -1,0 +1,80 @@
+# Station setup assumed: MasterPassGroupId is the group of the master token and the station
+# has no screen, so it stops every transaction when it sees that group.
+id: v201.authorization.master_stops_one
+title: A master pass token stops a transaction
+ocpp: "2.0.1"
+spec_refs: [C16, C01.FR.06, C01.FR.07, C09.FR.12, E01.FR.12]
+summary: The CSMS accepts a master pass token with its group id while a transaction runs, and names the same group on the event that reports the stop.
+tags: [authorization, transactions]
+requires: [id_token.valid, id_token.master]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - sleep: 200ms
+  # The group of this token is the station's MasterPassGroupId; the suite does not know its value.
+  - send: Authorize
+    payload:
+      idToken:
+        idToken: "{{id_token.master}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+          groupIdToken:
+            idToken: {$not_empty: true}
+  - capture:
+      master_group: $.idTokenInfo.groupIdToken.idToken
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: MasterPass
+      idToken:
+        idToken: "{{id_token.master}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+          groupIdToken:
+            idToken: "{{master_group}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Available
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  # The CSMS still serves the station.
+  - send: Heartbeat

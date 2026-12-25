@@ -1,0 +1,89 @@
+# Station setup assumed: TxStartPoint is DataSigned, readings are signed and the driver
+# is authorized before the meter delivers its first signed value.
+id: v201.transactions.start_data_signed
+title: A transaction starts when signed meter data arrives
+ocpp: "2.0.1"
+spec_refs: [E01, E01.FR.12]
+summary: The CSMS takes a transaction that starts with a signed meter reading and a known token, accepts the token and answers the signed reading at the end too.
+tags: [transactions, metering]
+requires: [id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: SignedDataReceived
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 0
+              context: Transaction.Begin
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+              signedMeterValue:
+                # A test value: plain text, not a signature, under names no real format uses.
+                signedMeterData: "b2NwcC10ZXN0LXN1aXRlIHRlc3QgdmFsdWUsIG5vdCBhIHNpZ25hdHVyZQ=="
+                signingMethod: OcppTestSuite-None
+                encodingMethod: OcppTestSuite-PlainText
+                publicKey: ""
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ChargingStateChanged
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 1200
+              context: Transaction.End
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+              signedMeterValue:
+                # A test value: plain text, not a signature, under names no real format uses.
+                signedMeterData: "b2NwcC10ZXN0LXN1aXRlIHRlc3QgdmFsdWUsIG5vdCBhIHNpZ25hdHVyZQ=="
+                signingMethod: OcppTestSuite-None
+                encodingMethod: OcppTestSuite-PlainText
+                publicKey: ""
+  # The CSMS still serves the station.
+  - send: Heartbeat

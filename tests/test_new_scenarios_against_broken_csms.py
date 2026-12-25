@@ -21,6 +21,7 @@ import pytest
 import yaml
 from click.testing import CliRunner
 from fake_adapter import CsmsBehavior, FakeAdapter
+from test_packaged_scenarios import ONLY_IN_V201, V201_TRANSACTION_FLOWS
 
 from ocpp_test_suite import adapters
 from ocpp_test_suite.adapters import StationSpec
@@ -37,6 +38,7 @@ INVALID = "INVALID-TOKEN-1"
 EXPIRED = "EXPIRED-TOKEN-1"
 BLOCKED = "BLOCKED-TOKEN-1"
 SIBLING = "SIBLING-TOKEN-1"
+MASTER = "MASTER-TOKEN-1"
 GARBAGE = {"unexpected": "garbage"}
 HOOK = Path(__file__).parent / "acceptance" / "hooks" / "fake_csms_call.sh"
 pytestmark = pytest.mark.usefixtures("cap_long_sleeps")
@@ -61,7 +63,9 @@ def profile(**hooks: str) -> Profile:
             "expired": EXPIRED,
             "blocked": BLOCKED,
             "sibling": SIBLING,
+            "master": MASTER,
         },
+        second_evse_id=2,
         hooks=hooks,
         hooks_timeout=5,
         default_timeout=1,
@@ -374,18 +378,248 @@ WIRE_CASES = [
 ]
 
 
+# The OCPP 2.0.1 transaction flows. Each broken CSMS trips on what sets its flow apart.
+
+
+def event(**wanted):
+    """Whether a TransactionEvent has these values; a key is looked up in the payload and in its
+    transactionInfo, and ``has_token``/``has_evse`` say whether the field is there at all."""
+
+    def when(payload) -> bool:
+        flat = {**payload, **(payload.get("transactionInfo") or {})}
+        flat["has_token"] = "idToken" in payload
+        flat["has_evse"] = "evse" in payload
+        return all(flat.get(key) == value for key, value in wanted.items())
+
+    return when
+
+
+def error_on(**wanted):
+    return broken("TransactionEvent", lambda reply: None, event(**wanted))
+
+
+def reply_on(reply, **wanted):
+    return broken("TransactionEvent", lambda _: reply, event(**wanted))
+
+
+def holds_the_token_of_an_earlier_transaction(action, payload, reply, seen):
+    used = any(a == "TransactionEvent" and p["eventType"] == "Ended" for a, p in seen)
+    if action == "Authorize" and used:
+        return {"idTokenInfo": {"status": "ConcurrentTx"}}
+    return reply
+
+
+def takes_authorize_for_an_open_transaction(action, payload, reply, seen):
+    authorized = any(a == "Authorize" for a, _ in seen)
+    if action == "TransactionEvent" and "idToken" in payload and authorized:
+        return {"idTokenInfo": {"status": "ConcurrentTx"}}
+    return reply
+
+
+def refuses_the_resume(action, payload, reply, seen):
+    lost = any(p.get("triggerReason") == "EVCommunicationLost" for _, p in seen)
+    return None if lost and payload.get("triggerReason") == "CablePluggedIn" else reply
+
+
+def refuses_a_sequence_number_it_has_seen(action, payload, reply, seen):
+    numbers = [p["seqNo"] for a, p in seen if a == "TransactionEvent"]
+    return None if action == "TransactionEvent" and payload["seqNo"] in numbers else reply
+
+
+CONCURRENT = {"idTokenInfo": {"status": "ConcurrentTx"}}
+TRANSACTION_FLOW_FAULTS = {
+    "start_authorized": error_on(eventType="Started", chargingState="Idle", has_evse=False),
+    "start_data_signed": error_on(triggerReason="SignedDataReceived"),
+    # Looks for a token only when the trigger says Authorized.
+    "start_power_path_closed": reply_on({}, triggerReason="CablePluggedIn", has_token=True),
+    "start_energy_transfer": stateful(takes_authorize_for_an_open_transaction),
+    "start_parking_bay": error_on(triggerReason="EVDetected"),
+    "token_before_cable": error_on(eventType="Updated", triggerReason="CablePluggedIn"),
+    "stop_power_path_opened": error_on(eventType="Ended", stoppedReason=None),
+    # Ignores the token that ends the authorization while the transaction runs on.
+    "stop_energy_ended": reply_on({}, eventType="Updated", triggerReason="StopAuthorized"),
+    "stop_unplugged_at_station": error_on(
+        triggerReason="EVCommunicationLost", stoppedReason="Local"
+    ),
+    "stop_unplugged_at_ev": error_on(eventType="Ended", stoppedReason="EVDisconnected"),
+    "stop_token_refused": reply_on(
+        {"idTokenInfo": {"status": "Accepted"}}, triggerReason="Authorized"
+    ),
+    "stop_deauthorized_on_unplug": stateful(holds_the_token_of_an_earlier_transaction),
+    "stop_parking_bay_left": error_on(triggerReason="EVDeparted"),
+    "stop_ev_suspended": error_on(eventType="Ended", stoppedReason="StoppedByEV"),
+    "unplug_and_resume": stateful(refuses_the_resume),
+    "ev_not_ready": error_on(chargingState="SuspendedEV", triggerReason="ChargingStateChanged"),
+    "stop_connect_timeout": error_on(triggerReason="EVConnectTimeout"),
+    "sequence_restarts": stateful(refuses_a_sequence_number_it_has_seen),
+}
+WIRE_CASES += [
+    ("2.0.1", f"v201.transactions.{name}", csms, "fail")
+    for name, csms in TRANSACTION_FLOW_FAULTS.items()
+]
+# Two more faults on the answer that carries a token.
+WIRE_CASES += [
+    ("2.0.1", "v201.transactions.start_authorized", reply_on(CONCURRENT, has_token=True), "fail"),
+    (
+        "2.0.1",
+        "v201.transactions.sequence_restarts",
+        stateful(
+            lambda action, payload, reply, seen: (
+                CONCURRENT
+                if "idToken" in payload and any(p.get("eventType") == "Ended" for _, p in seen)
+                else reply
+            )
+        ),
+        "fail",
+    ),
+]
+
+
+def has_context(context: str, signed: bool = False):
+    """Whether a TransactionEvent carries a reading of this context (and a signature)."""
+
+    def when(payload) -> bool:
+        return any(
+            value.get("context") == context and ("signedMeterValue" in value or not signed)
+            for meter_value in payload.get("meterValue", [])
+            for value in meter_value["sampledValue"]
+        )
+
+    return when
+
+
+def has_custom_data(payload) -> bool:
+    return "customData" in json.dumps(payload)
+
+
+def token_answer(change, token: str | None = None, action: str = "TransactionEvent"):
+    """The answer to ``action`` with ``token`` (None: any token) has its idTokenInfo changed."""
+
+    def when(payload) -> bool:
+        sent = (payload.get("idToken") or {}).get("idToken")
+        return sent is not None and token in (None, sent)
+
+    return broken(action, lambda r: {"idTokenInfo": change(dict(r["idTokenInfo"]))}, when)
+
+
+def no_group(info):
+    return {k: v for k, v in info.items() if k != "groupIdToken"}
+
+
+def refused(info):
+    return {**info, "status": "Invalid"}
+
+
+def accepted(info):
+    return {**info, "status": "Accepted"}
+
+
+def other_group(info):
+    return {**info, "groupIdToken": {"idToken": "PARENT-1", "type": "Central"}}
+
+
+def takes_one_master_pass_stop(action, payload, reply, seen):
+    def master_stop(p):
+        return (p.get("transactionInfo") or {}).get("stoppedReason") == "MasterPass"
+
+    stopped = any(a == "TransactionEvent" and master_stop(p) for a, p in seen)
+    return None if action == "TransactionEvent" and master_stop(payload) and stopped else reply
+
+
+def statuses(**changed):
+    return CsmsBehavior(refused_tokens={EXPIRED: "Expired", BLOCKED: "Blocked", **changed})
+
+
+GROUPS = {VALID: "PARENT-1", SIBLING: "PARENT-1", MASTER: "MASTER-GROUP"}
+WIRE_BATCH_FAULTS = [
+    ("authorization.authorize_blocked", statuses(**{BLOCKED: "Invalid"})),
+    ("authorization.authorize_expired", statuses(**{EXPIRED: "Accepted"})),
+    # The two tokens are not in one group.
+    ("authorization.group_token_stops", CsmsBehavior(parents={**GROUPS, SIBLING: "PARENT-2"})),
+    ("authorization.group_token_stops", CsmsBehavior(parents={})),
+    ("authorization.group_token_stops", token_answer(no_group, SIBLING, "Authorize")),
+    ("authorization.group_token_stops", token_answer(no_group, VALID)),
+    ("authorization.group_token_stops", token_answer(refused, SIBLING)),
+    ("authorization.master_stops_one", CsmsBehavior(valid_tokens=(VALID, SIBLING))),
+    ("authorization.master_stops_one", token_answer(no_group, MASTER, "Authorize")),
+    ("authorization.master_stops_one", token_answer(refused, MASTER)),
+    ("authorization.master_stops_one", error_on(stoppedReason="MasterPass")),
+    ("authorization.master_stops_all", stateful(takes_one_master_pass_stop)),
+    ("authorization.master_stops_all", token_answer(refused, SIBLING)),
+    ("authorization.master_stops_all", token_answer(no_group, SIBLING)),
+    ("authorization.master_stops_all", token_answer(no_group, MASTER, "Authorize")),
+    (
+        "metering.clock_during_transaction",
+        broken("TransactionEvent", lambda r: None, has_context("Sample.Clock")),
+    ),
+    (
+        "metering.clock_at_end",
+        broken("TransactionEvent", lambda r: None, has_context("Sample.Clock")),
+    ),
+    (
+        "metering.clock_signed",
+        broken("TransactionEvent", lambda r: None, has_context("Sample.Clock", signed=True)),
+    ),
+    (
+        "metering.sampled_at_start",
+        broken("TransactionEvent", lambda r: None, has_context("Transaction.Begin")),
+    ),
+    (
+        "metering.sampled_evse_unknown",
+        broken("TransactionEvent", lambda r: None, has_context("Transaction.Begin")),
+    ),
+    ("metering.sampled_evse_unknown", error_on(eventType="Started", has_evse=False)),
+    (
+        "metering.sampled_signed",
+        broken("TransactionEvent", lambda r: None, has_context("Sample.Periodic", signed=True)),
+    ),
+    # The four metering flows show a token before charging starts.
+    ("metering.clock_during_transaction", token_answer(refused, VALID)),
+    ("metering.clock_at_end", token_answer(refused, VALID)),
+    ("metering.clock_signed", token_answer(refused, VALID)),
+    ("metering.sampled_signed", token_answer(refused, VALID)),
+    # The stop by the master token names another group than its Authorize answer did.
+    ("authorization.master_stops_one", token_answer(other_group, MASTER)),
+    ("authorization.master_stops_all", token_answer(other_group, MASTER)),
+    ("authorization.start_without_authorize", statuses(**{BLOCKED: "Invalid"})),
+    ("authorization.start_without_authorize", token_answer(accepted, BLOCKED)),
+    ("authorization.start_without_authorize", error_on(stoppedReason="DeAuthorized")),
+    ("availability.lock_failure", broken("NotifyEvent", lambda r: None)),
+    ("availability.lock_failure", broken("NotifyEvent", lambda r: GARBAGE)),
+    ("rpc.custom_data", broken("Heartbeat", lambda r: None, has_custom_data)),
+    ("rpc.custom_data", broken("MeterValues", lambda r: None, has_custom_data)),
+]
+WIRE_CASES += [("2.0.1", f"v201.{name}", csms, "fail") for name, csms in WIRE_BATCH_FAULTS]
+
+
+@pytest.mark.parametrize("scenario_id", V201_TRANSACTION_FLOWS)
+async def test_a_transaction_flow_accepts_an_empty_answer_to_an_event_without_a_token(
+    scenario_id,
+):
+    empty = []
+
+    def note(action, payload, reply, seen):
+        if action == "TransactionEvent" and "idToken" not in payload:
+            empty.append(reply == {})
+        return reply
+
+    result = await verdict("2.0.1", scenario_id, stateful(note))
+    assert result.status == "pass", result.reason
+    assert empty and all(empty)
+
+
 # OCPP 2.1 keeps these rules, so each 2.0.1 row has a 2.1 twin: the same CSMS fault, the v21 id.
 WIRE_CASES += [
     ("2.1", scenario_id.replace("v201.", "v21.", 1), csms, expected)
     for ocpp, scenario_id, csms, expected in WIRE_CASES
-    if ocpp == "2.0.1"
+    if ocpp == "2.0.1" and scenario_id not in ONLY_IN_V201
 ]
 
 
 def test_every_wire_scenario_with_a_row_in_2_0_1_has_the_same_row_in_2_1():
     rows = {(o, i) for o, i, _, _ in WIRE_CASES}
     assert {i for o, i in rows if o == "2.1"} == {
-        i.replace("v201.", "v21.", 1) for o, i in rows if o == "2.0.1"
+        i.replace("v201.", "v21.", 1) for o, i in rows if o == "2.0.1" and i not in ONLY_IN_V201
     }
     assert {i for o, i in rows if o == "2.1"} <= set(SCENARIOS["2.1"])
 
