@@ -387,6 +387,7 @@ V201_TRANSACTION_FLOWS = [
 V201_WIRE_BATCH = [
     "v201.authorization.authorize_blocked",
     "v201.authorization.authorize_expired",
+    "v201.authorization.start_without_authorize",
     "v201.authorization.group_token_stops",
     "v201.authorization.master_stops_one",
     "v201.authorization.master_stops_all",
@@ -492,6 +493,7 @@ def test_optional_token_scenarios_are_skipped_with_only_the_two_main_tokens(tmp_
         "group_token_stops": "id_token.sibling",
         "master_stops_one": "id_token.master",
         "master_stops_all": "id_token.sibling, id_token.master, second_evse_id",
+        "start_without_authorize": "id_token.blocked",
     }
     profile = tmp_path / "ocpp-test.yaml"
     profile.write_text(yaml.safe_dump({"id_tokens": {"valid": "A", "invalid": "B"}}))
@@ -506,7 +508,7 @@ def test_optional_token_scenarios_are_skipped_with_only_the_two_main_tokens(tmp_
         ],
     )  # fmt: skip
     assert result.exit_code == 0, result.output
-    assert "0 passed, 0 failed, 0 warnings, 5 skipped" in result.output
+    assert "0 passed, 0 failed, 0 warnings, 6 skipped" in result.output
     for name, keys in needs.items():
         line = f"SKIP  v201.authorization.{name}: needs {keys} in ocpp-test.yaml"
         assert line in result.output
@@ -561,11 +563,7 @@ WIRE_ONLY_V201 = {
     "firmware_status_notification",
     "unsolicited_call_result",
     "unknown_message_type",
-    "clock_during_transaction",
-    "clock_at_end",
-    "clock_signed",
     "sampled_at_start",
-    "sampled_signed",
     "lock_failure",
     "custom_data",
 }
@@ -596,7 +594,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 66
+    assert len(ids) == len(set(ids)) == 67
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 

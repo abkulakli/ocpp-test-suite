@@ -4,7 +4,7 @@ id: v201.authorization.master_stops_all
 title: A master pass token stops every transaction
 ocpp: "2.0.1"
 spec_refs: [C16, C01.FR.06, C01.FR.07, C09.FR.12, E01.FR.12]
-summary: With transactions on two EVSEs, the CSMS accepts a master pass token with its group id and takes a stop for each of them.
+summary: With transactions on two EVSEs, the CSMS accepts a master pass token with its group id and names the same group on the stop of each of them.
 tags: [authorization, transactions]
 requires: [id_token.valid, id_token.sibling, id_token.master, second_evse_id]
 steps:
@@ -80,6 +80,8 @@ steps:
           status: Accepted
           groupIdToken:
             idToken: {$not_empty: true}
+  - capture:
+      master_group: $.idTokenInfo.groupIdToken.idToken
   - send: TransactionEvent
     payload:
       eventType: Ended
@@ -98,7 +100,7 @@ steps:
         idTokenInfo:
           status: Accepted
           groupIdToken:
-            idToken: {$not_empty: true}
+            idToken: "{{master_group}}"
   - send: StatusNotification
     payload:
       timestamp: "{{now}}"
@@ -123,7 +125,7 @@ steps:
         idTokenInfo:
           status: Accepted
           groupIdToken:
-            idToken: {$not_empty: true}
+            idToken: "{{master_group}}"
   - send: StatusNotification
     payload:
       timestamp: "{{now}}"

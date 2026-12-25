@@ -1,5 +1,7 @@
 # Station setup assumed: StopTxOnEVSideDisconnect is true, TxStopPoint is Authorized and
 # the station keeps the cable locked until the driver is authorized again.
+# The unplug ends an authorization here, which is why the Ended event names the token;
+# stop_unplugged_at_ev ends on the connection alone and sends none.
 id: v201.transactions.stop_deauthorized_on_unplug
 title: Pulling the cable from the vehicle ends the authorization
 ocpp: "2.0.1"

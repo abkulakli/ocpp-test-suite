@@ -1,4 +1,6 @@
 # Station setup assumed: StopTxOnEVSideDisconnect is true and TxStopPoint is EVConnected.
+# The lost connection ends the transaction, not the driver's authorization, so the Ended event
+# carries no token; stop_deauthorized_on_unplug is the case where it does.
 id: v201.transactions.stop_unplugged_at_ev
 title: A transaction ends when the cable leaves the vehicle
 ocpp: "2.0.1"

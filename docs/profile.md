@@ -40,13 +40,15 @@ Any other status, `Accepted` included, fails the scenario. Pick a string that ca
 Four more names are optional. A scenario that requires one of them is skipped when it is not set.
 
 - `id_tokens.expired` is a token your CSMS knows and answers as `Expired`. In OCPP 2.0.1 that is the `status` in the `idTokenInfo` of the Authorize answer.
-- `id_tokens.blocked` is a token your CSMS knows and answers as `Blocked`, in the same place.
+- `id_tokens.blocked` is a token your CSMS knows and answers as `Blocked`, in the same place. A TransactionEvent that carries it gets the same status.
 - `id_tokens.sibling` is a second accepted token of the same group as `valid`.
   - In OCPP 1.6 the two share a parent id, and the CSMS returns it in its Authorize answer for the token. The group reservation scenario uses it.
   - In OCPP 2.0.1 the two share a group: the CSMS answers Authorize with `Accepted` and the same `groupIdToken` for both.
 
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
+
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, most 2.0.1 scenarios run and a profile needs no change. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
 
 ## Registration status
 

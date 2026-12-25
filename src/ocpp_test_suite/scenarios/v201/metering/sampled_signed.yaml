@@ -3,9 +3,10 @@
 id: v201.metering.sampled_signed
 title: Signed sampled readings are accepted
 ocpp: "2.0.1"
-spec_refs: [J02, J02.FR.19]
-summary: The CSMS answers the start, update and end events of a transaction whose sampled readings carry signed meter data, without needing to verify it.
+spec_refs: [J02, J02.FR.19, E02.FR.02]
+summary: The CSMS accepts the token and answers the start, update and end events of a transaction whose sampled readings carry signed meter data, without needing to verify it.
 tags: [metering, transactions]
+requires: [id_token.valid]
 steps:
   - include: _fragments/boot.yaml
   - capture:
@@ -42,13 +43,29 @@ steps:
                 signingMethod: OcppTestSuite-None
                 encodingMethod: OcppTestSuite-PlainText
                 publicKey: ""
+  # The driver is authorized before any energy flows.
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
   - sleep: 200ms
   - send: TransactionEvent
     payload:
       eventType: Updated
       timestamp: "{{now}}"
       triggerReason: ChargingStateChanged
-      seqNo: 1
+      seqNo: 2
       transactionInfo:
         transactionId: "{{transaction_id}}"
         chargingState: Charging
@@ -57,7 +74,7 @@ steps:
       eventType: Updated
       timestamp: "{{now}}"
       triggerReason: MeterValuePeriodic
-      seqNo: 2
+      seqNo: 3
       transactionInfo:
         transactionId: "{{transaction_id}}"
       meterValue:
@@ -80,7 +97,7 @@ steps:
       eventType: Ended
       timestamp: "{{now}}"
       triggerReason: EVCommunicationLost
-      seqNo: 3
+      seqNo: 4
       transactionInfo:
         transactionId: "{{transaction_id}}"
         chargingState: Idle

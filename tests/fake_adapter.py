@@ -510,8 +510,7 @@ class FakeStation:
                 self.last_transaction_id = info["transactionId"]
             token = (payload.get("idToken") or {}).get("idToken")
             if token is not None:
-                status = "Accepted" if token in b.valid_tokens else "Invalid"
-                return {"idTokenInfo": self._with_group(token, {"status": status})}
+                return {"idTokenInfo": self._token_info(token)}
             return {}
         if action == "DataTransfer":
             return {"status": "UnknownVendorId"}

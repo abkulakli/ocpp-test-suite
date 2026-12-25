@@ -464,9 +464,11 @@ WIRE_CASES += [
         "2.0.1",
         "v201.transactions.sequence_restarts",
         stateful(
-            lambda action, payload, reply, seen: CONCURRENT
-            if "idToken" in payload and any(p.get("eventType") == "Ended" for _, p in seen)
-            else reply
+            lambda action, payload, reply, seen: (
+                CONCURRENT
+                if "idToken" in payload and any(p.get("eventType") == "Ended" for _, p in seen)
+                else reply
+            )
         ),
         "fail",
     ),
@@ -506,6 +508,14 @@ def no_group(info):
 
 def refused(info):
     return {**info, "status": "Invalid"}
+
+
+def accepted(info):
+    return {**info, "status": "Accepted"}
+
+
+def other_group(info):
+    return {**info, "groupIdToken": {"idToken": "PARENT-1", "type": "Central"}}
 
 
 def takes_one_master_pass_stop(action, payload, reply, seen):
@@ -563,6 +573,17 @@ WIRE_BATCH_FAULTS = [
         "metering.sampled_signed",
         broken("TransactionEvent", lambda r: None, has_context("Sample.Periodic", signed=True)),
     ),
+    # The four metering flows show a token before charging starts.
+    ("metering.clock_during_transaction", token_answer(refused, VALID)),
+    ("metering.clock_at_end", token_answer(refused, VALID)),
+    ("metering.clock_signed", token_answer(refused, VALID)),
+    ("metering.sampled_signed", token_answer(refused, VALID)),
+    # The stop by the master token names another group than its Authorize answer did.
+    ("authorization.master_stops_one", token_answer(other_group, MASTER)),
+    ("authorization.master_stops_all", token_answer(other_group, MASTER)),
+    ("authorization.start_without_authorize", statuses(**{BLOCKED: "Invalid"})),
+    ("authorization.start_without_authorize", token_answer(accepted, BLOCKED)),
+    ("authorization.start_without_authorize", error_on(stoppedReason="DeAuthorized")),
     ("availability.lock_failure", broken("NotifyEvent", lambda r: None)),
     ("availability.lock_failure", broken("NotifyEvent", lambda r: GARBAGE)),
     ("rpc.custom_data", broken("Heartbeat", lambda r: None, has_custom_data)),

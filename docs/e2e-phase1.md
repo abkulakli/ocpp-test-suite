@@ -134,6 +134,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.authorization.group_token_stops` | - | pass |  |
 | `v201.authorization.master_stops_all` | - | pass |  |
 | `v201.authorization.master_stops_one` | - | pass |  |
+| `v201.authorization.start_without_authorize` | - | pass |  |
 | `v201.availability.heartbeat` | - | pass |  |
 | `v201.availability.lock_failure` | - | pass |  |
 | `v201.availability.meter_values_outside_transaction` | - | pass |  |

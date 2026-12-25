@@ -1,0 +1,52 @@
+# Station setup assumed: TxStartPoint and TxStopPoint are Authorized or PowerPathClosed and
+# StopTxOnInvalidId is true. The station's authorization cache still has the token as accepted,
+# so it sends no Authorize and only the CSMS can refuse it.
+id: v201.authorization.start_without_authorize
+title: A blocked token that was never sent to Authorize is refused at the start
+ocpp: "2.0.1"
+spec_refs: [E05, E05.FR.01, C12, C12.FR.03]
+summary: The CSMS answers Blocked to a blocked token that first arrives on the event starting a transaction, and answers the end event that reports the station deauthorizing it.
+tags: [authorization, transactions]
+requires: [id_token.blocked]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.blocked}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Blocked
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: Deauthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: DeAuthorized
+  # The CSMS still serves the station.
+  - send: Heartbeat

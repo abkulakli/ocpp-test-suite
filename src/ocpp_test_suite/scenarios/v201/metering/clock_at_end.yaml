@@ -2,9 +2,10 @@
 id: v201.metering.clock_at_end
 title: Clock-aligned readings arrive with the end of a transaction
 ocpp: "2.0.1"
-spec_refs: [J02, J02.FR.19]
-summary: The CSMS answers an Ended event that carries the clock-aligned readings of several intervals.
+spec_refs: [J02, J02.FR.19, E02.FR.02]
+summary: The CSMS accepts the token and answers an Ended event that carries the clock-aligned readings of several intervals.
 tags: [metering, transactions]
+requires: [id_token.valid]
 steps:
   - include: _fragments/boot.yaml
   - capture:
@@ -27,6 +28,22 @@ steps:
       evse:
         id: "{{profile.evse_id}}"
         connectorId: "{{profile.connector_id}}"
+  # The driver is authorized before any energy flows.
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
   - capture:
       first_reading: "{{now}}"
   - send: TransactionEvent
@@ -34,7 +51,7 @@ steps:
       eventType: Updated
       timestamp: "{{now}}"
       triggerReason: ChargingStateChanged
-      seqNo: 1
+      seqNo: 2
       transactionInfo:
         transactionId: "{{transaction_id}}"
         chargingState: Charging
@@ -47,7 +64,7 @@ steps:
       eventType: Ended
       timestamp: "{{now}}"
       triggerReason: EVCommunicationLost
-      seqNo: 2
+      seqNo: 3
       transactionInfo:
         transactionId: "{{transaction_id}}"
         chargingState: Idle

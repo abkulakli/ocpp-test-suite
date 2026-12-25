@@ -119,6 +119,19 @@ def test_the_seed_takes_another_valid_token(tmp_path):
     assert ("0123ABCD", "Accepted", "'C0DE0001'") in SEED_ROW.findall(sql)
 
 
+def test_the_seed_refuses_a_token_that_is_not_hexadecimal(tmp_path):
+    done, sql = run_seed(tmp_path, "0123ABCG")
+    assert done.returncode == 1 and sql is None, "nothing may be written"
+    assert "seed.sh: the token must be hexadecimal" in done.stderr
+
+
+def test_a_second_seed_run_restores_the_status_of_an_existing_row(tmp_path):
+    done, sql = run_seed(tmp_path)
+    assert done.returncode == 0, done.stderr
+    update = sql.split('ON CONFLICT ("tenantId", "idToken", "idTokenType") DO UPDATE')[1]
+    assert "SET status = EXCLUDED.status," in update
+
+
 @pytest.mark.parametrize(
     "token", ["A1B2C3D5", "a1b2c3d6", "DEADBEE1", "deadbee1", "B10CBEEF", "b10cBeef"]
 )
@@ -502,7 +515,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 193
+    assert len(results) == 194
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]
