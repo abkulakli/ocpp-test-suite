@@ -1,0 +1,99 @@
+# Station setup assumed: it cannot restart while a transaction runs, so it puts an OnIdle
+# reset off, keeps charging and restarts once the driver has stopped.
+id: v201.provisioning.reset_waits_for_transaction
+title: A reset that waits for the running transaction
+ocpp: "2.0.1"
+spec_refs: [B12, B01, B01.FR.02]
+summary: The CSMS asks for an OnIdle reset during a transaction, keeps serving that transaction after the station answers Scheduled, and accepts the station when it boots again.
+tags: [provisioning, remote, transaction]
+requires: [id_token.valid, hooks.reset_on_idle]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - set_reply: Reset
+    reply:
+      status: Scheduled
+  - trigger: reset_on_idle
+  - await: Reset
+    within: 30s
+    match:
+      type: OnIdle
+  # The transaction goes on after the reset request.
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: MeterValuePeriodic
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  # Nothing keeps the station busy now, so it restarts.
+  - disconnect: true
+  - sleep: 2s
+  - reconnect: true
+  - send: BootNotification
+    payload:
+      reason: ScheduledReset
+      chargingStation:
+        vendorName: "{{station.vendor}}"
+        model: "{{station.model}}"
+        serialNumber: "{{station.serial}}"
+    resend_while_pending: true
+    expect:
+      match:
+        status: "{{profile.expected_boot_status}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat

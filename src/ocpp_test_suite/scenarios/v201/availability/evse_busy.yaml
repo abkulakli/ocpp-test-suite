@@ -1,0 +1,97 @@
+# Station setup assumed: it takes the EVSE out of service only after the running transaction
+# has ended.
+id: v201.availability.evse_busy
+title: An EVSE taken out of service while it is charging
+ocpp: "2.0.1"
+spec_refs: [G03]
+summary: The CSMS names the EVSE in ChangeAvailability, keeps serving the running transaction after the station answers Scheduled, and answers the Unavailable status that follows.
+tags: [availability, remote, transaction]
+requires: [id_token.valid, hooks.change_availability_inoperative, hooks.change_availability_operative]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - set_reply: ChangeAvailability
+    reply:
+      status: Scheduled
+  - trigger: change_availability_inoperative
+  - await: ChangeAvailability
+    within: 30s
+    match:
+      operationalStatus: Inoperative
+      evse:
+        id: "{{profile.evse_id}}"
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: MeterValuePeriodic
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Unavailable, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  # Put the EVSE back, so the CSMS does not keep it out of service.
+  - set_reply: ChangeAvailability
+    reply:
+      status: Accepted
+  - trigger: change_availability_operative
+  - await: ChangeAvailability
+    within: 30s
+    match:
+      operationalStatus: Operative
+      evse:
+        id: "{{profile.evse_id}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}

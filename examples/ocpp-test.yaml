@@ -143,6 +143,7 @@ hooks:
   request_stop: >-
     curl -fsS -X POST https://csms.example.com/admin/request-stop
     -d "cp=$OCPP_CP_ID" -d "transaction=$OCPP_TRANSACTION_ID"
+  # Send OnIdle: a scenario has the station put the reset off until a transaction ends.
   reset_on_idle: curl -fsS -X POST "https://csms.example.com/admin/reset?cp=$OCPP_CP_ID&type=OnIdle"
   reset_with_transaction: curl -fsS -X POST "https://csms.example.com/admin/reset?cp=$OCPP_CP_ID&type=Immediate"
   get_variables: curl -fsS "https://csms.example.com/admin/get-variables?cp=$OCPP_CP_ID"

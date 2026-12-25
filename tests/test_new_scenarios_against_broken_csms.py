@@ -1153,6 +1153,135 @@ HOOK_CASES = [
 ]
 
 
+def token_changed(payload):
+    return {**payload, "idToken": {**payload["idToken"], "idToken": "SOMEONE-ELSE"}}
+
+
+def without_connector(payload):
+    return {**payload, "evse": {"id": payload["evse"]["id"]}}
+
+
+def on_evse_99(payload):
+    return {**payload, "evse": {**payload["evse"], "id": 99}}
+
+
+def takes_the_authorized_token_as_in_use(action, payload, reply, seen):
+    authorized = any(a == "Authorize" for a, _ in seen)
+    if action == "TransactionEvent" and authorized and payload["eventType"] == "Started":
+        return CONCURRENT
+    return reply
+
+
+def keeps_the_token_of_the_remote_start(action, payload, reply, seen):
+    if action == "Authorize" and any(a == "TransactionEvent" for a, _ in seen):
+        return {"idTokenInfo": {"status": "ConcurrentTx"}}
+    return reply
+
+
+INVALID_ANSWER = {"idTokenInfo": {"status": "Invalid"}}
+
+#: (scenario id, CSMS script) for the hook scenarios of OCPP 2.0.1 and 2.1.
+V201_HOOK_CASES = [
+    (
+        "v201.provisioning.reset_waits_for_transaction",
+        call_changed("Reset", lambda p: {**p, "type": "Immediate"}),
+    ),
+    (
+        "v201.provisioning.reset_waits_for_transaction",
+        no_answer_after("status", "Scheduled", "TransactionEvent"),
+    ),
+    (
+        "v201.provisioning.reset_waits_for_transaction",
+        after_answer(
+            "status", "Scheduled", "BootNotification", lambda r: {**r, "status": "Rejected"}
+        ),
+    ),
+    ("v201.authorization.clear_cache_refused", no_answer_after("status", "Rejected")),
+    *[
+        (f"{version}.remote_control.request_start", case)
+        for version in ("v201", "v21")
+        for case in (
+            call_changed("RequestStartTransaction", token_changed),
+            broken(
+                "TransactionEvent",
+                lambda r: INVALID_ANSWER,
+                lambda p: p["triggerReason"] == "RemoteStart",
+            ),
+        )
+    ],
+    (
+        "v201.remote_control.request_start_authorize",
+        call_changed("RequestStartTransaction", token_changed),
+    ),
+    ("v201.remote_control.request_start_authorize", broken("Authorize", lambda r: INVALID_ANSWER)),
+    (
+        "v201.remote_control.request_start_authorize",
+        stateful(takes_the_authorized_token_as_in_use),
+    ),
+    (
+        "v201.remote_control.request_start_unplugged",
+        call_changed("RequestStartTransaction", token_changed),
+    ),
+    (
+        "v201.remote_control.request_start_unplugged",
+        broken(
+            "TransactionEvent", lambda r: INVALID_ANSWER, lambda p: p["eventType"] == "Started"
+        ),
+    ),
+    (
+        "v201.remote_control.request_start_unplugged",
+        broken(
+            "TransactionEvent",
+            lambda r: None,
+            lambda p: p["triggerReason"] == "CablePluggedIn",
+        ),
+    ),
+    (
+        "v201.remote_control.request_start_no_plug",
+        call_changed("RequestStartTransaction", token_changed),
+    ),
+    (
+        "v201.remote_control.request_start_no_plug",
+        broken(
+            "TransactionEvent",
+            lambda r: None,
+            lambda p: p["triggerReason"] == "EVConnectTimeout",
+        ),
+    ),
+    (
+        "v201.remote_control.request_start_no_plug",
+        stateful(keeps_the_token_of_the_remote_start),
+    ),
+    (
+        "v201.remote_control.trigger_status_occupied",
+        call_changed("TriggerMessage", without_connector),
+    ),
+    (
+        "v201.remote_control.trigger_status_occupied",
+        after_answer("status", "Accepted", "StatusNotification", lambda r: None),
+    ),
+    ("v201.remote_control.trigger_not_implemented", no_answer_after("status", "NotImplemented")),
+    ("v201.availability.evse_busy", call_changed("ChangeAvailability", on_evse_99)),
+    (
+        "v201.availability.evse_busy",
+        no_answer_after("status", "Scheduled", "TransactionEvent"),
+    ),
+    ("v201.diagnostics.log_refused", no_answer_after("status", "Rejected")),
+    (
+        "v201.diagnostics.log_replaced",
+        no_answer_after("status", "AcceptedCanceled", "LogStatusNotification"),
+    ),
+    (
+        "v201.diagnostics.log_replaced",
+        broken("LogStatusNotification", lambda r: None, lambda p: p["status"] == "Uploaded"),
+    ),
+    *[
+        (f"{version}.diagnostics.get_log", broken("LogStatusNotification", lambda r: None))
+        for version in ("v201", "v21")
+    ],
+]
+
+
 def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:
     """Hook commands that make the fake CSMS send the call each trigger step is for."""
     from acceptance.common import HOOKS  # the hook name -> fake CSMS call table
@@ -1168,15 +1297,17 @@ def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:
     return hooks
 
 
-@pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES)
+@pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES + V201_HOOK_CASES)
 async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csms, tmp_path):
-    scenario = SCENARIOS["1.6"][scenario_id]
+    version = scenario_id.split(".")[0]
+    ocpp = next(o for o, folder in VERSION_DIR.items() if folder == version)
+    scenario = SCENARIOS[ocpp][scenario_id]
 
     async def run(scenario, behavior, queue: Path):
         queue.mkdir()
         adapter = FakeAdapter(behavior, queue_dir=queue)
-        prof = profile(**fake_hooks(scenario, "v16", queue))
-        return await run_scenario(scenario, adapter, spec("1.6"), prof, False, timing=FAST)
+        prof = profile(**fake_hooks(scenario, version, queue))
+        return await run_scenario(scenario, adapter, spec(ocpp), prof, False, timing=FAST)
 
     correct = await run(scenario, CsmsBehavior(), tmp_path / "correct")
     assert correct.status == "pass", correct.reason

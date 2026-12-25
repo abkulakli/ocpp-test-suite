@@ -401,9 +401,23 @@ V201_WIRE_BATCH = [
     "v201.rpc.custom_data",
 ]
 
+V201_HOOK_BATCH = [
+    "v201.authorization.clear_cache_refused",
+    "v201.availability.evse_busy",
+    "v201.diagnostics.log_refused",
+    "v201.diagnostics.log_replaced",
+    "v201.provisioning.reset_waits_for_transaction",
+    "v201.remote_control.request_start_authorize",
+    "v201.remote_control.request_start_no_plug",
+    "v201.remote_control.request_start_unplugged",
+    "v201.remote_control.trigger_not_implemented",
+    "v201.remote_control.trigger_status_occupied",
+]
+
 V201_IDS = {
     *V201_TRANSACTION_FLOWS,
     *V201_WIRE_BATCH,
+    *V201_HOOK_BATCH,
     "v201.authorization.authorize_invalid",
     "v201.authorization.authorize_valid",
     "v201.authorization.clear_cache",
@@ -471,7 +485,7 @@ PROFILE_KEYS_V201 = (
 )
 
 #: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
-ONLY_IN_V201: set[str] = {*V201_TRANSACTION_FLOWS, *V201_WIRE_BATCH}
+ONLY_IN_V201: set[str] = {*V201_TRANSACTION_FLOWS, *V201_WIRE_BATCH, *V201_HOOK_BATCH}
 
 
 def test_the_2_0_1_profile_keys_are_documented_and_can_be_set():
@@ -594,7 +608,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 67
+    assert len(ids) == len(set(ids)) == 77
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 

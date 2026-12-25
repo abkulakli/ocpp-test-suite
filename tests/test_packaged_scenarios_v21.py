@@ -129,8 +129,15 @@ def test_v21_every_sent_payload_passes_the_2_1_request_schema(v21):
         "{{id_token.invalid}}": "0BADF00D",
         "{{profile.id_token_type}}": "ISO14443",
         "{{transaction_id}}": "tx-1",
+        # Captured from the CSMS's own request.
+        "{{remote_token}}": {"idToken": "A1B2C3D4", "type": "ISO14443"},
     }
-    numbers = {"{{profile.evse_id}}": 1, "{{profile.connector_id}}": 1}
+    numbers = {
+        "{{profile.evse_id}}": 1,
+        "{{profile.connector_id}}": 1,
+        "{{log_request}}": 1,
+        "{{remote_start_id}}": 1,
+    }
 
     def fill(node):
         if isinstance(node, dict):
