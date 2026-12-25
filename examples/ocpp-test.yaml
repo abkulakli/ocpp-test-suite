@@ -59,13 +59,13 @@ hooks:
     curl -fsS -X POST https://csms.example.com/admin/change-configuration
     -d "cp=$OCPP_CP_ID" -d "key=HeartbeatInterval" -d "value=300"
   trigger_status_notification: >-
-    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=StatusNotification"
+    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&connector=$OCPP_CONNECTOR_ID&message=StatusNotification"
   trigger_heartbeat: >-
     curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=Heartbeat"
   change_availability_inoperative: >-
-    curl -fsS -X POST "https://csms.example.com/admin/availability?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&type=Inoperative"
+    curl -fsS -X POST "https://csms.example.com/admin/availability?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&connector=$OCPP_CONNECTOR_ID&type=Inoperative"
   change_availability_operative: >-
-    curl -fsS -X POST "https://csms.example.com/admin/availability?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&type=Operative"
+    curl -fsS -X POST "https://csms.example.com/admin/availability?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&connector=$OCPP_CONNECTOR_ID&type=Operative"
   clear_cache: curl -fsS -X POST "https://csms.example.com/admin/clear-cache?cp=$OCPP_CP_ID"
   unlock_connector: >-
     curl -fsS -X POST "https://csms.example.com/admin/unlock?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID"

@@ -1,7 +1,7 @@
 # Station setup assumed: TxStartPoint is Authorized and AuthorizeRemoteStart is false, so the
 # transaction starts on the request and the cable follows within the station's time limit.
 id: v201.remote_control.request_start_unplugged
-title: A remote start before the cable is in
+title: Transaction opened remotely, vehicle connected afterwards
 ocpp: "2.0.1"
 spec_refs: [F02, F02.FR.12, E03.FR.02]
 summary: The CSMS accepts its token on a transaction that starts from the remote start with no cable, then answers the cable and charging events.
@@ -71,3 +71,6 @@ steps:
         transactionId: "{{transaction_id}}"
         chargingState: EVConnected
         stoppedReason: Local
+  # The driver takes the cable out.
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}

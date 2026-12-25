@@ -3,7 +3,7 @@
 id: v21.remote_control.request_start
 title: The central system can start a transaction remotely
 ocpp: "2.1"
-spec_refs: [F01, F01.FR.04, F02, E02.FR.02]
+spec_refs: [F01, F01.FR.04, E02.FR.02]
 summary: With the cable in, the CSMS sends RequestStartTransaction with a token and accepts that token on the event that reports the start of charging with its remoteStartId.
 tags: [remote_control, transaction]
 requires: [hooks.request_start]
@@ -62,3 +62,6 @@ steps:
         transactionId: "{{transaction_id}}"
         chargingState: EVConnected
         stoppedReason: Local
+  # The driver takes the cable out.
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}

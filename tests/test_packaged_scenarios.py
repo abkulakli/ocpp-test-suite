@@ -896,9 +896,12 @@ def test_v201_every_id_token_type_comes_from_the_profile(v201):
     assert types and set(types) == {"{{profile.id_token_type}}"}
 
 
-def test_v201_request_start_cites_the_remote_start_first_use_case(v201):
+def test_v201_request_start_cites_the_cable_first_use_case(v201):
     refs = by_id(v201, "v201.remote_control.request_start").spec_refs
-    assert {"F01", "F01.FR.04", "F02"} <= set(refs)
+    assert {"F01", "F01.FR.04"} <= set(refs)
+    # The cable is in before the request; remote start first is request_start_unplugged.
+    assert "F02" not in refs
+    assert "F02" in by_id(v201, "v201.remote_control.request_start_unplugged").spec_refs
     # F02.FR.05 constrains the station's next TransactionEvent; this scenario never checks one.
     assert "F02.FR.05" not in refs
 

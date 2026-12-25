@@ -1,10 +1,10 @@
-# Station setup assumed: it takes the EVSE out of service only after the running transaction
-# has ended.
+# Assumed station behaviour: a change asked for during charging stays pending until the
+# session is over and the cable is out.
 id: v201.availability.evse_busy
 title: An EVSE taken out of service while it is charging
 ocpp: "2.0.1"
 spec_refs: [G03]
-summary: The CSMS names the EVSE in ChangeAvailability, keeps serving the running transaction after the station answers Scheduled, and answers the Unavailable status that follows.
+summary: A ChangeAvailability naming the EVSE arrives during charging, and the CSMS goes on answering that session's events after the Scheduled reply and answers the out-of-service report sent once the driver has left.
 tags: [availability, remote, transaction]
 requires: [id_token.valid, hooks.change_availability_inoperative, hooks.change_availability_operative]
 steps:
@@ -62,6 +62,14 @@ steps:
       transactionInfo:
         transactionId: "{{transaction_id}}"
         chargingState: Charging
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 1200
+              context: Sample.Periodic
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
   - sleep: 200ms
   - send: TransactionEvent
     payload:
@@ -80,9 +88,11 @@ steps:
       match:
         idTokenInfo:
           status: Accepted
+  # The driver takes the cable out. The connector was waiting to go out of service, so it
+  # is reported as Unavailable and not as Available.
   - send: StatusNotification
     payload: {timestamp: "{{now}}", connectorStatus: Unavailable, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
-  # Put the EVSE back, so the CSMS does not keep it out of service.
+  # Ask for Operative again; otherwise the CSMS's record would keep this EVSE unusable.
   - set_reply: ChangeAvailability
     reply:
       status: Accepted

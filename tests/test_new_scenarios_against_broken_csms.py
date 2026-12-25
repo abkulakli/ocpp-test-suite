@@ -1282,6 +1282,18 @@ V201_HOOK_CASES = [
 ]
 
 
+@pytest.mark.parametrize("status", ["Accepted", "Invalid", "Expired", "Unknown"])
+async def test_a_csms_may_let_the_token_lapse_with_a_remote_start_no_cable_followed(
+    status, tmp_path
+):
+    scenario = SCENARIOS["2.0.1"]["v201.remote_control.request_start_no_plug"]
+    csms = broken("Authorize", lambda r: {"idTokenInfo": {"status": status}})
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason
+
+
 def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:
     """Hook commands that make the fake CSMS send the call each trigger step is for."""
     from acceptance.common import HOOKS  # the hook name -> fake CSMS call table

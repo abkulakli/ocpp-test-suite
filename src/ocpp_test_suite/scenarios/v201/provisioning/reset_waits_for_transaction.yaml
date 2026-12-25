@@ -61,6 +61,14 @@ steps:
       transactionInfo:
         transactionId: "{{transaction_id}}"
         chargingState: Charging
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 1200
+              context: Sample.Periodic
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
   - sleep: 200ms
   - send: TransactionEvent
     payload:
@@ -79,7 +87,10 @@ steps:
       match:
         idTokenInfo:
           status: Accepted
-  # Nothing keeps the station busy now, so it restarts.
+  # The driver takes the cable out. A station with a reset pending takes the free connector
+  # out of use, so it reports Unavailable. Then nothing keeps it busy and it restarts.
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Unavailable, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
   - disconnect: true
   - sleep: 2s
   - reconnect: true

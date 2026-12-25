@@ -59,3 +59,6 @@ steps:
         transactionId: "{{transaction_id}}"
         chargingState: EVConnected
         stoppedReason: Local
+  # The driver takes the cable out.
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
