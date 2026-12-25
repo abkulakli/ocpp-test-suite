@@ -121,6 +121,11 @@ The first start downloads the images. After that, SteVe takes about two minutes 
 
    The station adds its own id to the URL, so CitrineOS sees `/OTSCIT201`. If the simulator does not accept a URL without a path, use `wss://PUBLIC_HOST/` and note the finding.
 
+To shorten a run, split it with `--select` into parts that run at the same time:
+
+- Give each part its own charge point id and its own `valid`, `sibling` and `master` tokens. CitrineOS allows one open transaction per token and answers `ConcurrentTx` to a second one, so parts that share a token fail each other.
+- Run only one part at a time through one `ocpp-cp-simulator` daemon. Two parts at once stopped with a refused reconnect that the adapter's retry did not outlast.
+
 ## Run: CitrineOS, OCPP 2.1
 
 CitrineOS serves OCPP 2.1 on the same two ports, so steps 1 and 2 of the OCPP 2.0.1 run above apply unchanged. CitrineOS records the OCPP version of the first connection of a charge point id, so use another id for 2.1 than for 2.0.1.
