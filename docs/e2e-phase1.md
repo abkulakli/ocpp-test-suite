@@ -2,7 +2,7 @@
 
 SteVe and CitrineOS are two examples. They show that the suite works with any central system that speaks the OCPP version under test. They are not a conformance gate, and no issues were filed upstream. SimItNow drove the first two runs. The 2.1 run and the repeat of the 2.0.1 run were driven by the local `ocpp-cp-simulator` adapter.
 
-**Run date:** 2026-12-15. One run per OCPP version, by hand, with the `simitnow` adapter (SimItNow API v1.65.1). The SimItNow stack and the central system ran on one Docker network, so no tunnel was needed. The steps are in [nightly/README.md](../nightly/README.md). The OCPP 1.6 table is from a later run, dated in its section.
+**Run date:** 2026-12-15. One run per OCPP version, by hand, with the `simitnow` adapter (SimItNow API v1.65.1). The SimItNow stack and the central system ran on one Docker network, so no tunnel was needed. The steps are in [nightly/README.md](../nightly/README.md). The OCPP 1.6 and 2.0.1 tables are from later runs, dated in their sections.
 
 ## What the run records
 
@@ -121,15 +121,21 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-34 of 35 pass and 1 is a deviation, in 80 seconds.
+65 of 66 pass with each adapter and 1 is a deviation. Run on 2026-12-25 with the `ocpp-cp-simulator` and the `simitnow` adapter. The `ocpp-cp-simulator` run used one charge point id and took 88.6 seconds. The `simitnow` run was split into three parts under three charge point ids; the longest part took 68.3 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
+| `v201.authorization.authorize_blocked` | - | pass |  |
+| `v201.authorization.authorize_expired` | - | pass |  |
 | `v201.authorization.authorize_invalid` | - | pass |  |
 | `v201.authorization.authorize_valid` | - | pass |  |
 | `v201.authorization.clear_cache` | clear_cache | pass |  |
 | `v201.authorization.get_local_list_version` | get_local_list_version | pass |  |
+| `v201.authorization.group_token_stops` | - | pass |  |
+| `v201.authorization.master_stops_all` | - | pass |  |
+| `v201.authorization.master_stops_one` | - | pass |  |
 | `v201.availability.heartbeat` | - | pass |  |
+| `v201.availability.lock_failure` | - | pass |  |
 | `v201.availability.meter_values_outside_transaction` | - | pass |  |
 | `v201.availability.status_notification` | - | pass |  |
 | `v201.availability.status_notification_cycle` | - | pass |  |
@@ -137,6 +143,12 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.diagnostics.firmware_status_notification` | - | pass |  |
 | `v201.diagnostics.get_log` | get_log | pass |  |
 | `v201.diagnostics.log_status_notification` | - | pass |  |
+| `v201.metering.clock_at_end` | - | pass |  |
+| `v201.metering.clock_during_transaction` | - | pass |  |
+| `v201.metering.clock_signed` | - | pass |  |
+| `v201.metering.sampled_at_start` | - | pass |  |
+| `v201.metering.sampled_evse_unknown` | - | pass |  |
+| `v201.metering.sampled_signed` | - | pass |  |
 | `v201.provisioning.boot_accepted` | - | pass |  |
 | `v201.provisioning.change_availability` | change_availability_inoperative, change_availability_operative | pass |  |
 | `v201.provisioning.data_transfer_from_csms` | data_transfer | pass |  |
@@ -152,14 +164,33 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.remote_control.trigger_heartbeat` | trigger_heartbeat | pass |  |
 | `v201.remote_control.trigger_status_notification` | trigger_status_notification | pass |  |
 | `v201.remote_control.unlock_connector` | unlock_connector | pass |  |
+| `v201.rpc.custom_data` | - | pass |  |
 | `v201.rpc.malformed_frame` | - | deviation | CitrineOS answers the truncated frame with an InternalError CallError. The scenario accepts the format and protocol error codes (OCPP-J 4.2.3). Recorded in [known_deviations.yaml](../nightly/known_deviations.yaml). |
 | `v201.rpc.unknown_action` | - | pass |  |
 | `v201.rpc.unknown_message_type` | - | pass |  |
 | `v201.rpc.unsolicited_call_result` | - | pass |  |
 | `v201.security.security_event_notification` | - | pass |  |
+| `v201.transactions.ev_not_ready` | - | pass |  |
+| `v201.transactions.sequence_restarts` | - | pass |  |
+| `v201.transactions.start_authorized` | - | pass |  |
+| `v201.transactions.start_data_signed` | - | pass |  |
+| `v201.transactions.start_energy_transfer` | - | pass |  |
+| `v201.transactions.start_parking_bay` | - | pass |  |
+| `v201.transactions.start_power_path_closed` | - | pass |  |
+| `v201.transactions.stop_connect_timeout` | - | pass |  |
+| `v201.transactions.stop_deauthorized_on_unplug` | - | pass |  |
+| `v201.transactions.stop_energy_ended` | - | pass |  |
+| `v201.transactions.stop_ev_suspended` | - | pass |  |
+| `v201.transactions.stop_parking_bay_left` | - | pass |  |
+| `v201.transactions.stop_power_path_opened` | - | pass |  |
+| `v201.transactions.stop_token_refused` | - | pass |  |
+| `v201.transactions.stop_unplugged_at_ev` | - | pass |  |
+| `v201.transactions.stop_unplugged_at_station` | - | pass |  |
+| `v201.transactions.token_before_cable` | - | pass |  |
 | `v201.transactions.transaction_full` | - | pass |  |
 | `v201.transactions.transaction_invalid_token` | - | pass |  |
 | `v201.transactions.transaction_meter_values` | - | pass |  |
+| `v201.transactions.unplug_and_resume` | - | pass |  |
 
 ## Results: OCPP 2.1 on CitrineOS 2.1.0
 
@@ -215,7 +246,7 @@ An earlier run of the `ocpp-cp-simulator` adapter covered the 35 OCPP 1.6 scenar
 then, against the same SteVe: 35 of 35 pass, in 33 seconds, with the daemon image `ghcr.io/shiv3/ocpp-cp-simulator:latest` (version
 `acbecfa-dev`) on the same Docker network as SteVe.
 
-The same adapter ran the OCPP 2.0.1 scenarios against CitrineOS 2.1.0 on 2026-12-21, with the same profile as the first run. The summary line:
+The same adapter ran the 35 OCPP 2.0.1 scenarios that existed then against CitrineOS 2.1.0 on 2026-12-21, with the same profile as the first run. The summary line:
 
 ```
 34 passed, 1 failed, 0 warnings, 0 skipped in 43.8s
