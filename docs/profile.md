@@ -205,10 +205,13 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `change_station_operative` | ChangeAvailability with `operationalStatus` `Operative` and no `evse` | `availability.station_cycle`, `availability.station_busy` |
 | `get_transaction_status` | GetTransactionStatus with `transactionId` set to `OCPP_TRANSACTION_ID`, also when the station has since stopped that transaction | `transactions.status_ongoing`, `transactions.status_ongoing_queued`, `transactions.status_ended_queued` |
 | `get_transaction_status_all` | GetTransactionStatus with no `transactionId` | `transactions.status_station`, `transactions.status_station_queued` |
+| `update_firmware` (name also used by OCPP 1.6) | UpdateFirmware with a `location`, a `signingCertificate` and a `signature`, a `retrieveDateTime` of now or at most 3 seconds ahead, and no `installDateTime` ([firmware updates](#firmware-updates-in-ocpp-201)) | `firmware.installed`, `firmware.certificate_revoked`, `firmware.certificate_invalid`, `firmware.signature_invalid`, `firmware.download_failed`, `firmware.verification_failed`, `firmware.installation_failed`, `firmware.replaced`, `firmware.not_replaced`, `firmware.waits_for_transaction` |
+| `update_firmware_install_later` | UpdateFirmware with a `location`, a `signingCertificate`, a `signature`, an `installDateTime` in the future and a `retrieveDateTime` of now or in the past | `firmware.install_scheduled` |
+| `update_firmware_download_later` | UpdateFirmware with a `location` and a `retrieveDateTime` in the future; an `installDateTime`, if there is one, must not be earlier than that | `firmware.download_scheduled` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
-Some hook names are used for OCPP 1.6 and for OCPP 2.0.1, `clear_cache` among them, and your CSMS may need a different command for each. `get_security_log`, `trigger_meter_values` and `trigger_firmware_status` were OCPP 1.6 names that 2.0.1 scenarios did not use before. Now they do, so a profile that sets them for 1.6 also runs the 2.0.1 scenarios that need them. The suite does not tell a hook which version it runs. If one profile serves both versions, the command has to find the version out itself, for example by asking your CSMS about the station. Otherwise keep one profile for each version.
+Some hook names are used for OCPP 1.6 and for OCPP 2.0.1, `clear_cache` among them, and your CSMS may need a different command for each. `get_security_log`, `trigger_meter_values`, `trigger_firmware_status` and `update_firmware` were OCPP 1.6 names that 2.0.1 scenarios did not use before. Now they do, so a profile that sets them for 1.6 also runs the 2.0.1 scenarios that need them. The suite does not tell a hook which version it runs. If one profile serves both versions, the command has to find the version out itself, for example by asking your CSMS about the station. Otherwise keep one profile for each version. The `update_firmware` command differs in more than the message name. For 1.6 it sends a location and a retrieve date. For 2.0.1 it must send an UpdateFirmware with a `requestId` and a `firmware` object that holds `location`, `retrieveDateTime`, `signingCertificate` and `signature`.
 
 The OCPP 2.0.1 and 2.1 `reset_with_transaction` hook may send either reset type. `reset_on_idle` may too for `v201.provisioning.reset_on_idle` and its 2.1 twin, but `v201.provisioning.reset_waits_for_transaction` needs the hook to send `OnIdle`, so make it send that, and without an `evseId`, because the station restarts as a whole. The OCPP 1.6 reset hooks send the type their name says.
 
@@ -238,6 +241,14 @@ The `delete_certificate` hook may name either one. All four fields must come fro
 Ask for the manufacturer roots only in `get_installed_certificates`. A request for the central system roots as well would get the same two entries back under that type, and your CSMS may then decline to delete one of them. `v16.security.install_central_root` accepts either type in this request.
 
 `v16.security.signed_firmware` and `v16.security.signed_firmware_bad_signature` report the download as scheduled and start it three seconds after the request. Send no install date, or one that is just as close: a station waits for a later one.
+
+### Firmware updates in OCPP 2.0.1
+
+The `v201.firmware.` scenarios follow the signed update of use case L01. The simulator does no cryptography: it reads no certificate, verifies no signature and downloads nothing. The certificate and the signature your CSMS sends can be made for the test, over any stand-in file. Every scenario that has the station judge one of them checks that both fields are filled in, so a CSMS that only sends unsigned updates fails them. `firmware.download_failed` and `firmware.download_scheduled` check neither.
+
+A date "in the future" is compared with the clock of the machine that runs the suite. Give it a few minutes, so that a difference between the two clocks does not matter. The two scenarios with a later date end once the station has reported that it waits.
+
+`firmware.replaced` and `firmware.not_replaced` run `update_firmware` twice, a little over a second apart, and need a CSMS that sends a second UpdateFirmware while the first is still running. Give the two requests different `requestId`s.
 
 ### Unlock during a transaction
 

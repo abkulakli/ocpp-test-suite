@@ -1,0 +1,126 @@
+# Station setup assumed: it cannot install while a transaction runs. It downloads, waits for
+# the driver to stop and takes the free connector out of use until the firmware is in.
+# The suite checks that these fields are filled in; it verifies no signature.
+id: v201.firmware.waits_for_transaction
+title: A firmware update that waits for the running transaction
+ocpp: "2.0.1"
+spec_refs: [L01, L01.FR.11, A04, A04.FR.03]
+summary: The CSMS sends a signed UpdateFirmware during a transaction, keeps serving that transaction while the update waits and answers the reports of the installation.
+tags: [remote, firmware, transaction]
+requires: [id_token.valid, hooks.update_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - set_reply: UpdateFirmware
+    reply:
+      status: Accepted
+  - trigger: update_firmware
+  - await: UpdateFirmware
+    within: 30s
+    match:
+      firmware:
+        location:
+          $not_empty: true
+        signingCertificate:
+          $not_empty: true
+        signature:
+          $not_empty: true
+  - capture:
+      request_id: $.requestId
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{request_id}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloaded
+      requestId: "{{request_id}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: SignatureVerified
+      requestId: "{{request_id}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: InstallScheduled
+      requestId: "{{request_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: MeterValuePeriodic
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 1200
+              context: Sample.Periodic
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Unavailable, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: FirmwareStatusNotification
+    payload:
+      status: Installing
+      requestId: "{{request_id}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: Installed
+      requestId: "{{request_id}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: SecurityEventNotification
+    payload:
+      type: FirmwareUpdated
+      timestamp: "{{now}}"

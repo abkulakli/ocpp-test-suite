@@ -1496,6 +1496,97 @@ V201_HOOK_CASES += [
 ]
 
 
+def update_changed(**changes):
+    return call_changed(
+        "UpdateFirmware", lambda p: {**p, "firmware": {**p["firmware"], **changes}}
+    )
+
+
+def second_update_changed(**changes):
+    """Only the second UpdateFirmware of a scenario is changed."""
+
+    async def script(station):
+        correct = station._csms_calls
+        sent = 0
+
+        def calls(action, payload):
+            nonlocal sent
+            if action == "UpdateFirmware":
+                sent += 1
+                if sent == 2:
+                    payload = {**payload, "firmware": {**payload["firmware"], **changes}}
+            correct(action, payload)
+
+        station._csms_calls = calls
+
+    return script
+
+
+def silent_on_firmware(status: str):
+    return silent_on("FirmwareStatusNotification", lambda p: p["status"] == status)
+
+
+def silent_on_security_event(kind: str):
+    return silent_on("SecurityEventNotification", lambda p: p["type"] == kind)
+
+
+PAST = "2020-01-01T00:00:00.000Z"
+
+V201_HOOK_CASES += [
+    (f"v201.firmware.{name}", case)
+    for name, case in (
+        ("installed", update_changed(location="")),
+        ("installed", update_changed(signingCertificate="")),
+        ("installed", update_changed(signature="")),
+        ("installed", silent_on_firmware("SignatureVerified")),
+        ("installed", silent_on_firmware("Installed")),
+        ("installed", silent_on_security_event("FirmwareUpdated")),
+        (
+            "installed",
+            after_answer(
+                "status", "Accepted", "BootNotification", lambda r: {**r, "status": "Rejected"}
+            ),
+        ),
+        ("install_scheduled", update_changed(installDateTime=PAST)),
+        ("install_scheduled", update_changed(signature="")),
+        ("install_scheduled", silent_on_firmware("InstallScheduled")),
+        ("download_scheduled", update_changed(retrieveDateTime=PAST)),
+        ("download_scheduled", update_changed(location="")),
+        ("download_scheduled", silent_on_firmware("DownloadScheduled")),
+        ("certificate_revoked", update_changed(signingCertificate="")),
+        ("certificate_revoked", no_answer_after("status", "RevokedCertificate")),
+        ("certificate_invalid", update_changed(signingCertificate="")),
+        (
+            "certificate_invalid",
+            silent_on_security_event("InvalidFirmwareSigningCertificate"),
+        ),
+        ("certificate_invalid", no_answer_after("status", "InvalidCertificate")),
+        ("signature_invalid", update_changed(signature="")),
+        ("signature_invalid", silent_on_firmware("InvalidSignature")),
+        ("signature_invalid", silent_on_security_event("InvalidFirmwareSignature")),
+        ("download_failed", update_changed(location="")),
+        ("download_failed", silent_on_firmware("DownloadFailed")),
+        ("verification_failed", update_changed(signature="")),
+        ("verification_failed", silent_on_firmware("InstallVerificationFailed")),
+        ("installation_failed", update_changed(signature="")),
+        ("installation_failed", silent_on_firmware("InstallationFailed")),
+        ("replaced", second_update_changed(signature="")),
+        ("replaced", silent_on_firmware("DownloadFailed")),
+        ("replaced", silent_on_firmware("Installed")),
+        ("not_replaced", second_update_changed(location="")),
+        ("not_replaced", no_answer_after("status", "Rejected")),
+        ("not_replaced", silent_on_firmware("Installed")),
+        ("waits_for_transaction", update_changed(signature="")),
+        ("waits_for_transaction", silent_on_firmware("InstallScheduled")),
+        (
+            "waits_for_transaction",
+            broken("TransactionEvent", lambda r: {}, event(eventType="Ended")),
+        ),
+        ("waits_for_transaction", silent_on_firmware("Installed")),
+    )
+]
+
+
 async def test_a_csms_that_stops_serving_after_accepted_fails_at_the_heartbeat(tmp_path):
     scenario = SCENARIOS["2.0.1"]["v201.provisioning.network_profile"]
     csms = no_answer_after("status", "Accepted")
@@ -1584,6 +1675,25 @@ V201_OWN_CALLS += [
             "get_transaction_status_all",
         ),
         ("transactions.status_station", "GetTransactionStatus", "get_transaction_status_all"),
+    )
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.firmware.{name}", "UpdateFirmware", hook)
+    for name, hook in (
+        ("installed", "update_firmware"),
+        ("install_scheduled", "update_firmware_install_later"),
+        ("download_scheduled", "update_firmware_download_later"),
+        ("certificate_revoked", "update_firmware"),
+        ("certificate_invalid", "update_firmware"),
+        ("signature_invalid", "update_firmware"),
+        ("download_failed", "update_firmware"),
+        ("verification_failed", "update_firmware"),
+        ("installation_failed", "update_firmware"),
+        ("replaced", "update_firmware"),
+        ("not_replaced", "update_firmware"),
+        ("waits_for_transaction", "update_firmware"),
     )
 ]
 
@@ -1740,6 +1850,8 @@ OTHER_PARAM = {
     "all-TransactionEvent": "TransactionEvent",
     "TransactionEvent": "Heartbeat",
     "LogStatusNotification": "Heartbeat",
+    "install-later": "",
+    "download-later": "",
     "station-Inoperative": "station-Operative",
     "station-Operative": "station-Inoperative",
     "of-transaction": "no-transaction",
@@ -1761,6 +1873,17 @@ NOT_REACHED_BY_THE_MUTATION = {
     # The signed update hook names no connector and no variant: only empty fields are wrong.
     "v16.security.signed_firmware",
     "v16.security.signed_firmware_bad_signature",
+    # Likewise the 2.0.1 firmware updates that ask for no later date.
+    "v201.firmware.installed",
+    "v201.firmware.certificate_revoked",
+    "v201.firmware.certificate_invalid",
+    "v201.firmware.signature_invalid",
+    "v201.firmware.download_failed",
+    "v201.firmware.verification_failed",
+    "v201.firmware.installation_failed",
+    "v201.firmware.replaced",
+    "v201.firmware.not_replaced",
+    "v201.firmware.waits_for_transaction",
 }
 
 

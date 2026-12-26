@@ -9,6 +9,7 @@ import shutil
 import signal
 import stat
 import subprocess
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -407,6 +408,58 @@ def test_citrineos_hook_fails_on_an_http_error_and_on_an_empty_answer(fake_curl)
     assert done.returncode == 1
     done, _ = fake_curl(CSMS["citrineos"][1], "reset_on_idle", CIT_ENV, body="[]")
     assert done.returncode == 1
+
+
+FIRMWARE_HOOKS = (
+    "update_firmware",
+    "update_firmware_install_later",
+    "update_firmware_download_later",
+)
+
+
+def _seconds_ahead(stamp: str) -> float:
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() - time.time()
+
+
+@pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl is not installed")
+@pytest.mark.parametrize("hook", FIRMWARE_HOOKS)
+def test_citrineos_firmware_hooks_send_a_signed_update(fake_curl, hook):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args).startswith(
+        "http://127.0.0.1:18080/ocpp/2.0.1/configuration/updateFirmware?"
+    )
+    body = _body(args)
+    assert body["requestId"] > 0
+    firmware = body["firmware"]
+    assert firmware["location"].startswith("https://download.example.invalid/")
+    assert firmware["signingCertificate"].startswith("-----BEGIN ")
+    assert 0 < len(firmware["signature"]) <= 800
+    retrieve = _seconds_ahead(firmware["retrieveDateTime"])
+    if hook == "update_firmware_download_later":
+        assert retrieve > 60
+    else:
+        assert retrieve <= 3
+    if hook == "update_firmware_install_later":
+        assert _seconds_ahead(firmware["installDateTime"]) > 60
+    else:
+        assert "installDateTime" not in firmware
+
+
+def test_citrineos_firmware_hook_says_that_openssl_is_missing(tmp_path):
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("mktemp", "rm", "date", "tail"):
+        (tools / name).symlink_to(shutil.which(name))
+    done = subprocess.run(
+        [shutil.which("sh"), str(CSMS["citrineos"][1]), "update_firmware"],
+        env={**CIT_ENV, "OCPP_CP_ID": "CP1", "PATH": str(tools)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert done.returncode != 0
+    assert "openssl is not installed" in done.stderr
 
 
 def test_citrineos_stop_hook_needs_a_transaction_and_an_unknown_hook_is_refused(fake_curl):

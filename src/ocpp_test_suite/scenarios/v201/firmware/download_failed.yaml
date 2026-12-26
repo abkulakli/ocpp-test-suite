@@ -1,0 +1,35 @@
+# Station setup assumed: the image cannot be fetched from the location, also not on a second try.
+id: v201.firmware.download_failed
+title: A firmware download fails
+ocpp: "2.0.1"
+spec_refs: [L01]
+summary: The CSMS sends UpdateFirmware and answers the reports of a download that fails.
+tags: [remote, firmware]
+requires: [hooks.update_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: UpdateFirmware
+    reply:
+      status: Accepted
+  - trigger: update_firmware
+  - await: UpdateFirmware
+    within: 30s
+    match:
+      firmware:
+        location:
+          $not_empty: true
+  - capture:
+      request_id: $.requestId
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{request_id}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{request_id}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: DownloadFailed
+      requestId: "{{request_id}}"
+  - send: Heartbeat

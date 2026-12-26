@@ -63,3 +63,6 @@ hooks:
   change_station_operative: nightly/hooks/citrineos.sh change_station_operative
   get_transaction_status: nightly/hooks/citrineos.sh get_transaction_status
   get_transaction_status_all: nightly/hooks/citrineos.sh get_transaction_status_all
+  update_firmware: nightly/hooks/citrineos.sh update_firmware
+  update_firmware_install_later: nightly/hooks/citrineos.sh update_firmware_install_later
+  update_firmware_download_later: nightly/hooks/citrineos.sh update_firmware_download_later

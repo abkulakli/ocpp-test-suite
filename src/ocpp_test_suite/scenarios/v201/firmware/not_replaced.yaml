@@ -1,0 +1,66 @@
+# Station setup assumed: an installation that has begun cannot be cancelled.
+# The suite checks that these fields are filled in; it verifies no signature.
+id: v201.firmware.not_replaced
+title: A second firmware update is rejected during installation
+ocpp: "2.0.1"
+spec_refs: [L01, L01.FR.11, A04, A04.FR.03]
+summary: The CSMS sends a second UpdateFirmware during an installation and, after the station answers Rejected, still answers the reports of the first update.
+tags: [remote, firmware]
+requires: [hooks.update_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: UpdateFirmware
+    reply:
+      status: Accepted
+  - trigger: update_firmware
+  - await: UpdateFirmware
+    within: 30s
+    match:
+      firmware:
+        location:
+          $not_empty: true
+        signingCertificate:
+          $not_empty: true
+        signature:
+          $not_empty: true
+  - capture:
+      first_request: $.requestId
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{first_request}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloaded
+      requestId: "{{first_request}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: SignatureVerified
+      requestId: "{{first_request}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: Installing
+      requestId: "{{first_request}}"
+  # A hook that numbers its requests by the clock gets a new number after a second.
+  - sleep: 1100ms
+  - set_reply: UpdateFirmware
+    reply:
+      status: Rejected
+  - trigger: update_firmware
+  - await: UpdateFirmware
+    within: 30s
+    match:
+      firmware:
+        location:
+          $not_empty: true
+  - capture:
+      second_request: $.requestId
+  - send: Heartbeat
+  - send: FirmwareStatusNotification
+    payload:
+      status: Installed
+      requestId: "{{first_request}}"
+  - send: SecurityEventNotification
+    payload:
+      type: FirmwareUpdated
+      timestamp: "{{now}}"

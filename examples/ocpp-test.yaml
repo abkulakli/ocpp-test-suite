@@ -161,6 +161,12 @@ hooks:
   # OCPP 2.0.1 only. get_security_log is also a 2.0.1 hook: it is listed once, under the OCPP 1.6
   # security extension above. If your CSMS needs another command for 2.0.1, keep a profile per
   # version (docs/profile.md).
+  # update_firmware is listed once, under OCPP 1.6 above. For 2.0.1 it has to send a location, a
+  # signing certificate and a signature, a retrieve date of now and no install date.
+  update_firmware_install_later: >-
+    curl -fsS -X POST "https://csms.example.com/admin/update-firmware?cp=$OCPP_CP_ID&install=later"
+  update_firmware_download_later: >-
+    curl -fsS -X POST "https://csms.example.com/admin/update-firmware?cp=$OCPP_CP_ID&download=later"
   get_variables_many: >-
     curl -fsS "https://csms.example.com/admin/get-variables?cp=$OCPP_CP_ID&variable=OCPPCommCtrlr.HeartbeatInterval&variable=AuthCtrlr.Enabled"
   set_variables_many: >-

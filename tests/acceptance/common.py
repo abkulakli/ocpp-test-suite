@@ -101,6 +101,9 @@ HOOKS = {
         "change_station_operative": ("ChangeAvailability", "station-Operative"),
         "get_transaction_status": ("GetTransactionStatus", "of-transaction"),
         "get_transaction_status_all": ("GetTransactionStatus", "no-transaction"),
+        "update_firmware": ("UpdateFirmware", ""),
+        "update_firmware_install_later": ("UpdateFirmware", "install-later"),
+        "update_firmware_download_later": ("UpdateFirmware", "download-later"),
     },
 }
 
@@ -108,7 +111,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 103, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 115, "v21": 35}
 
 
 @dataclass

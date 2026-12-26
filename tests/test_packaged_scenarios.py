@@ -448,7 +448,24 @@ V201_STATUS_BATCH = [
     "v201.transactions.status_station",
 ]
 
+#: Firmware updates.
+V201_FIRMWARE_BATCH = [
+    "v201.firmware.installed",
+    "v201.firmware.install_scheduled",
+    "v201.firmware.download_scheduled",
+    "v201.firmware.certificate_revoked",
+    "v201.firmware.certificate_invalid",
+    "v201.firmware.signature_invalid",
+    "v201.firmware.download_failed",
+    "v201.firmware.verification_failed",
+    "v201.firmware.installation_failed",
+    "v201.firmware.replaced",
+    "v201.firmware.not_replaced",
+    "v201.firmware.waits_for_transaction",
+]
+
 V201_IDS = {
+    *V201_FIRMWARE_BATCH,
     *V201_STATUS_BATCH,
     *V201_SETTINGS_BATCH,
     *V201_TRANSACTION_FLOWS,
@@ -534,6 +551,9 @@ V201_ONLY_HOOKS = {
     "change_station_operative",
     "get_transaction_status",
     "get_transaction_status_all",
+    "update_firmware",
+    "update_firmware_install_later",
+    "update_firmware_download_later",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -551,6 +571,7 @@ ONLY_IN_V201: set[str] = {
     *V201_HOOK_BATCH,
     *V201_SETTINGS_BATCH,
     *V201_STATUS_BATCH,
+    *V201_FIRMWARE_BATCH,
 }
 
 
@@ -674,7 +695,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 103
+    assert len(ids) == len(set(ids)) == 115
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 

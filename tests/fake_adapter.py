@@ -178,6 +178,7 @@ def _station_default_reply(version: str, action: str, payload: dict) -> dict | N
             "Reset": {"status": "Accepted"},
             "GetBaseReport": {"status": "Accepted"},
             "TriggerMessage": {"status": "Accepted"},
+            "UpdateFirmware": {"status": "Accepted"},
             "GetVariables": {
                 "getVariableResult": [
                     {
@@ -328,7 +329,22 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
         if param.startswith("station-"):
             availability = {"operationalStatus": param.removeprefix("station-")}
         status_of = {} if param == "no-transaction" else {"transactionId": str(tx or "tx-unknown")}
+        # "download-later" and "install-later" put one of the two dates of an update ahead.
+        later = (datetime.now(timezone.utc) + timedelta(minutes=10)).strftime(
+            "%Y-%m-%dT%H:%M:%S.000Z"
+        )
+        firmware = {
+            "location": "https://download.example.invalid/firmware.bin",
+            "retrieveDateTime": "2020-01-01T00:00:00.000Z",
+            "signingCertificate": "stand-in signing certificate",
+            "signature": "stand-in signature",
+        }
+        if param == "download-later":
+            firmware["retrieveDateTime"] = later
+        if param == "install-later":
+            firmware["installDateTime"] = later
         payloads = {
+            "UpdateFirmware": {"requestId": 43, "firmware": firmware},
             "GetTransactionStatus": status_of,
             "RequestStartTransaction": {
                 "idToken": {"idToken": token, "type": "ISO14443"},

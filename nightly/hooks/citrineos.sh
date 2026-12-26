@@ -27,6 +27,57 @@ case "$ocpp" in
   *) echo "citrineos.sh: CITRINEOS_OCPP must be 2.0.1 or 2.1, got '$ocpp'" >&2; exit 2 ;;
 esac
 
+# An UpdateFirmware request. The signing certificate and the signature are made with openssl for
+# this one request, over a stand-in image, so no key or certificate is kept anywhere. The station
+# of the rig downloads and verifies nothing. The first argument is how many seconds ahead the
+# retrieve date is, the second the same for the install date (none: no install date). The body is
+# a subshell, so the temporary folder goes when it ends.
+update_firmware() (
+  command -v openssl >/dev/null 2>&1 || {
+    echo "citrineos.sh: openssl is not installed, and this hook needs it to sign" >&2
+    exit 1
+  }
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  quiet_openssl() {
+    openssl "$@" 2>"$work/openssl.log" || {
+      echo "citrineos.sh: openssl could not run $1:" >&2
+      tail -n 5 "$work/openssl.log" >&2
+      return 1
+    }
+  }
+  quiet_openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
+    -subj "/O=OpenOCPPTest/CN=OCPP test signing" -keyout "$work/key" -out "$work/cert"
+  printf 'stand-in firmware image\n' >"$work/image"
+  quiet_openssl dgst -sha256 -sigopt rsa_padding_mode:pss -sign "$work/key" \
+    -out "$work/signature" "$work/image"
+  python3 -I - "$(date +%s)" "$work/cert" "$work/signature" "$1" "${2:-}" <<'PY'
+import base64, json, sys
+from datetime import datetime, timedelta, timezone
+
+request_id, cert, signature, retrieve_in, install_in = sys.argv[1:6]
+
+
+def ahead(seconds):
+    when = datetime.now(timezone.utc) + timedelta(seconds=int(seconds))
+    return when.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+firmware = {
+    "location": "https://download.example.invalid/firmware.bin",
+    "retrieveDateTime": ahead(retrieve_in),
+    "signingCertificate": open(cert).read(),
+    "signature": base64.b64encode(open(signature, "rb").read()).decode(),
+}
+if install_in:
+    firmware["installDateTime"] = ahead(install_in)
+print(json.dumps({"requestId": int(request_id), "firmware": firmware}))
+PY
+)
+
 case "$hook" in
   request_start)
     path=evdriver/requestStartTransaction
@@ -140,6 +191,15 @@ case "$hook" in
   get_transaction_status_all)
     path=transactions/getTransactionStatus
     body='{}' ;;
+  update_firmware)
+    path=configuration/updateFirmware
+    body=$(update_firmware 0) ;;
+  update_firmware_install_later)
+    path=configuration/updateFirmware
+    body=$(update_firmware 0 600) ;;
+  update_firmware_download_later)
+    path=configuration/updateFirmware
+    body=$(update_firmware 600) ;;
   *)
     echo "citrineos.sh: unknown hook '$hook'" >&2
     exit 2 ;;
