@@ -1,0 +1,97 @@
+# Station setup assumed: it can reset one EVSE, and puts an OnIdle reset off until that EVSE's
+# transaction ends. The station itself does not restart.
+id: v201.provisioning.reset_evse_waits
+title: A reset of one EVSE that waits for its transaction
+ocpp: "2.0.1"
+spec_refs: [B12]
+summary: The CSMS asks for an OnIdle reset of the EVSE that is charging, keeps serving the transaction after the station answers Scheduled, and serves the EVSE once it has restarted.
+tags: [provisioning, remote, transaction]
+requires: [id_token.valid, hooks.reset_evse_on_idle]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - set_reply: Reset
+    reply:
+      status: Scheduled
+  - trigger: reset_evse_on_idle
+  - await: Reset
+    within: 30s
+    match:
+      type: OnIdle
+      evseId: "{{profile.evse_id}}"
+  # The transaction goes on after the reset request.
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: MeterValuePeriodic
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 1200
+              context: Sample.Periodic
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  # The driver takes the cable out, and the station resets the free EVSE.
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Unavailable, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - sleep: 500ms
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat

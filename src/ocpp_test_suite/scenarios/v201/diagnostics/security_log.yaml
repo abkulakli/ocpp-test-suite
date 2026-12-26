@@ -1,0 +1,29 @@
+id: v201.diagnostics.security_log
+title: The central system can ask the station to upload its security log
+ocpp: "2.0.1"
+spec_refs: [N01]
+summary: The CSMS sends GetLog for the SecurityLog and answers the Uploading and Uploaded reports of that upload.
+tags: [diagnostics, remote, security]
+requires: [hooks.get_security_log]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetLog
+    reply:
+      status: Accepted
+      filename: security.log
+  - trigger: get_security_log
+  - await: GetLog
+    within: 30s
+    match:
+      logType: SecurityLog
+  - capture:
+      log_request: $.requestId
+  - send: LogStatusNotification
+    payload:
+      status: Uploading
+      requestId: "{{log_request}}"
+  - send: LogStatusNotification
+    payload:
+      status: Uploaded
+      requestId: "{{log_request}}"
+  - send: Heartbeat

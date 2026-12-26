@@ -187,7 +187,7 @@ requirements:
   "B08.FR.23": {status: planned}
   "B08.FR.24": {status: planned}
   "B08.FR.25": {status: planned}
-  "B09": {status: planned}
+  "B09": {}
   "B09.FR.01": {status: planned}
   "B09.FR.02": {status: planned}
   "B09.FR.03": {status: planned}

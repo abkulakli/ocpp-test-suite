@@ -414,7 +414,23 @@ V201_HOOK_BATCH = [
     "v201.remote_control.trigger_status_occupied",
 ]
 
+#: Settings, reports, resets of one EVSE, network profiles and the security log.
+V201_SETTINGS_BATCH = [
+    "v201.provisioning.get_variables_many",
+    "v201.provisioning.set_variables_many",
+    "v201.provisioning.report_configuration",
+    "v201.provisioning.report_full",
+    "v201.provisioning.report_summary",
+    "v201.provisioning.reset_evse",
+    "v201.provisioning.reset_evse_waits",
+    "v201.provisioning.reset_evse_immediate",
+    "v201.provisioning.network_profile",
+    "v201.provisioning.network_profile_failed",
+    "v201.diagnostics.security_log",
+]
+
 V201_IDS = {
+    *V201_SETTINGS_BATCH,
     *V201_TRANSACTION_FLOWS,
     *V201_WIRE_BATCH,
     *V201_HOOK_BATCH,
@@ -476,16 +492,33 @@ V201_HOOKS = {
     "get_log",
 }
 
+#: Hook names documented for OCPP 2.0.1 that no OCPP 2.1 scenario uses.
+V201_ONLY_HOOKS = {
+    "get_variables_many",
+    "set_variables_many",
+    "get_report_configuration",
+    "get_report_full",
+    "reset_evse_on_idle",
+    "reset_evse_immediate",
+    "set_network_profile",
+    "get_security_log",
+}
+
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
 ID_TOKENS_V201 = ("valid", "invalid", "expired", "blocked", "sibling", "master")
 PROFILE_KEYS_V201 = (
     {f"id_token.{name}" for name in ID_TOKENS_V201}
-    | {f"hooks.{n}" for n in V201_HOOKS}
+    | {f"hooks.{n}" for n in V201_HOOKS | V201_ONLY_HOOKS}
     | {"second_evse_id"}
 )
 
 #: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
-ONLY_IN_V201: set[str] = {*V201_TRANSACTION_FLOWS, *V201_WIRE_BATCH, *V201_HOOK_BATCH}
+ONLY_IN_V201: set[str] = {
+    *V201_TRANSACTION_FLOWS,
+    *V201_WIRE_BATCH,
+    *V201_HOOK_BATCH,
+    *V201_SETTINGS_BATCH,
+}
 
 
 def test_the_2_0_1_profile_keys_are_documented_and_can_be_set():
@@ -608,7 +641,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 77
+    assert len(ids) == len(set(ids)) == 88
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
@@ -644,13 +677,13 @@ def test_v201_requires_and_hooks_use_documented_names(v201):
         assert set(s.requires) <= PROFILE_KEYS_V201, (s.id, s.requires)
         for step in s.steps:
             if isinstance(step, Trigger):
-                assert step.hook in V201_HOOKS, (s.id, step.hook)
+                assert step.hook in V201_HOOKS | V201_ONLY_HOOKS, (s.id, step.hook)
                 assert f"hooks.{step.hook}" in s.requires, (s.id, step.hook)
 
 
 def test_every_documented_v201_hook_is_used(v201):
     used = {step.hook for s in v201 for step in s.steps if isinstance(step, Trigger)}
-    assert used == V201_HOOKS
+    assert used == V201_HOOKS | V201_ONLY_HOOKS
 
 
 #: These two answer with the simulator's own default (it reads the request); a fixed reply

@@ -43,3 +43,11 @@ hooks:
   get_base_report: nightly/hooks/citrineos.sh get_base_report
   get_composite_schedule: nightly/hooks/citrineos.sh get_composite_schedule
   get_log: nightly/hooks/citrineos.sh get_log
+  get_variables_many: nightly/hooks/citrineos.sh get_variables_many
+  set_variables_many: nightly/hooks/citrineos.sh set_variables_many
+  get_report_configuration: nightly/hooks/citrineos.sh get_report_configuration
+  get_report_full: nightly/hooks/citrineos.sh get_report_full
+  reset_evse_on_idle: nightly/hooks/citrineos.sh reset_evse_on_idle
+  reset_evse_immediate: nightly/hooks/citrineos.sh reset_evse_immediate
+  set_network_profile: nightly/hooks/citrineos.sh set_network_profile
+  get_security_log: nightly/hooks/citrineos.sh get_security_log

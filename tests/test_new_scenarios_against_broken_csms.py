@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 import yaml
 from click.testing import CliRunner
-from fake_adapter import CsmsBehavior, FakeAdapter
+from fake_adapter import CsmsBehavior, FakeAdapter, _csms_call
 from test_packaged_scenarios import ONLY_IN_V201, V201_TRANSACTION_FLOWS
 
 from ocpp_test_suite import adapters
@@ -1296,6 +1296,144 @@ V201_HOOK_CASES = [
 ]
 
 
+def without(payload, field: str):
+    return {k: v for k, v in payload.items() if k != field}
+
+
+def first_item_only(action: str, field: str):
+    return call_changed(action, lambda p: {**p, field: p[field][:1]})
+
+
+def no_answer_after_a_result(action: str = "Heartbeat"):
+    """No answer to ``action`` once the station has answered a variables request."""
+
+    async def script(station):
+        correct = station.default_reply
+
+        def reply_for(called, payload):
+            answered = any(
+                direction == "to_csms" and "attributeStatus" in text
+                for direction, text in station.emitted
+            )
+            return None if called == action and answered else correct(called, payload)
+
+        station.reply_for = reply_for
+
+    return script
+
+
+def report_base(value: str):
+    return call_changed("GetBaseReport", lambda p: {**p, "reportBase": value})
+
+
+def no_answer_to_part(number: int):
+    return broken("NotifyReport", lambda r: None, lambda p: p["seqNo"] == number)
+
+
+def connection_data(**changes):
+    return call_changed(
+        "SetNetworkProfile",
+        lambda p: {**p, "connectionData": {**p["connectionData"], **changes}},
+    )
+
+
+V201_HOOK_CASES += [
+    (f"v201.provisioning.{name}", case)
+    for name, case in (
+        ("get_variables_many", first_item_only("GetVariables", "getVariableData")),
+        ("get_variables_many", no_answer_after_a_result()),
+        ("set_variables_many", first_item_only("SetVariables", "setVariableData")),
+        ("set_variables_many", no_answer_after_a_result()),
+        ("report_configuration", report_base("FullInventory")),
+        ("report_configuration", no_answer_to_part(1)),
+        ("report_full", report_base("ConfigurationInventory")),
+        ("report_full", no_answer_to_part(2)),
+        ("report_summary", report_base("FullInventory")),
+        ("report_summary", no_answer_to_part(1)),
+        ("reset_evse", call_changed("Reset", lambda p: without(p, "evseId"))),
+        (
+            "reset_evse",
+            after_answer(
+                "status",
+                "Accepted",
+                "StatusNotification",
+                lambda r: None,
+                lambda p: p["connectorStatus"] == "Unavailable",
+            ),
+        ),
+        ("reset_evse_waits", call_changed("Reset", lambda p: without(p, "evseId"))),
+        ("reset_evse_waits", call_changed("Reset", lambda p: {**p, "type": "Immediate"})),
+        ("reset_evse_waits", no_answer_after("status", "Scheduled", "TransactionEvent")),
+        ("reset_evse_immediate", call_changed("Reset", lambda p: without(p, "evseId"))),
+        ("reset_evse_immediate", call_changed("Reset", lambda p: {**p, "type": "OnIdle"})),
+        (
+            "reset_evse_immediate",
+            broken(
+                "TransactionEvent", lambda r: None, lambda p: p["triggerReason"] == "ResetCommand"
+            ),
+        ),
+        ("network_profile", connection_data(ocppTransport="SOAP")),
+        ("network_profile", connection_data(ocppVersion="OCPP16")),
+        ("network_profile_failed", connection_data(ocppTransport="SOAP")),
+        ("network_profile_failed", no_answer_after("status", "Failed")),
+    )
+]
+V201_HOOK_CASES += [
+    (
+        "v201.diagnostics.security_log",
+        call_changed("GetLog", lambda p: {**p, "logType": "DiagnosticsLog"}),
+    ),
+    (
+        "v201.diagnostics.security_log",
+        broken("LogStatusNotification", lambda r: None, lambda p: p["status"] == "Uploaded"),
+    ),
+]
+
+
+def own_call(action: str, hook: str, version: str = "v201") -> dict:
+    """The payload the fake CSMS would send for ``hook``, for a call it makes by itself."""
+    from acceptance.common import HOOKS
+
+    command = {"action": action, "param": HOOKS[version][hook][1]}
+    return _csms_call(version, command, None)[1]
+
+
+V201_OWN_CALLS = [
+    (f"v201.provisioning.{name}", action, hook)
+    for name, action, hook in (
+        ("get_variables_many", "GetVariables", "get_variables_many"),
+        ("set_variables_many", "SetVariables", "set_variables_many"),
+        ("report_configuration", "GetBaseReport", "get_report_configuration"),
+        ("report_full", "GetBaseReport", "get_report_full"),
+        ("report_summary", "GetBaseReport", "get_base_report"),
+        ("reset_evse", "Reset", "reset_evse_on_idle"),
+        ("reset_evse_waits", "Reset", "reset_evse_on_idle"),
+        ("reset_evse_immediate", "Reset", "reset_evse_immediate"),
+        ("network_profile", "SetNetworkProfile", "set_network_profile"),
+        ("network_profile_failed", "SetNetworkProfile", "set_network_profile"),
+    )
+] + [("v201.diagnostics.security_log", "GetLog", "get_security_log")]
+
+
+@pytest.mark.parametrize(("scenario_id", "action", "hook"), V201_OWN_CALLS)
+async def test_a_call_the_csms_makes_at_connect_does_not_count_for_a_2_0_1_hook(
+    scenario_id, action, hook
+):
+    scenario = shrunk(SCENARIOS["2.0.1"][scenario_id])
+    payload = own_call(action, hook)
+
+    async def calls_at_connect(station):
+        station._csms_calls(action, payload)
+
+    adapter = FakeAdapter(calls_at_connect)
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**{hook: "true"}), False, timing=FAST
+    )
+    assert adapter.calls(action, "from_csms") == 1
+    assert result.status == "fail", result.reason
+    assert f"did not call {action}" in result.reason
+
+
 @pytest.mark.parametrize("status", ["Accepted", "Invalid", "Expired", "Unknown"])
 async def test_a_csms_may_let_the_token_lapse_with_a_remote_start_no_cable_followed(
     status, tmp_path
@@ -1416,6 +1554,13 @@ OTHER_PARAM = {
     "CentralSystemRootCertificate": "ManufacturerRootCertificate",
     "1001": "9999",
     "SecurityLog": "DiagnosticsLog",
+    "many": "",
+    "JSON": "SOAP",
+    "ConfigurationInventory": "FullInventory",
+    "FullInventory": "ConfigurationInventory",
+    "SummaryInventory": "FullInventory",
+    "evse-OnIdle": "evse-Immediate",
+    "evse-Immediate": "evse-OnIdle",
 }
 
 

@@ -1,0 +1,28 @@
+id: v201.provisioning.set_variables_many
+title: The central system changes several variables in one request
+ocpp: "2.0.1"
+spec_refs: [B05]
+summary: The CSMS sets HeartbeatInterval and SampledDataCtrlr TxUpdatedInterval in one SetVariables, and keeps serving a station that accepts the first and rejects the second.
+tags: [provisioning, remote]
+requires: [hooks.set_variables_many]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: SetVariables
+    reply:
+      setVariableResult:
+        - attributeStatus: Accepted
+          attributeType: Actual
+          component: {name: OCPPCommCtrlr}
+          variable: {name: HeartbeatInterval}
+        - attributeStatus: Rejected
+          attributeType: Actual
+          component: {name: SampledDataCtrlr}
+          variable: {name: TxUpdatedInterval}
+  - trigger: set_variables_many
+  - await: SetVariables
+    within: 30s
+    match:
+      setVariableData:
+        - {component: {name: OCPPCommCtrlr}, variable: {name: HeartbeatInterval}}
+        - {component: {name: SampledDataCtrlr}, variable: {name: TxUpdatedInterval}}
+  - send: Heartbeat

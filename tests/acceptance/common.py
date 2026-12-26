@@ -79,9 +79,17 @@ HOOKS = {
         "unlock_connector": ("UnlockConnector", ""),
         "data_transfer": ("DataTransfer", ""),
         "get_local_list_version": ("GetLocalListVersion", ""),
-        "get_base_report": ("GetBaseReport", ""),
+        "get_base_report": ("GetBaseReport", "SummaryInventory"),
         "get_composite_schedule": ("GetCompositeSchedule", ""),
         "get_log": ("GetLog", ""),
+        "get_variables_many": ("GetVariables", "many"),
+        "set_variables_many": ("SetVariables", "many"),
+        "get_report_configuration": ("GetBaseReport", "ConfigurationInventory"),
+        "get_report_full": ("GetBaseReport", "FullInventory"),
+        "reset_evse_on_idle": ("Reset", "evse-OnIdle"),
+        "reset_evse_immediate": ("Reset", "evse-Immediate"),
+        "set_network_profile": ("SetNetworkProfile", "JSON"),
+        "get_security_log": ("GetLog", "SecurityLog"),
     },
 }
 
@@ -89,7 +97,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 77, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 88, "v21": 35}
 
 
 @dataclass

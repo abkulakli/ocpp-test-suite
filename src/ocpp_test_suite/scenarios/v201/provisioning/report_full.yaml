@@ -1,0 +1,69 @@
+id: v201.provisioning.report_full
+title: The central system takes a full report sent in three parts
+ocpp: "2.0.1"
+spec_refs: [B07]
+summary: The CSMS asks for the FullInventory and answers all three parts of a report that covers controllers, the station, an EVSE and its connector.
+tags: [provisioning, remote]
+requires: [hooks.get_report_full]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetBaseReport
+    reply:
+      status: Accepted
+  - trigger: get_report_full
+  - await: GetBaseReport
+    within: 30s
+    match:
+      reportBase: FullInventory
+  - capture:
+      report_request: $.requestId
+  - send: NotifyReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: true
+      reportData:
+        - component: {name: OCPPCommCtrlr}
+          variable: {name: HeartbeatInterval}
+          variableAttribute: [{type: Actual, value: "300", mutability: ReadWrite}, {type: MinSet, value: "60", mutability: ReadWrite}, {type: MaxSet, value: "600", mutability: ReadWrite}]
+          variableCharacteristics: {dataType: integer, supportsMonitoring: false, unit: s, minLimit: 1, maxLimit: 86400}
+        - component: {name: DeviceDataCtrlr}
+          variable: {name: ItemsPerMessage, instance: GetReport}
+          variableAttribute: [{type: Actual, value: "4", mutability: ReadOnly}]
+          variableCharacteristics: {dataType: integer, supportsMonitoring: false}
+  - send: NotifyReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 1
+      tbc: true
+      reportData:
+        - component: {name: ChargingStation}
+          variable: {name: AvailabilityState}
+          variableAttribute: [{type: Actual, value: "Available", mutability: ReadOnly}]
+          variableCharacteristics: {dataType: OptionList, supportsMonitoring: false, valuesList: "Available,Occupied,Reserved,Unavailable,Faulted"}
+        - component: {name: ChargingStation}
+          variable: {name: Model}
+          variableAttribute: [{type: Actual, value: "{{station.model}}", mutability: ReadOnly}]
+          variableCharacteristics: {dataType: string, supportsMonitoring: false}
+  - send: NotifyReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 2
+      tbc: false
+      reportData:
+        - component: {name: EVSE, evse: {id: "{{profile.evse_id}}"}}
+          variable: {name: AvailabilityState}
+          variableAttribute: [{type: Actual, value: "Available", mutability: ReadOnly}]
+          variableCharacteristics: {dataType: OptionList, supportsMonitoring: false, valuesList: "Available,Occupied,Reserved,Unavailable,Faulted"}
+        - component: {name: Connector, evse: {id: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}}
+          variable: {name: AvailabilityState}
+          variableAttribute: [{type: Actual, value: "Available", mutability: ReadOnly}]
+          variableCharacteristics: {dataType: OptionList, supportsMonitoring: false, valuesList: "Available,Occupied,Reserved,Unavailable,Faulted"}
+        - component: {name: Connector, evse: {id: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}}
+          variable: {name: ConnectorType}
+          variableAttribute: [{type: Actual, value: "cType2", mutability: ReadOnly}]
+          variableCharacteristics: {dataType: string, supportsMonitoring: false}
+  - send: Heartbeat

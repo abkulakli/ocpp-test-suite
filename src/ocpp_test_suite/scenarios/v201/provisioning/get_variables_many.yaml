@@ -1,0 +1,30 @@
+# Station setup assumed: it does not implement the Enabled variable of AuthCtrlr.
+id: v201.provisioning.get_variables_many
+title: The central system reads several variables in one request
+ocpp: "2.0.1"
+spec_refs: [B06]
+summary: The CSMS asks for HeartbeatInterval and AuthCtrlr Enabled in one GetVariables, and keeps serving a station that knows only one of them.
+tags: [provisioning, remote]
+requires: [hooks.get_variables_many]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetVariables
+    reply:
+      getVariableResult:
+        - attributeStatus: Accepted
+          attributeType: Actual
+          attributeValue: "300"
+          component: {name: OCPPCommCtrlr}
+          variable: {name: HeartbeatInterval}
+        - attributeStatus: UnknownVariable
+          attributeType: Actual
+          component: {name: AuthCtrlr}
+          variable: {name: Enabled}
+  - trigger: get_variables_many
+  - await: GetVariables
+    within: 30s
+    match:
+      getVariableData:
+        - {component: {name: OCPPCommCtrlr}, variable: {name: HeartbeatInterval}}
+        - {component: {name: AuthCtrlr}, variable: {name: Enabled}}
+  - send: Heartbeat

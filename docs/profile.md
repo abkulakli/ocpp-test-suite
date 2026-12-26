@@ -177,9 +177,26 @@ OCPP 2.0.1 and 2.1 (the OCPP 2.1 scenarios use the same hooks, so one profile se
 | `unlock_connector` | UnlockConnector for the EVSE connector |
 | `data_transfer` | DataTransfer to the station |
 | `get_local_list_version` | GetLocalListVersion |
-| `get_base_report` | GetBaseReport |
+| `get_base_report` | GetBaseReport. `v201.provisioning.get_base_report` and its 2.1 twin take any report; `v201.provisioning.report_summary` needs `SummaryInventory` |
 | `get_composite_schedule` | GetCompositeSchedule for the EVSE |
 | `get_log` | GetLog with an upload location |
+
+OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
+
+| Hook | The CSMS should then send | Needed by (`v201.`) |
+| --- | --- | --- |
+| `get_variables_many` | One GetVariables that asks for both `HeartbeatInterval` of `OCPPCommCtrlr` and `Enabled` of `AuthCtrlr`, written like that; the station answers for these two only | `provisioning.get_variables_many` |
+| `set_variables_many` | One SetVariables that sets both `HeartbeatInterval` of `OCPPCommCtrlr` and `TxUpdatedInterval` of `SampledDataCtrlr`, written like that; the station answers for these two only | `provisioning.set_variables_many` |
+| `get_report_configuration` | GetBaseReport with `reportBase` `ConfigurationInventory` | `provisioning.report_configuration` |
+| `get_report_full` | GetBaseReport with `reportBase` `FullInventory` | `provisioning.report_full` |
+| `reset_evse_on_idle` | Reset of type `OnIdle` with `evseId` set to `OCPP_EVSE_ID` (`provisioning.reset_evse` also takes `Immediate`) | `provisioning.reset_evse`, `provisioning.reset_evse_waits` |
+| `reset_evse_immediate` | Reset of type `Immediate` with `evseId` set to `OCPP_EVSE_ID`, while a transaction runs | `provisioning.reset_evse_immediate` |
+| `set_network_profile` | SetNetworkProfile with `ocppVersion` `OCPP20` and `ocppTransport` `JSON`; use a URL that leads nowhere, such as a host under `.invalid` | `provisioning.network_profile`, `provisioning.network_profile_failed` |
+| `get_security_log` | GetLog with `logType` `SecurityLog` and an upload location | `diagnostics.security_log` |
+
+The station in these scenarios only answers as if it had stored the network profile. A real station would keep it, so send a slot and a URL that your test station can carry.
+
+Some hook names, `get_security_log` and `clear_cache` among them, are used for OCPP 1.6 and for OCPP 2.0.1, and your CSMS may need a different command for each. The suite does not tell a hook which version it runs. If one profile serves both versions, the command has to find the version out itself, for example by asking your CSMS about the station. Otherwise keep one profile for each version.
 
 The OCPP 2.0.1 and 2.1 `reset_with_transaction` hook may send either reset type. `reset_on_idle` may too for `v201.provisioning.reset_on_idle` and its 2.1 twin, but `v201.provisioning.reset_waits_for_transaction` needs the hook to send `OnIdle`, so make it send that, and without an `evseId`, because the station restarts as a whole. The OCPP 1.6 reset hooks send the type their name says.
 

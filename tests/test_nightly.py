@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 from test_distribution import BANNED
+from test_packaged_scenarios import V201_ONLY_HOOKS
 
 from ocpp_test_suite.model import Trigger
 from ocpp_test_suite.profile import load_profile
@@ -149,7 +150,9 @@ def test_the_two_citrineos_profiles_differ_only_in_the_hook_prefix_and_the_stati
     assert {"valid", "invalid"} <= set(two.id_tokens)
     assert one.id_token_type == two.id_token_type
     assert one.station["serial"] != two.station["serial"], "CitrineOS keeps one record per id"
-    assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in two.hooks.items()} == one.hooks
+    # Hooks no 2.1 scenario uses are in the 2.0.1 profile alone.
+    shared = {k: v for k, v in one.hooks.items() if k not in V201_ONLY_HOOKS}
+    assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in two.hooks.items()} == shared
 
 
 # -- hook scripts, with curl replaced by a recorder -----------------------------------------
@@ -232,6 +235,54 @@ def _url(args):
             "configuration/triggerMessage",
             {"requestedMessage": "StatusNotification", "evse": {"id": 2, "connectorId": 3}},
         ),
+        ("reset_evse_on_idle", "configuration/reset", {"type": "OnIdle", "evseId": 2}),
+        ("reset_evse_immediate", "configuration/reset", {"type": "Immediate", "evseId": 2}),
+        (
+            "get_variables_many",
+            "monitoring/getVariables",
+            {
+                "getVariableData": [
+                    {
+                        "component": {"name": "OCPPCommCtrlr"},
+                        "variable": {"name": "HeartbeatInterval"},
+                    },
+                    {"component": {"name": "AuthCtrlr"}, "variable": {"name": "Enabled"}},
+                ]
+            },
+        ),
+        (
+            "set_variables_many",
+            "monitoring/setVariables",
+            {
+                "setVariableData": [
+                    {
+                        "attributeValue": "300",
+                        "component": {"name": "OCPPCommCtrlr"},
+                        "variable": {"name": "HeartbeatInterval"},
+                    },
+                    {
+                        "attributeValue": "60",
+                        "component": {"name": "SampledDataCtrlr"},
+                        "variable": {"name": "TxUpdatedInterval"},
+                    },
+                ]
+            },
+        ),
+        (
+            "set_network_profile",
+            "configuration/setNetworkProfile",
+            {
+                "configurationSlot": 1,
+                "connectionData": {
+                    "ocppVersion": "OCPP20",
+                    "ocppTransport": "JSON",
+                    "ocppCsmsUrl": "wss://csms.example.invalid/ocpp",
+                    "messageTimeout": 30,
+                    "securityProfile": 1,
+                    "ocppInterface": "Wired0",
+                },
+            },
+        ),
     ],
 )
 def test_citrineos_hooks_send_the_documented_request(fake_curl, hook, path, expected):
@@ -239,6 +290,23 @@ def test_citrineos_hooks_send_the_documented_request(fake_curl, hook, path, expe
     assert done.returncode == 0, done.stderr
     assert _url(args) == f"http://127.0.0.1:18080/ocpp/2.0.1/{path}?identifier=CP1&tenantId=1"
     assert _body(args) == expected
+
+
+@pytest.mark.parametrize(
+    ("hook", "path", "key", "value"),
+    [
+        ("get_report_configuration", "getBaseReport", "reportBase", "ConfigurationInventory"),
+        ("get_report_full", "getBaseReport", "reportBase", "FullInventory"),
+        ("get_security_log", "getLog", "logType", "SecurityLog"),
+    ],
+)
+def test_citrineos_report_and_log_hooks_ask_for_the_documented_kind(
+    fake_curl, hook, path, key, value
+):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args).startswith(f"http://127.0.0.1:18080/ocpp/2.0.1/reporting/{path}?")
+    assert _body(args)[key] == value and _body(args)["requestId"] > 0
 
 
 @pytest.mark.parametrize(
