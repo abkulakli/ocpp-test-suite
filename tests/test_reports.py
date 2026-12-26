@@ -10,7 +10,6 @@ import pytest
 
 from ocpp_test_suite.adapters import Frame
 from ocpp_test_suite.executor import ScenarioResult
-from ocpp_test_suite.report.footer import FOOTER_TEXT, FOOTER_URL
 from ocpp_test_suite.report.html import render_html, write_html
 from ocpp_test_suite.report.junit import render_junit, write_junit
 from ocpp_test_suite.report.redact import redact
@@ -70,20 +69,10 @@ def mixed() -> list[ScenarioResult]:
     ]
 
 
-# --- footer -----------------------------------------------------------------------------
-
-
-def test_footer_constants():
-    assert FOOTER_URL == "https://www.simitnow.com/?utm_source=ocpp-test-suite&utm_medium=report"
-    assert FOOTER_TEXT.endswith(":") and "\n" not in FOOTER_TEXT
-    for word in ("certified", "compliant", "compliance", "official"):
-        assert word not in FOOTER_TEXT.lower()
-
-
 # --- terminal ---------------------------------------------------------------------------
 
 
-def test_terminal_statuses_and_footer_last():
+def test_terminal_statuses_and_totals_last():
     out = render_terminal(mixed(), meta(), color=False)
     lines = out.rstrip().splitlines()
     assert any(re.match(r"PASS\s+v16\.core\.a_pass\s+Title of v16\.core\.a_pass", x) for x in lines)
@@ -94,8 +83,8 @@ def test_terminal_statuses_and_footer_last():
     assert "1.6:4.7" in out
     assert '{"currentTime":12345}' in out
     assert "1 passed" in out and "1 failed" in out and "1 warning" in out and "1 skipped" in out
-    assert lines[-1] == f"{FOOTER_TEXT} {FOOTER_URL}"
-    assert out.count(FOOTER_URL) == 1
+    assert lines[-1] == "1 passed, 1 failed, 1 warning, 1 skipped in 3.5s"
+    assert "http" not in out
     assert "\x1b[" not in out
 
 
@@ -121,7 +110,7 @@ def test_terminal_events_are_shown():
 # --- JUnit ------------------------------------------------------------------------------
 
 
-def test_junit_counts_no_footer(tmp_path):
+def test_junit_counts_and_no_links(tmp_path):
     path = tmp_path / "j.xml"
     write_junit(mixed(), meta(), path)
     root = ET.parse(path).getroot()
@@ -237,15 +226,14 @@ def test_html_self_contained(tmp_path):
     for banned in ('src="http', "<link", "@import", "url(http", "<iframe", "<script"):
         assert banned not in page, banned
     hrefs = [htmllib.unescape(h) for h in re.findall(r'<a\s[^>]*href="([^"]+)"', page)]
-    assert hrefs == [FOOTER_URL]
+    assert hrefs == []
     urls = [htmllib.unescape(u) for u in re.findall(r'(?:src|href)=["\'](https?:[^"\']+)', page)]
-    assert urls == [FOOTER_URL]
+    assert urls == []
     text = htmllib.unescape(page)
     assert '{"currentTime":12345}' in text and "1.6:4.7" in text
     assert "Heartbeat reply invalid: currentTime" in text
     assert "<style>" in page
-    assert FOOTER_TEXT in text
-    assert page.count(FOOTER_URL) == 1  # raw (unescaped) in the page, once
+    assert "<footer" not in page and "http" not in page
 
 
 def test_html_escapes_frames():
@@ -313,9 +301,9 @@ def test_quota_message_once_with_plans_link(tmp_path):
     page = render_html(rs, m)
     assert htmllib.unescape(page).count(PLANS) == 1
     assert htmllib.unescape(page).count("Daily message quota exceeded.") == 1
-    assert f'href="{PLANS}"' not in page  # the footer stays the only link
+    assert f'href="{PLANS}"' not in page  # shown as text, the page has no link
     xml = render_junit(rs, m)
-    assert "Daily message quota exceeded." in xml and FOOTER_URL not in xml
+    assert "Daily message quota exceeded." in xml and "simitnow" not in xml.lower()
 
 
 def test_plans_link_not_repeated_when_the_message_has_it():
@@ -325,7 +313,8 @@ def test_plans_link_not_repeated_when_the_message_has_it():
 
 @pytest.mark.parametrize("fn", [lambda r, m: render_terminal(r, m, False), render_html])
 def test_empty_run_renders(fn):
-    assert FOOTER_URL in fn([], meta())
+    out = fn([], meta())
+    assert "0 passed" in out and "http" not in out
 
 
 def test_environment_variables_are_not_scanned_for_secrets(monkeypatch):
@@ -421,9 +410,8 @@ def test_terminal_lists_the_missing_profile_keys_once_and_sorted_after_the_total
         result("v16.core.d"),
     ]
     lines = render_terminal(rs, meta(), False).rstrip().splitlines()
-    assert lines[-2] == "Skipped scenarios need: hooks.reserve_now, id_token.expired"
-    assert lines[-3].startswith("1 passed")
-    assert lines[-1] == f"{FOOTER_TEXT} {FOOTER_URL}"
+    assert lines[-1] == "Skipped scenarios need: hooks.reserve_now, id_token.expired"
+    assert lines[-2].startswith("1 passed")
 
 
 @pytest.mark.parametrize(

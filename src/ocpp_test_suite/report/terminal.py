@@ -1,10 +1,9 @@
-"""The terminal report: one line per scenario, failure details, a summary, then the footer."""
+"""The terminal report: one line per scenario, failure details, then a summary."""
 
 from __future__ import annotations
 
 from ocpp_test_suite.executor import ScenarioResult
 from ocpp_test_suite.report._view import ResultView, RunMeta, build_view
-from ocpp_test_suite.report.footer import FOOTER_TEXT, FOOTER_URL
 
 __all__ = ["RunMeta", "render_terminal"]
 
@@ -67,5 +66,4 @@ def render_terminal(results: list[ScenarioResult], meta: RunMeta, color: bool) -
     needed = sorted({key for res in view.results for key in res.needs})
     if needed:
         lines.append(f"Skipped scenarios need: {', '.join(needed)}")
-    lines.append(f"{FOOTER_TEXT} {FOOTER_URL}")
     return "\n".join(lines) + "\n"

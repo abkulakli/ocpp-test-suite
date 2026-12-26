@@ -6,7 +6,7 @@ import html
 import re
 import shlex
 
-from common import FOOTER_URL, HOOKS_DIR, SCENARIO_COUNT, RunResult
+from common import HOOKS_DIR, SCENARIO_COUNT, RunResult
 from fake_adapter import CsmsBehavior
 
 #: Scenarios that need nothing but the wire: no token, no hook.
@@ -59,7 +59,9 @@ def check_all_core_pass(run, version: str) -> None:
     assert {c["status"] for c in cases.values()} == {"pass"}, cases
     suite = r.suite()
     assert suite.get("failures") == "0" and suite.get("errors", "0") == "0"
-    assert r.output.rstrip().splitlines()[-1].find(FOOTER_URL) != -1, r.output[-300:]
+    assert re.match(rf"{len(cases)} passed, 0 failed", r.output.rstrip().splitlines()[-1]), (
+        r.output[-300:]
+    )
     # Run structure: scenarios run in id order, one fresh station each, one at a time, every
     # station closed again.
     ids = list(cases)

@@ -27,7 +27,7 @@ from checks import (
     check_unknown_message_type,
     check_unsolicited_call,
 )
-from common import CP_ID, CSMS_URL, FOOTER_URL, SCENARIO_COUNT
+from common import CP_ID, CSMS_URL, SCENARIO_COUNT
 from fake_adapter import PLANS_URL, CsmsBehavior
 
 V = "v16"
@@ -374,22 +374,20 @@ def test_credentials_in_the_csms_url_are_never_echoed(run):
 # --- reports ---------------------------------------------------------------------------
 
 
-def test_junit_has_no_simitnow_text(run):
+def test_no_report_names_a_simulator_the_run_did_not_use(run):
     r = run(V, html=True)
     assert r.exit_code == 0, r.describe()
-    assert "simitnow" not in r.junit_text.lower()
-    # the footer still shows up where it belongs: terminal and HTML
-    assert FOOTER_URL in r.output and FOOTER_URL in r.html_text
+    for text in (r.junit_text, r.output, r.html_text):
+        assert "simitnow" not in text.lower()
 
 
-def test_footer_appears_once_and_html_is_self_contained(run):
+def test_the_html_report_is_self_contained_and_links_nowhere(run):
     r = run(V, html=True, select=(".heartbeat",))
     assert r.exit_code == 0, r.describe()
-    assert r.output.count(FOOTER_URL) == 1, r.output
     page = r.html_text
     hrefs = [html.unescape(h) for h in re.findall(r'<a\s[^>]*href="([^"]+)"', page)]
-    assert hrefs.count(FOOTER_URL) == 1, hrefs  # a plain <a href>, exactly once
+    assert hrefs == []
     urls = [html.unescape(u) for u in re.findall(r'(?:src|href)=["\'](https?:[^"\']+)', page)]
-    assert urls == [FOOTER_URL], urls  # no external asset; the footer link is the only URL
+    assert urls == []
     for external in ('src="http', "src='http", "<link", "@import", "url(http", "<iframe"):
         assert external not in page, external
