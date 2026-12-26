@@ -1,0 +1,26 @@
+# Station setup assumed: it cannot process the request now.
+id: v201.customer_data.refused
+title: The station refuses a customer information request
+ocpp: "2.0.1"
+spec_refs: [N09, N09.FR.01, N09.FR.04]
+summary: After the station answers CustomerInformation with Rejected, the CSMS still answers a Heartbeat.
+tags: [remote, diagnostics]
+requires: [hooks.report_customer, id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: CustomerInformation
+    reply:
+      status: Rejected
+  - trigger: report_customer
+  - await: CustomerInformation
+    within: 30s
+    match:
+      report: true
+      clear: false
+      idToken:
+        idToken: "{{id_token.valid}}"
+      customerIdentifier:
+        $empty: true
+      customerCertificate:
+        $empty: true
+  - send: Heartbeat

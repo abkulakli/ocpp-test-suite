@@ -1,0 +1,23 @@
+# Station setup assumed: the certificate is valid and storing it does not work.
+id: v201.certificates.install_failed
+title: The station fails to install a certificate
+ocpp: "2.0.1"
+spec_refs: [M05]
+summary: After the station answers InstallCertificate with Failed, the CSMS still answers a Heartbeat.
+tags: [remote, security]
+requires: [hooks.install_csms_root]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: InstallCertificate
+    reply:
+      status: Failed
+  # Calls the CSMS makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: install_csms_root
+  - await: InstallCertificate
+    within: 30s
+    match:
+      certificateType: CSMSRootCertificate
+      certificate:
+        $not_empty: true
+  - send: Heartbeat

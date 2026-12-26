@@ -1,0 +1,40 @@
+id: v201.customer_data.cleared_and_reported
+title: The central system has customer data cleared and reported
+ocpp: "2.0.1"
+spec_refs: [N10, N10.FR.08]
+summary: The CSMS asks to report and clear the data of one token and answers both parts of the report.
+tags: [remote, diagnostics]
+requires: [hooks.clear_and_report_customer, id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: CustomerInformation
+    reply:
+      status: Accepted
+  - trigger: clear_and_report_customer
+  - await: CustomerInformation
+    within: 30s
+    match:
+      report: true
+      clear: true
+      idToken:
+        idToken: "{{id_token.valid}}"
+      customerIdentifier:
+        $empty: true
+      customerCertificate:
+        $empty: true
+  - capture:
+      request_id: $.requestId
+  - send: NotifyCustomerInformation
+    payload:
+      requestId: "{{request_id}}"
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: true
+      data: "Customer OTS test driver, part one of two. "
+  - send: NotifyCustomerInformation
+    payload:
+      requestId: "{{request_id}}"
+      generatedAt: "{{now}}"
+      seqNo: 1
+      tbc: false
+      data: "Invented data for a test."

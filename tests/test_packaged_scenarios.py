@@ -448,7 +448,45 @@ V201_STATUS_BATCH = [
     "v201.transactions.status_station",
 ]
 
+#: Firmware updates.
+V201_FIRMWARE_BATCH = [
+    "v201.firmware.installed",
+    "v201.firmware.install_scheduled",
+    "v201.firmware.download_scheduled",
+    "v201.firmware.certificate_revoked",
+    "v201.firmware.certificate_invalid",
+    "v201.firmware.signature_invalid",
+    "v201.firmware.download_failed",
+    "v201.firmware.verification_failed",
+    "v201.firmware.installation_failed",
+    "v201.firmware.replaced",
+    "v201.firmware.not_replaced",
+    "v201.firmware.waits_for_transaction",
+]
+
+V201_CUSTOMER_BATCH = [
+    "v201.certificates.install_csms_root",
+    "v201.certificates.install_manufacturer_root",
+    "v201.certificates.install_failed",
+    "v201.certificates.list_csms_root",
+    "v201.certificates.list_manufacturer_root",
+    "v201.certificates.list_two_types",
+    "v201.certificates.list_all",
+    "v201.certificates.list_none_found",
+    "v201.certificates.delete",
+    "v201.certificates.delete_failed",
+    "v201.customer_data.reported",
+    "v201.customer_data.nothing_to_report",
+    "v201.customer_data.refused",
+    "v201.customer_data.cleared_and_reported",
+    "v201.customer_data.nothing_to_clear",
+    "v201.customer_data.cleared_silently",
+    "v201.customer_data.by_identifier",
+]
+
 V201_IDS = {
+    *V201_CUSTOMER_BATCH,
+    *V201_FIRMWARE_BATCH,
     *V201_STATUS_BATCH,
     *V201_SETTINGS_BATCH,
     *V201_TRANSACTION_FLOWS,
@@ -534,6 +572,20 @@ V201_ONLY_HOOKS = {
     "change_station_operative",
     "get_transaction_status",
     "get_transaction_status_all",
+    "update_firmware",
+    "update_firmware_install_later",
+    "update_firmware_download_later",
+    "install_csms_root",
+    "install_manufacturer_root",
+    "list_csms_root",
+    "list_manufacturer_root",
+    "list_two_certificate_types",
+    "list_all_certificates",
+    "delete_certificate",
+    "report_customer",
+    "clear_customer",
+    "clear_and_report_customer",
+    "clear_and_report_customer_id",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -551,6 +603,8 @@ ONLY_IN_V201: set[str] = {
     *V201_HOOK_BATCH,
     *V201_SETTINGS_BATCH,
     *V201_STATUS_BATCH,
+    *V201_FIRMWARE_BATCH,
+    *V201_CUSTOMER_BATCH,
 }
 
 
@@ -674,7 +728,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 103
+    assert len(ids) == len(set(ids)) == 132
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
@@ -1013,3 +1067,18 @@ def test_the_coverage_docs_say_a_requirement_needs_the_csms_side_checked():
         assert rule in " ".join(header.replace("# ", " ").split()), name
     guide = (repo / "docs" / "writing-scenarios.md").read_text(encoding="utf-8")
     assert "only when the scenario checks the CSMS's behavior" in " ".join(guide.split())
+
+
+def test_one_station_reports_each_certificate_under_one_type(v201):
+    """The certificate scenarios run against one station, so a serial number or a hash that
+    stands for one type must not stand for another in a later scenario."""
+    types: dict[str, set[str]] = {}
+    for s in v201:
+        for step in s.steps:
+            reply = getattr(step, "reply", None) or {}
+            for entry in reply.get("certificateHashDataChain", []):
+                data = entry["certificateHashData"]
+                for field in ("serialNumber", "issuerNameHash", "issuerKeyHash"):
+                    types.setdefault(data[field], set()).add(entry["certificateType"])
+    assert types
+    assert {value: found for value, found in types.items() if len(found) > 1} == {}

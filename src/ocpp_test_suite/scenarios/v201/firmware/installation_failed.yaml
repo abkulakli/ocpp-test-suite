@@ -1,0 +1,48 @@
+# Station setup assumed: the installation of a verified image fails.
+# The suite checks that these fields are filled in; it verifies no signature.
+id: v201.firmware.installation_failed
+title: A firmware installation fails
+ocpp: "2.0.1"
+spec_refs: [L01, L01.FR.11]
+summary: The CSMS sends a signed UpdateFirmware and answers the reports up to InstallationFailed.
+tags: [remote, firmware]
+requires: [hooks.update_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: UpdateFirmware
+    reply:
+      status: Accepted
+  - trigger: update_firmware
+  - await: UpdateFirmware
+    within: 30s
+    match:
+      firmware:
+        location:
+          $not_empty: true
+        signingCertificate:
+          $not_empty: true
+        signature:
+          $not_empty: true
+  - capture:
+      request_id: $.requestId
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{request_id}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloaded
+      requestId: "{{request_id}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: SignatureVerified
+      requestId: "{{request_id}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: Installing
+      requestId: "{{request_id}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: InstallationFailed
+      requestId: "{{request_id}}"
+  - send: Heartbeat

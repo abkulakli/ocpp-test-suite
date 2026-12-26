@@ -161,6 +161,12 @@ hooks:
   # OCPP 2.0.1 only. get_security_log is also a 2.0.1 hook: it is listed once, under the OCPP 1.6
   # security extension above. If your CSMS needs another command for 2.0.1, keep a profile per
   # version (docs/profile.md).
+  # update_firmware is listed once, under OCPP 1.6 above. For 2.0.1 it has to send a location, a
+  # signing certificate and a signature, a retrieve date of now and no install date.
+  update_firmware_install_later: >-
+    curl -fsS -X POST "https://csms.example.com/admin/update-firmware?cp=$OCPP_CP_ID&install=later"
+  update_firmware_download_later: >-
+    curl -fsS -X POST "https://csms.example.com/admin/update-firmware?cp=$OCPP_CP_ID&download=later"
   get_variables_many: >-
     curl -fsS "https://csms.example.com/admin/get-variables?cp=$OCPP_CP_ID&variable=OCPPCommCtrlr.HeartbeatInterval&variable=AuthCtrlr.Enabled"
   set_variables_many: >-
@@ -197,3 +203,25 @@ hooks:
     curl -fsS -X POST "https://csms.example.com/admin/transaction-status?cp=$OCPP_CP_ID&tx=$OCPP_TRANSACTION_ID"
   get_transaction_status_all: >-
     curl -fsS -X POST "https://csms.example.com/admin/transaction-status?cp=$OCPP_CP_ID"
+  # install_manufacturer_root and delete_certificate are also OCPP 1.6 hooks, listed once above.
+  # For 2.0.1 delete_certificate names hash data the station reports (docs/profile.md).
+  install_csms_root: >-
+    curl -fsS -X POST "https://csms.example.com/admin/install-root?cp=$OCPP_CP_ID&type=CSMSRootCertificate"
+  list_csms_root: >-
+    curl -fsS -X POST "https://csms.example.com/admin/installed-certificates?cp=$OCPP_CP_ID&type=CSMSRootCertificate"
+  list_manufacturer_root: >-
+    curl -fsS -X POST "https://csms.example.com/admin/installed-certificates?cp=$OCPP_CP_ID&type=ManufacturerRootCertificate"
+  list_two_certificate_types: >-
+    curl -fsS -X POST "https://csms.example.com/admin/installed-certificates?cp=$OCPP_CP_ID&type=CSMSRootCertificate&type=ManufacturerRootCertificate"
+  list_all_certificates: >-
+    curl -fsS -X POST "https://csms.example.com/admin/installed-certificates?cp=$OCPP_CP_ID"
+  # Customer data: use a test token. The identifier below is invented.
+  report_customer: >-
+    curl -fsS -X POST "https://csms.example.com/admin/customer-information?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN&report=true&clear=false"
+  # Clearing may remove id_tokens.valid from your CSMS: see docs/profile.md.
+  clear_customer: >-
+    curl -fsS -X POST "https://csms.example.com/admin/customer-information?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN&report=false&clear=true"
+  clear_and_report_customer: >-
+    curl -fsS -X POST "https://csms.example.com/admin/customer-information?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN&report=true&clear=true"
+  clear_and_report_customer_id: >-
+    curl -fsS -X POST "https://csms.example.com/admin/customer-information?cp=$OCPP_CP_ID&customer=OTS-CUSTOMER-0001&report=true&clear=true"

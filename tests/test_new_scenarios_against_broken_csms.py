@@ -680,6 +680,24 @@ def no_answer_after(key: str, value, action: str = "Heartbeat"):
     return after_answer(key, value, action, lambda r: None)
 
 
+def no_heartbeat_once_answered(action: str):
+    """No answer to Heartbeat once the station has answered the CSMS's ``action`` call. The
+    station's earlier answers to other calls do not count, whatever status they carried."""
+
+    async def script(station):
+        correct = station.default_reply
+
+        def reply_for(called, payload):
+            frames = [(direction, json.loads(text)) for direction, text in station.emitted]
+            asked = {f[1] for d, f in frames if d == "from_csms" and f[0] == 2 and f[2] == action}
+            answered = any(d == "to_csms" and f[0] == 3 and f[1] in asked for d, f in frames)
+            return None if called == "Heartbeat" and answered else correct(called, payload)
+
+        station.reply_for = reply_for
+
+    return script
+
+
 def default_profile_for_every_transaction(payload):
     """A RemoteStartTransaction profile whose purpose is not TxProfile."""
     return {
@@ -1496,6 +1514,270 @@ V201_HOOK_CASES += [
 ]
 
 
+def update_changed(**changes):
+    return call_changed(
+        "UpdateFirmware", lambda p: {**p, "firmware": {**p["firmware"], **changes}}
+    )
+
+
+def nth_update_changed(number: int, **changes):
+    """Only the ``number``th UpdateFirmware of a scenario is changed."""
+
+    async def script(station):
+        correct = station._csms_calls
+        sent = 0
+
+        def calls(action, payload):
+            nonlocal sent
+            if action == "UpdateFirmware":
+                sent += 1
+                if sent == number:
+                    payload = {**payload, "firmware": {**payload["firmware"], **changes}}
+            correct(action, payload)
+
+        station._csms_calls = calls
+
+    return script
+
+
+def silent_on_firmware(status: str):
+    return silent_on("FirmwareStatusNotification", lambda p: p["status"] == status)
+
+
+def silent_on_security_event(kind: str):
+    return silent_on("SecurityEventNotification", lambda p: p["type"] == kind)
+
+
+PAST = "2020-01-01T00:00:00.000Z"
+
+V201_HOOK_CASES += [
+    (f"v201.firmware.{name}", case)
+    for name, case in (
+        ("installed", silent_on_firmware("SignatureVerified")),
+        ("installed", silent_on_firmware("Installed")),
+        ("installed", silent_on_security_event("FirmwareUpdated")),
+        (
+            "installed",
+            after_answer(
+                "status", "Accepted", "BootNotification", lambda r: {**r, "status": "Rejected"}
+            ),
+        ),
+        ("install_scheduled", update_changed(installDateTime=PAST)),
+        ("install_scheduled", silent_on_firmware("InstallScheduled")),
+        ("download_scheduled", update_changed(retrieveDateTime=PAST)),
+        ("download_scheduled", silent_on_firmware("DownloadScheduled")),
+        ("certificate_revoked", no_answer_after("status", "RevokedCertificate")),
+        (
+            "certificate_invalid",
+            silent_on_security_event("InvalidFirmwareSigningCertificate"),
+        ),
+        ("certificate_invalid", no_answer_after("status", "InvalidCertificate")),
+        ("signature_invalid", silent_on_firmware("InvalidSignature")),
+        ("signature_invalid", silent_on_security_event("InvalidFirmwareSignature")),
+        ("download_failed", silent_on_firmware("DownloadFailed")),
+        ("verification_failed", silent_on_firmware("InstallVerificationFailed")),
+        ("installation_failed", silent_on_firmware("InstallationFailed")),
+        ("replaced", silent_on_firmware("DownloadFailed")),
+        ("replaced", silent_on_firmware("Installed")),
+        ("not_replaced", no_answer_after("status", "Rejected")),
+        ("not_replaced", silent_on_firmware("Installed")),
+        ("waits_for_transaction", silent_on_firmware("InstallScheduled")),
+        (
+            "waits_for_transaction",
+            broken("TransactionEvent", lambda r: {}, event(eventType="Ended")),
+        ),
+        (
+            "waits_for_transaction",
+            broken(
+                "TransactionEvent", lambda r: INVALID_ANSWER, event(triggerReason="Authorized")
+            ),
+        ),
+        ("waits_for_transaction", silent_on_firmware("Installed")),
+    )
+]
+
+
+SIGNED_FIELDS = ("location", "signingCertificate", "signature")
+CERTIFICATE_FIELDS = ("location", "signingCertificate")
+
+#: The ``firmware`` fields each scenario asks for, one entry per UpdateFirmware it awaits.
+FIRMWARE_FIELDS = {
+    "installed": (SIGNED_FIELDS,),
+    "install_scheduled": ((*SIGNED_FIELDS, "installDateTime"),),
+    "download_scheduled": (("location", "retrieveDateTime"),),
+    "certificate_revoked": (CERTIFICATE_FIELDS,),
+    "certificate_invalid": (CERTIFICATE_FIELDS,),
+    "signature_invalid": (SIGNED_FIELDS,),
+    "download_failed": (("location",),),
+    "verification_failed": (SIGNED_FIELDS,),
+    "installation_failed": (SIGNED_FIELDS,),
+    "replaced": (SIGNED_FIELDS, SIGNED_FIELDS),
+    "not_replaced": (SIGNED_FIELDS, ("location",)),
+    "waits_for_transaction": (SIGNED_FIELDS,),
+}
+
+V201_HOOK_CASES += [
+    (f"v201.firmware.{name}", nth_update_changed(number, **{field: ""}))
+    for name, awaits in FIRMWARE_FIELDS.items()
+    for number, fields in enumerate(awaits, start=1)
+    for field in fields
+]
+
+
+def test_the_firmware_field_table_is_what_the_scenarios_ask_for():
+    asked = {
+        scenario_id.removeprefix("v201.firmware."): tuple(
+            set(step.match["firmware"])
+            for step in scenario.steps
+            if isinstance(step, Await) and step.action == "UpdateFirmware"
+        )
+        for scenario_id, scenario in SCENARIOS["2.0.1"].items()
+        if scenario_id.startswith("v201.firmware.")
+    }
+    assert asked == {
+        name: tuple(set(fields) for fields in awaits) for name, awaits in FIRMWARE_FIELDS.items()
+    }
+
+
+# -- certificates and customer data --------------------------------------------------------
+
+
+def listed(*types):
+    """A GetInstalledCertificateIds that asks for these types, or for every type when none."""
+    return call_changed(
+        "GetInstalledCertificateIds",
+        lambda p: {
+            **without(p, "certificateType"),
+            **({"certificateType": list(types)} if types else {}),
+        },
+    )
+
+
+def installed_as(certificate_type: str):
+    return of_type("InstallCertificate", certificate_type)
+
+
+def empty_certificate():
+    return call_changed("InstallCertificate", lambda p: {**p, "certificate": ""})
+
+
+def customer(**changes):
+    return call_changed("CustomerInformation", lambda p: {**p, **changes})
+
+
+def customer_without(field: str):
+    return call_changed("CustomerInformation", lambda p: without(p, field))
+
+
+def silent_on_part(number: int = 0):
+    return silent_on("NotifyCustomerInformation", lambda p: p["seqNo"] == number)
+
+
+CSMS_ROOT = "CSMSRootCertificate"
+OTHER_TOKEN = {"idToken": "SOMEBODY-ELSE", "type": "ISO14443"}
+CUSTOMER_HASH = {
+    "hashAlgorithm": "SHA256",
+    "issuerNameHash": "00",
+    "issuerKeyHash": "00",
+    "serialNumber": "1",
+}
+
+DELETE_FAULTS = (
+    certificate_changed(serialNumber="9999"),
+    # The serial number of one reported certificate with the hashes of the other.
+    certificate_changed(serialNumber="1002"),
+    certificate_changed(hashAlgorithm="SHA256"),
+    certificate_changed(issuerNameHash="24682468" * 12),
+    certificate_changed(issuerKeyHash="13571357" * 12),
+    listed(CSMS_ROOT),
+)
+
+V201_HOOK_CASES += [
+    (f"v201.certificates.{name}", case)
+    for name, cases in (
+        ("install_csms_root", (
+            installed_as(MANUFACTURER_ROOT), empty_certificate(),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("install_manufacturer_root", (
+            installed_as(CSMS_ROOT), empty_certificate(), no_answer_after("status", "Accepted"),
+        )),
+        ("install_failed", (
+            installed_as(MANUFACTURER_ROOT), empty_certificate(),
+            no_answer_after("status", "Failed"),
+        )),
+        ("list_csms_root", (
+            listed(MANUFACTURER_ROOT), listed(), no_answer_after("status", "Accepted"),
+        )),
+        ("list_manufacturer_root", (
+            listed(CSMS_ROOT), listed(), no_answer_after("status", "Accepted"),
+        )),
+        ("list_two_types", (
+            listed(CSMS_ROOT), listed(MANUFACTURER_ROOT), listed(),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("list_all", (
+            listed(CSMS_ROOT),
+            listed("V2GRootCertificate", "MORootCertificate", CSMS_ROOT, MANUFACTURER_ROOT),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("list_none_found", (
+            listed(MANUFACTURER_ROOT), listed(), no_answer_after("status", "NotFound"),
+        )),
+        ("delete", (*DELETE_FAULTS, no_heartbeat_once_answered("DeleteCertificate"))),
+        ("delete_failed", (*DELETE_FAULTS, no_answer_after("status", "Failed"))),
+    )
+    for case in cases
+]
+
+
+def wrong_reference():
+    """Faults in how a CustomerInformation names its customer by token."""
+    return (
+        customer_without("idToken"),
+        customer(idToken=OTHER_TOKEN),
+        customer(customerIdentifier="OTS-CUSTOMER-0001"),
+        customer(customerCertificate=CUSTOMER_HASH),
+    )
+
+
+V201_HOOK_CASES += [
+    (f"v201.customer_data.{name}", case)
+    for name, cases in (
+        ("reported", (
+            customer(clear=True), customer(report=False), *wrong_reference(),
+            silent_on_part(0), silent_on_part(1),
+        )),
+        ("nothing_to_report", (
+            customer(clear=True), customer(report=False), *wrong_reference(), silent_on_part(),
+        )),
+        ("refused", (
+            customer(clear=True), customer(report=False), *wrong_reference(),
+            no_answer_after("status", "Rejected"),
+        )),
+        ("cleared_and_reported", (
+            customer(clear=False), customer(report=False), *wrong_reference(),
+            silent_on_part(0), silent_on_part(1),
+        )),
+        ("nothing_to_clear", (
+            customer(clear=False), customer(report=False), *wrong_reference(), silent_on_part(),
+        )),
+        ("cleared_silently", (
+            customer(clear=False), customer(report=True), *wrong_reference(), silent_on_part(),
+        )),
+        ("by_identifier", (
+            customer(clear=False), customer(report=False),
+            customer_without("customerIdentifier"),
+            customer(customerIdentifier="OTS-CUSTOMER-9999"),
+            customer(idToken=OTHER_TOKEN),
+            customer(customerCertificate=CUSTOMER_HASH),
+            silent_on_part(),
+        )),
+    )
+    for case in cases
+]
+
+
 async def test_a_csms_that_stops_serving_after_accepted_fails_at_the_heartbeat(tmp_path):
     scenario = SCENARIOS["2.0.1"]["v201.provisioning.network_profile"]
     csms = no_answer_after("status", "Accepted")
@@ -1585,6 +1867,58 @@ V201_OWN_CALLS += [
         ),
         ("transactions.status_station", "GetTransactionStatus", "get_transaction_status_all"),
     )
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.firmware.{name}", "UpdateFirmware", hook)
+    for name, hook in (
+        ("installed", "update_firmware"),
+        ("install_scheduled", "update_firmware_install_later"),
+        ("download_scheduled", "update_firmware_download_later"),
+        ("certificate_revoked", "update_firmware"),
+        ("certificate_invalid", "update_firmware"),
+        ("signature_invalid", "update_firmware"),
+        ("download_failed", "update_firmware"),
+        ("verification_failed", "update_firmware"),
+        ("installation_failed", "update_firmware"),
+        ("replaced", "update_firmware"),
+        ("not_replaced", "update_firmware"),
+        ("waits_for_transaction", "update_firmware"),
+    )
+]
+
+
+V201_OWN_CALLS += [
+    ("v201.certificates.install_csms_root", "InstallCertificate", "install_csms_root"),
+    (
+        "v201.certificates.install_manufacturer_root",
+        "InstallCertificate",
+        "install_manufacturer_root",
+    ),
+    ("v201.certificates.install_failed", "InstallCertificate", "install_csms_root"),
+    ("v201.certificates.list_csms_root", "GetInstalledCertificateIds", "list_csms_root"),
+    (
+        "v201.certificates.list_manufacturer_root",
+        "GetInstalledCertificateIds",
+        "list_manufacturer_root",
+    ),
+    (
+        "v201.certificates.list_two_types",
+        "GetInstalledCertificateIds",
+        "list_two_certificate_types",
+    ),
+    ("v201.certificates.list_all", "GetInstalledCertificateIds", "list_all_certificates"),
+    ("v201.certificates.list_none_found", "GetInstalledCertificateIds", "list_csms_root"),
+    ("v201.certificates.delete", "GetInstalledCertificateIds", "list_manufacturer_root"),
+    ("v201.certificates.delete_failed", "GetInstalledCertificateIds", "list_manufacturer_root"),
+    ("v201.customer_data.reported", "CustomerInformation", "report_customer"),
+    ("v201.customer_data.nothing_to_report", "CustomerInformation", "report_customer"),
+    ("v201.customer_data.refused", "CustomerInformation", "report_customer"),
+    ("v201.customer_data.cleared_and_reported", "CustomerInformation", "clear_and_report_customer"),
+    ("v201.customer_data.nothing_to_clear", "CustomerInformation", "clear_and_report_customer"),
+    ("v201.customer_data.cleared_silently", "CustomerInformation", "clear_customer"),
+    ("v201.customer_data.by_identifier", "CustomerInformation", "clear_and_report_customer_id"),
 ]
 
 
@@ -1740,8 +2074,18 @@ OTHER_PARAM = {
     "all-TransactionEvent": "TransactionEvent",
     "TransactionEvent": "Heartbeat",
     "LogStatusNotification": "Heartbeat",
+    "install-later": "",
+    "download-later": "",
     "station-Inoperative": "station-Operative",
     "station-Operative": "station-Inoperative",
+    "csms-root": "manufacturer-root",
+    "manufacturer-root": "csms-root",
+    "two-types": "csms-root",
+    "every-type": "csms-root",
+    "report": "clear",
+    "clear": "report",
+    "clear-report": "report",
+    "clear-report-id": "clear-report",
     "of-transaction": "no-transaction",
     "no-transaction": "of-transaction",
 }
@@ -1761,6 +2105,17 @@ NOT_REACHED_BY_THE_MUTATION = {
     # The signed update hook names no connector and no variant: only empty fields are wrong.
     "v16.security.signed_firmware",
     "v16.security.signed_firmware_bad_signature",
+    # Likewise the 2.0.1 firmware updates that ask for no later date.
+    "v201.firmware.installed",
+    "v201.firmware.certificate_revoked",
+    "v201.firmware.certificate_invalid",
+    "v201.firmware.signature_invalid",
+    "v201.firmware.download_failed",
+    "v201.firmware.verification_failed",
+    "v201.firmware.installation_failed",
+    "v201.firmware.replaced",
+    "v201.firmware.not_replaced",
+    "v201.firmware.waits_for_transaction",
 }
 
 
@@ -2123,3 +2478,13 @@ def test_a_profile_without_expired_and_blocked_tokens_skips_those_scenarios(tmp_
         assert f"SKIP  {scenario_id}" in result.output
     needs = result.output.split("Skipped scenarios need: ")[1].splitlines()[0]
     assert "id_token.expired" in needs and "id_token.blocked" in needs
+
+
+@pytest.mark.parametrize("name", ["certificate_revoked", "certificate_invalid"])
+async def test_a_refused_certificate_needs_no_signature_from_the_csms(name, tmp_path):
+    """The station refuses at the certificate, before it would look at a signature."""
+    scenario = SCENARIOS["2.0.1"][f"v201.firmware.{name}"]
+    adapter = FakeAdapter(update_changed(signature=""), queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason

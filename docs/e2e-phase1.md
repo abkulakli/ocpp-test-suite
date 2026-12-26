@@ -121,7 +121,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-102 of 103 pass with each adapter and 1 is a deviation. Run on 2026-12-26 with the `ocpp-cp-simulator` and the `simitnow` adapter. The `ocpp-cp-simulator` run used one charge point id and took 208.3 seconds. The `simitnow` run was split into three parts under three charge point ids; the longest part took 138.7 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
+131 of 132 pass with each adapter and 1 is a deviation. Run on 2026-12-26 with the `ocpp-cp-simulator` and the `simitnow` adapter. The `ocpp-cp-simulator` run used one charge point id and took 287.7 seconds. The `simitnow` run was split into three parts under three charge point ids; the longest part took 187.7 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -146,13 +146,42 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.availability.station_cycle` | change_station_inoperative, change_station_operative | pass |  |
 | `v201.availability.status_notification` | - | pass |  |
 | `v201.availability.status_notification_cycle` | - | pass |  |
+| `v201.certificates.delete` | list_manufacturer_root, delete_certificate | pass |  |
+| `v201.certificates.delete_failed` | list_manufacturer_root, delete_certificate | pass |  |
+| `v201.certificates.install_csms_root` | install_csms_root | pass |  |
+| `v201.certificates.install_failed` | install_csms_root | pass |  |
+| `v201.certificates.install_manufacturer_root` | install_manufacturer_root | pass |  |
+| `v201.certificates.list_all` | list_all_certificates | pass |  |
+| `v201.certificates.list_csms_root` | list_csms_root | pass |  |
+| `v201.certificates.list_manufacturer_root` | list_manufacturer_root | pass |  |
+| `v201.certificates.list_none_found` | list_csms_root | pass |  |
+| `v201.certificates.list_two_types` | list_two_certificate_types | pass |  |
 | `v201.connection.reconnect_reboot` | - | pass |  |
+| `v201.customer_data.by_identifier` | clear_and_report_customer_id | pass |  |
+| `v201.customer_data.cleared_and_reported` | clear_and_report_customer | pass |  |
+| `v201.customer_data.cleared_silently` | clear_customer | pass |  |
+| `v201.customer_data.nothing_to_clear` | clear_and_report_customer | pass |  |
+| `v201.customer_data.nothing_to_report` | report_customer | pass |  |
+| `v201.customer_data.refused` | report_customer | pass |  |
+| `v201.customer_data.reported` | report_customer | pass |  |
 | `v201.diagnostics.firmware_status_notification` | - | pass |  |
 | `v201.diagnostics.get_log` | get_log | pass |  |
 | `v201.diagnostics.log_refused` | get_log | pass |  |
 | `v201.diagnostics.log_replaced` | get_log | pass |  |
 | `v201.diagnostics.log_status_notification` | - | pass |  |
 | `v201.diagnostics.security_log` | get_security_log | pass |  |
+| `v201.firmware.certificate_invalid` | update_firmware | pass |  |
+| `v201.firmware.certificate_revoked` | update_firmware | pass |  |
+| `v201.firmware.download_failed` | update_firmware | pass |  |
+| `v201.firmware.download_scheduled` | update_firmware_download_later | pass |  |
+| `v201.firmware.install_scheduled` | update_firmware_install_later | pass |  |
+| `v201.firmware.installation_failed` | update_firmware | pass |  |
+| `v201.firmware.installed` | update_firmware | pass |  |
+| `v201.firmware.not_replaced` | update_firmware | pass |  |
+| `v201.firmware.replaced` | update_firmware | pass |  |
+| `v201.firmware.signature_invalid` | update_firmware | pass |  |
+| `v201.firmware.verification_failed` | update_firmware | pass |  |
+| `v201.firmware.waits_for_transaction` | update_firmware | pass |  |
 | `v201.metering.clock_at_end` | - | pass |  |
 | `v201.metering.clock_during_transaction` | - | pass |  |
 | `v201.metering.clock_signed` | - | pass |  |

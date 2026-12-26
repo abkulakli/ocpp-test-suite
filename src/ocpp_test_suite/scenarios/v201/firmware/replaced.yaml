@@ -1,0 +1,77 @@
+# Station setup assumed: a new request cancels the download that is running.
+# The suite checks that these fields are filled in; it verifies no signature.
+id: v201.firmware.replaced
+title: A second firmware update replaces the running one
+ocpp: "2.0.1"
+spec_refs: [L01, L01.FR.11, A04, A04.FR.03]
+summary: The CSMS sends a second, signed UpdateFirmware while the first downloads, and answers the reports for the cancelled update and for the new one.
+tags: [remote, firmware]
+requires: [hooks.update_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: UpdateFirmware
+    reply:
+      status: Accepted
+  - trigger: update_firmware
+  - await: UpdateFirmware
+    within: 30s
+    match:
+      firmware:
+        location:
+          $not_empty: true
+        signingCertificate:
+          $not_empty: true
+        signature:
+          $not_empty: true
+  - capture:
+      first_request: $.requestId
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{first_request}}"
+  # A hook that numbers its requests by the clock gets a new number after a second.
+  - sleep: 1100ms
+  - set_reply: UpdateFirmware
+    reply:
+      status: AcceptedCanceled
+  - trigger: update_firmware
+  - await: UpdateFirmware
+    within: 30s
+    match:
+      firmware:
+        location:
+          $not_empty: true
+        signingCertificate:
+          $not_empty: true
+        signature:
+          $not_empty: true
+  - capture:
+      second_request: $.requestId
+  - send: FirmwareStatusNotification
+    payload:
+      status: DownloadFailed
+      requestId: "{{first_request}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{second_request}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloaded
+      requestId: "{{second_request}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: SignatureVerified
+      requestId: "{{second_request}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: Installing
+      requestId: "{{second_request}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: Installed
+      requestId: "{{second_request}}"
+  - send: SecurityEventNotification
+    payload:
+      type: FirmwareUpdated
+      timestamp: "{{now}}"

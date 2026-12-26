@@ -1,0 +1,33 @@
+id: v201.certificates.list_two_types
+title: The central system asks for two certificate types in one request
+ocpp: "2.0.1"
+spec_refs: [M03]
+summary: The CSMS names both the CSMS root and the manufacturer root types in one GetInstalledCertificateIds and answers a Heartbeat after the report.
+tags: [remote, security]
+requires: [hooks.list_two_certificate_types]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetInstalledCertificateIds
+    reply:
+      status: Accepted
+      certificateHashDataChain:
+        - certificateType: CSMSRootCertificate
+          certificateHashData:
+            hashAlgorithm: SHA384
+            issuerNameHash: "112233441122334411223344112233441122334411223344112233441122334411223344112233441122334411223344"
+            issuerKeyHash: "556677885566778855667788556677885566778855667788556677885566778855667788556677885566778855667788"
+            serialNumber: "1005"
+        - certificateType: ManufacturerRootCertificate
+          certificateHashData:
+            hashAlgorithm: SHA384
+            issuerNameHash: "246824682468246824682468246824682468246824682468246824682468246824682468246824682468246824682468"
+            issuerKeyHash: "135713571357135713571357135713571357135713571357135713571357135713571357135713571357135713571357"
+            serialNumber: "1002"
+  # Calls the CSMS makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: list_two_certificate_types
+  - await: GetInstalledCertificateIds
+    within: 30s
+    match:
+      certificateType: [CSMSRootCertificate, ManufacturerRootCertificate]
+  - send: Heartbeat

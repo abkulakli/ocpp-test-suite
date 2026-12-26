@@ -1,0 +1,44 @@
+# Station setup assumed: the signature does not fit the downloaded image.
+# The suite checks that these fields are filled in; it verifies no signature.
+id: v201.firmware.signature_invalid
+title: A downloaded firmware image fails its signature check
+ocpp: "2.0.1"
+spec_refs: [L01, L01.FR.11, A04, A04.FR.03]
+summary: The CSMS sends a signed UpdateFirmware, answers the reports of the download and the bad signature and confirms the security event.
+tags: [remote, security, firmware]
+requires: [hooks.update_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: UpdateFirmware
+    reply:
+      status: Accepted
+  - trigger: update_firmware
+  - await: UpdateFirmware
+    within: 30s
+    match:
+      firmware:
+        location:
+          $not_empty: true
+        signingCertificate:
+          $not_empty: true
+        signature:
+          $not_empty: true
+  - capture:
+      request_id: $.requestId
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{request_id}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: Downloaded
+      requestId: "{{request_id}}"
+  - send: FirmwareStatusNotification
+    payload:
+      status: InvalidSignature
+      requestId: "{{request_id}}"
+  - send: SecurityEventNotification
+    payload:
+      type: InvalidFirmwareSignature
+      timestamp: "{{now}}"
+  - send: Heartbeat

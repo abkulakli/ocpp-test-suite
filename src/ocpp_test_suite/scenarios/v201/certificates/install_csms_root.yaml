@@ -1,0 +1,22 @@
+id: v201.certificates.install_csms_root
+title: The central system installs a CSMS root certificate
+ocpp: "2.0.1"
+spec_refs: [M05]
+summary: The CSMS sends InstallCertificate for a CSMS root with a certificate and answers a Heartbeat after the station accepts it.
+tags: [remote, security]
+requires: [hooks.install_csms_root]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: InstallCertificate
+    reply:
+      status: Accepted
+  # Calls the CSMS makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: install_csms_root
+  - await: InstallCertificate
+    within: 30s
+    match:
+      certificateType: CSMSRootCertificate
+      certificate:
+        $not_empty: true
+  - send: Heartbeat

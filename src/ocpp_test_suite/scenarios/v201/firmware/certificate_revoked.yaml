@@ -1,0 +1,26 @@
+# Station setup assumed: the signing certificate has been revoked.
+# The suite checks that these fields are filled in; it reads no certificate.
+id: v201.firmware.certificate_revoked
+title: A firmware update refused for a revoked certificate
+ocpp: "2.0.1"
+spec_refs: [L01, L01.FR.11]
+summary: The CSMS sends a signed UpdateFirmware and, after the station answers RevokedCertificate, still answers a Heartbeat.
+tags: [remote, security, firmware]
+requires: [hooks.update_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: UpdateFirmware
+    reply:
+      status: RevokedCertificate
+  - trigger: update_firmware
+  - await: UpdateFirmware
+    within: 30s
+    match:
+      firmware:
+        location:
+          $not_empty: true
+        signingCertificate:
+          $not_empty: true
+  - capture:
+      request_id: $.requestId
+  - send: Heartbeat

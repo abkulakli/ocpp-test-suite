@@ -143,6 +143,7 @@ _KNOWN_STATION_ACTIONS = {
     "v201": {
         "BootNotification", "Heartbeat", "StatusNotification", "Authorize", "TransactionEvent",
         "MeterValues", "DataTransfer", "NotifyReport", "FirmwareStatusNotification",
+        "NotifyCustomerInformation",
         "LogStatusNotification", "SecurityEventNotification", "NotifyEvent",
     },
 }  # fmt: skip
@@ -178,6 +179,7 @@ def _station_default_reply(version: str, action: str, payload: dict) -> dict | N
             "Reset": {"status": "Accepted"},
             "GetBaseReport": {"status": "Accepted"},
             "TriggerMessage": {"status": "Accepted"},
+            "UpdateFirmware": {"status": "Accepted"},
             "GetVariables": {
                 "getVariableResult": [
                     {
@@ -219,6 +221,57 @@ _CERTIFICATE_HASH = {
     "hashAlgorithm": "SHA256",
     "issuerNameHash": "1234567890" * 6 + "1234",
     "issuerKeyHash": "9876543210" * 6 + "9876",
+}
+
+
+_V201_ROOTS = {
+    "csms-root": "CSMSRootCertificate",
+    "manufacturer-root": "ManufacturerRootCertificate",
+}
+_V201_ALL_TYPES = (
+    "V2GRootCertificate",
+    "MORootCertificate",
+    "CSMSRootCertificate",
+    "V2GCertificateChain",
+    "ManufacturerRootCertificate",
+)
+
+
+def _v201_listed(param: str, token: str) -> dict:
+    if param == "every-type":
+        return {}
+    if param == "two-types":
+        return {"certificateType": list(_V201_ROOTS.values())}
+    return {"certificateType": [_V201_ROOTS[param]]}
+
+
+def _v201_delete(serial: str, token: str) -> dict:
+    """The hash data of the reported certificate with serial number 1001."""
+    return {
+        "certificateHashData": {
+            "hashAlgorithm": "SHA384",
+            "issuerNameHash": "12345678" * 12,
+            "issuerKeyHash": "98765432" * 12,
+            "serialNumber": serial,
+        }
+    }
+
+
+def _v201_customer(param: str, token: str) -> dict:
+    payload = {"requestId": 44, "report": "report" in param, "clear": "clear" in param}
+    if param.endswith("-id"):
+        return {**payload, "customerIdentifier": "OTS-CUSTOMER-0001"}
+    return {**payload, "idToken": {"idToken": token, "type": "ISO14443"}}
+
+
+_V201_CUSTOMER_CALLS = {
+    "InstallCertificate": lambda param, token: {
+        "certificateType": _V201_ROOTS[param],
+        "certificate": "stand-in certificate",
+    },
+    "GetInstalledCertificateIds": _v201_listed,
+    "DeleteCertificate": _v201_delete,
+    "CustomerInformation": _v201_customer,
 }
 
 
@@ -328,7 +381,22 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
         if param.startswith("station-"):
             availability = {"operationalStatus": param.removeprefix("station-")}
         status_of = {} if param == "no-transaction" else {"transactionId": str(tx or "tx-unknown")}
+        # "download-later" and "install-later" put one of the two dates of an update ahead.
+        later = (datetime.now(timezone.utc) + timedelta(minutes=10)).strftime(
+            "%Y-%m-%dT%H:%M:%S.000Z"
+        )
+        firmware = {
+            "location": "https://download.example.invalid/firmware.bin",
+            "retrieveDateTime": "2020-01-01T00:00:00.000Z",
+            "signingCertificate": "stand-in signing certificate",
+            "signature": "stand-in signature",
+        }
+        if param == "download-later":
+            firmware["retrieveDateTime"] = later
+        if param == "install-later":
+            firmware["installDateTime"] = later
         payloads = {
+            "UpdateFirmware": {"requestId": 43, "firmware": firmware},
             "GetTransactionStatus": status_of,
             "RequestStartTransaction": {
                 "idToken": {"idToken": token, "type": "ISO14443"},
@@ -364,6 +432,8 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
                 "log": {"remoteLocation": "ftp://upload.example.invalid/logs"},
             },
         }
+    if version == "v201" and action in _V201_CUSTOMER_CALLS:
+        payloads[action] = _V201_CUSTOMER_CALLS[action](param, token)
     if action not in payloads:
         raise ValueError(f"fake CSMS cannot build a {action} call for {version}")
     return action, payloads[action]

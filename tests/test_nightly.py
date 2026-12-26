@@ -9,6 +9,7 @@ import shutil
 import signal
 import stat
 import subprocess
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -409,6 +410,64 @@ def test_citrineos_hook_fails_on_an_http_error_and_on_an_empty_answer(fake_curl)
     assert done.returncode == 1
 
 
+#: In two pieces, so that the guard against committed certificates does not match this file.
+CERTIFICATE_HEADER = "-----BEGIN " + "CERTIFICATE-----"
+FIRMWARE_HOOKS = (
+    "update_firmware",
+    "update_firmware_install_later",
+    "update_firmware_download_later",
+)
+
+
+def _seconds_ahead(stamp: str) -> float:
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() - time.time()
+
+
+@pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl is not installed")
+@pytest.mark.parametrize("hook", FIRMWARE_HOOKS)
+def test_citrineos_firmware_hooks_send_a_signed_update(fake_curl, tmp_path, hook):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    done, args = fake_curl(CSMS["citrineos"][1], hook, {**CIT_ENV, "TMPDIR": str(scratch)})
+    assert done.returncode == 0, done.stderr
+    assert _url(args).startswith(
+        "http://127.0.0.1:18080/ocpp/2.0.1/configuration/updateFirmware?"
+    )
+    body = _body(args)
+    assert body["requestId"] > 0
+    firmware = body["firmware"]
+    assert firmware["location"].startswith("https://download.example.invalid/")
+    assert firmware["signingCertificate"].startswith(CERTIFICATE_HEADER)
+    assert "PRIVATE" not in json.dumps(body)
+    assert 0 < len(firmware["signature"]) <= 800
+    retrieve = _seconds_ahead(firmware["retrieveDateTime"])
+    if hook == "update_firmware_download_later":
+        assert retrieve > 60
+    else:
+        assert retrieve <= 3
+    if hook == "update_firmware_install_later":
+        assert _seconds_ahead(firmware["installDateTime"]) > 60
+    else:
+        assert "installDateTime" not in firmware
+    assert list(scratch.iterdir()) == []
+
+
+def test_citrineos_firmware_hook_says_that_openssl_is_missing(tmp_path):
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("mktemp", "rm", "date", "tail"):
+        (tools / name).symlink_to(shutil.which(name))
+    done = subprocess.run(
+        [shutil.which("sh"), str(CSMS["citrineos"][1]), "update_firmware"],
+        env={**CIT_ENV, "OCPP_CP_ID": "CP1", "PATH": str(tools)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert done.returncode != 0
+    assert "openssl is not installed" in done.stderr
+
+
 def test_citrineos_stop_hook_needs_a_transaction_and_an_unknown_hook_is_refused(fake_curl):
     done, args = fake_curl(
         CSMS["citrineos"][1], "request_stop", {**CIT_ENV, "OCPP_TRANSACTION_ID": ""}
@@ -616,7 +675,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 230
+    assert len(results) == 259
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]
@@ -725,3 +784,112 @@ def test_steve_delete_hook_sends_the_charge_point_id_url_encoded(tmp_path):
     (listing,) = [c for c in log.read_text().splitlines() if "certificates/installed" in c]
     assert " -G " in listing and "--data-urlencode chargeBoxId=A&b " in listing
     assert "?chargeBoxId" not in listing
+
+
+# -- certificates and customer data --------------------------------------------------------
+
+CSMS_ROOT_TYPE = "CSMSRootCertificate"
+MANUFACTURER_ROOT_TYPE = "ManufacturerRootCertificate"
+
+
+@pytest.mark.parametrize(
+    ("hook", "path", "expected"),
+    [
+        (
+            "list_csms_root",
+            "certificates/getInstalledCertificateIds",
+            {"certificateType": [CSMS_ROOT_TYPE]},
+        ),
+        (
+            "list_manufacturer_root",
+            "certificates/getInstalledCertificateIds",
+            {"certificateType": [MANUFACTURER_ROOT_TYPE]},
+        ),
+        (
+            "list_two_certificate_types",
+            "certificates/getInstalledCertificateIds",
+            {"certificateType": [CSMS_ROOT_TYPE, MANUFACTURER_ROOT_TYPE]},
+        ),
+        ("list_all_certificates", "certificates/getInstalledCertificateIds", {}),
+        (
+            "delete_certificate",
+            "certificates/deleteCertificate",
+            {
+                "certificateHashData": {
+                    "hashAlgorithm": "SHA384",
+                    "issuerNameHash": "12345678" * 12,
+                    "issuerKeyHash": "98765432" * 12,
+                    "serialNumber": "1001",
+                }
+            },
+        ),
+    ],
+)
+def test_citrineos_certificate_hooks_send_the_documented_request(fake_curl, hook, path, expected):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert f"/ocpp/2.0.1/{path}?" in _url(args)
+    assert _body(args) == expected
+
+
+@pytest.mark.parametrize(
+    ("hook", "report", "clear", "reference"),
+    [
+        ("report_customer", True, False, "token"),
+        ("clear_customer", False, True, "token"),
+        ("clear_and_report_customer", True, True, "token"),
+        ("clear_and_report_customer_id", True, True, "identifier"),
+    ],
+)
+def test_citrineos_customer_hooks_name_one_customer(fake_curl, hook, report, clear, reference):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert "/ocpp/2.0.1/reporting/customerInformation?" in _url(args)
+    body = _body(args)
+    assert isinstance(body.pop("requestId"), int)
+    named = (
+        {"idToken": {"idToken": "A1B2C3D4", "type": "ISO14443"}}
+        if reference == "token"
+        else {"customerIdentifier": "OTS-CUSTOMER-0001"}
+    )
+    assert body == {"report": report, "clear": clear, **named}
+
+
+@pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl is not installed")
+@pytest.mark.parametrize(
+    ("hook", "kind"),
+    [
+        ("install_csms_root", CSMS_ROOT_TYPE),
+        ("install_manufacturer_root", MANUFACTURER_ROOT_TYPE),
+    ],
+)
+def test_citrineos_install_hooks_send_a_throwaway_root(fake_curl, tmp_path, hook, kind):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    env = {**CIT_ENV, "TMPDIR": str(scratch)}
+    done, args = fake_curl(CSMS["citrineos"][1], hook, env)
+    assert done.returncode == 0, done.stderr
+    assert "/ocpp/2.0.1/certificates/installCertificate?" in _url(args)
+    body = _body(args)
+    assert set(body) == {"certificateType", "certificate"}
+    assert body["certificateType"] == kind
+    assert body["certificate"].startswith(CERTIFICATE_HEADER)
+    assert "PRIVATE" not in json.dumps(body)
+    assert len(body["certificate"]) <= 5500
+    assert list(scratch.iterdir()) == []
+
+
+def test_citrineos_install_hook_says_that_openssl_is_missing(tmp_path):
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("mktemp", "rm", "date", "tail"):
+        (tools / name).symlink_to(shutil.which(name))
+    done = subprocess.run(
+        [shutil.which("sh"), str(CSMS["citrineos"][1]), "install_csms_root"],
+        env={**CIT_ENV, "PATH": str(tools)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert done.returncode != 0
+    assert "openssl is not installed" in done.stderr

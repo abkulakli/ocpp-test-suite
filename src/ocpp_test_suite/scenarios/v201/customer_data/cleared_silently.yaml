@@ -1,0 +1,33 @@
+id: v201.customer_data.cleared_silently
+title: The central system has customer data cleared without a report
+ocpp: "2.0.1"
+spec_refs: [N10, N10.FR.08]
+summary: The CSMS asks to clear the data of one token without a report and answers the confirmation.
+tags: [remote, diagnostics]
+requires: [hooks.clear_customer, id_token.valid]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: CustomerInformation
+    reply:
+      status: Accepted
+  - trigger: clear_customer
+  - await: CustomerInformation
+    within: 30s
+    match:
+      report: false
+      clear: true
+      idToken:
+        idToken: "{{id_token.valid}}"
+      customerIdentifier:
+        $empty: true
+      customerCertificate:
+        $empty: true
+  - capture:
+      request_id: $.requestId
+  - send: NotifyCustomerInformation
+    payload:
+      requestId: "{{request_id}}"
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      data: "Customer data cleared."

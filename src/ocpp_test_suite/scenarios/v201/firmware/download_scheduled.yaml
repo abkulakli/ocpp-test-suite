@@ -1,0 +1,29 @@
+# Station setup assumed: it waits for the retrieve date before it downloads.
+id: v201.firmware.download_scheduled
+title: A firmware download that is put off to a later time
+ocpp: "2.0.1"
+spec_refs: [L01]
+summary: The CSMS sends UpdateFirmware with a retrieve date in the future and answers the report that the download is scheduled.
+tags: [remote, firmware]
+requires: [hooks.update_firmware_download_later]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: UpdateFirmware
+    reply:
+      status: Accepted
+  - trigger: update_firmware_download_later
+  - await: UpdateFirmware
+    within: 30s
+    match:
+      firmware:
+        location:
+          $not_empty: true
+        retrieveDateTime:
+          $future: true
+  - capture:
+      request_id: $.requestId
+  - send: FirmwareStatusNotification
+    payload:
+      status: DownloadScheduled
+      requestId: "{{request_id}}"
+  - send: Heartbeat

@@ -63,3 +63,17 @@ hooks:
   change_station_operative: nightly/hooks/citrineos.sh change_station_operative
   get_transaction_status: nightly/hooks/citrineos.sh get_transaction_status
   get_transaction_status_all: nightly/hooks/citrineos.sh get_transaction_status_all
+  update_firmware: nightly/hooks/citrineos.sh update_firmware
+  update_firmware_install_later: nightly/hooks/citrineos.sh update_firmware_install_later
+  update_firmware_download_later: nightly/hooks/citrineos.sh update_firmware_download_later
+  install_csms_root: nightly/hooks/citrineos.sh install_csms_root
+  install_manufacturer_root: nightly/hooks/citrineos.sh install_manufacturer_root
+  list_csms_root: nightly/hooks/citrineos.sh list_csms_root
+  list_manufacturer_root: nightly/hooks/citrineos.sh list_manufacturer_root
+  list_two_certificate_types: nightly/hooks/citrineos.sh list_two_certificate_types
+  list_all_certificates: nightly/hooks/citrineos.sh list_all_certificates
+  delete_certificate: nightly/hooks/citrineos.sh delete_certificate
+  report_customer: nightly/hooks/citrineos.sh report_customer
+  clear_customer: nightly/hooks/citrineos.sh clear_customer
+  clear_and_report_customer: nightly/hooks/citrineos.sh clear_and_report_customer
+  clear_and_report_customer_id: nightly/hooks/citrineos.sh clear_and_report_customer_id
