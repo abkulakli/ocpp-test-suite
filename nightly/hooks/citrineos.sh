@@ -100,7 +100,7 @@ case "$hook" in
     body=$(printf '{"type":"Immediate","evseId":%s}' "$evse") ;;
   set_network_profile)
     path=configuration/setNetworkProfile
-    body='{"configurationSlot":1,"connectionData":{"ocppVersion":"OCPP20","ocppTransport":"JSON","ocppCsmsUrl":"wss://csms.example.invalid/ocpp","messageTimeout":30,"securityProfile":1,"ocppInterface":"Wired0"}}' ;;
+    body='{"configurationSlot":1,"connectionData":{"ocppVersion":"OCPP20","ocppTransport":"JSON","ocppCsmsUrl":"wss://csms.example.invalid/ocpp","messageTimeout":30,"securityProfile":2,"ocppInterface":"Wired0"}}' ;;
   get_security_log)
     path=reporting/getLog
     body=$(printf '{"logType":"SecurityLog","requestId":%s,"log":{"remoteLocation":"ftp://upload.example.invalid/logs"}}' "$(date +%s)") ;;

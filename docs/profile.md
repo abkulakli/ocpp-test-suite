@@ -185,13 +185,13 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 
 | Hook | The CSMS should then send | Needed by (`v201.`) |
 | --- | --- | --- |
-| `get_variables_many` | One GetVariables that asks for both `HeartbeatInterval` of `OCPPCommCtrlr` and `Enabled` of `AuthCtrlr`, written like that; the station answers for these two only | `provisioning.get_variables_many` |
-| `set_variables_many` | One SetVariables that sets both `HeartbeatInterval` of `OCPPCommCtrlr` and `TxUpdatedInterval` of `SampledDataCtrlr`, written like that; the station answers for these two only | `provisioning.set_variables_many` |
+| `get_variables_many` | One GetVariables for exactly these two variables and no others: `HeartbeatInterval` of `OCPPCommCtrlr` and `Enabled` of `AuthCtrlr`. The suite compares names and capitalisation exactly, so write them as shown | `provisioning.get_variables_many` |
+| `set_variables_many` | One SetVariables for exactly these two variables and no others: `HeartbeatInterval` of `OCPPCommCtrlr` and `TxUpdatedInterval` of `SampledDataCtrlr`. The suite compares names and capitalisation exactly, so write them as shown | `provisioning.set_variables_many` |
 | `get_report_configuration` | GetBaseReport with `reportBase` `ConfigurationInventory` | `provisioning.report_configuration` |
 | `get_report_full` | GetBaseReport with `reportBase` `FullInventory` | `provisioning.report_full` |
 | `reset_evse_on_idle` | Reset of type `OnIdle` with `evseId` set to `OCPP_EVSE_ID` (`provisioning.reset_evse` also takes `Immediate`) | `provisioning.reset_evse`, `provisioning.reset_evse_waits` |
 | `reset_evse_immediate` | Reset of type `Immediate` with `evseId` set to `OCPP_EVSE_ID`, while a transaction runs | `provisioning.reset_evse_immediate` |
-| `set_network_profile` | SetNetworkProfile with `ocppVersion` `OCPP20` and `ocppTransport` `JSON`; use a URL that leads nowhere, such as a host under `.invalid` | `provisioning.network_profile`, `provisioning.network_profile_failed` |
+| `set_network_profile` | SetNetworkProfile with `ocppVersion` `OCPP20` and `ocppTransport` `JSON` | `provisioning.network_profile`, `provisioning.network_profile_failed` |
 | `get_security_log` | GetLog with `logType` `SecurityLog` and an upload location | `diagnostics.security_log` |
 | `trigger_meter_values` | TriggerMessage with `requestedMessage` `MeterValues` and `evse.id` set to `OCPP_EVSE_ID` | `remote_control.trigger_meter_values` |
 | `trigger_meter_values_all` | TriggerMessage with `requestedMessage` `MeterValues` and no `evse` | `remote_control.trigger_meter_values_all` |
@@ -206,7 +206,7 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `get_transaction_status` | GetTransactionStatus with `transactionId` set to `OCPP_TRANSACTION_ID`, also when the station has since stopped that transaction | `transactions.status_ongoing`, `transactions.status_ongoing_queued`, `transactions.status_ended_queued` |
 | `get_transaction_status_all` | GetTransactionStatus with no `transactionId` | `transactions.status_station`, `transactions.status_station_queued` |
 
-The station in these scenarios only answers as if it had stored the network profile. A real station would keep it, so send a slot and a URL that your test station can carry.
+In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
 Some hook names, `get_security_log` and `clear_cache` among them, are used for OCPP 1.6 and for OCPP 2.0.1, and your CSMS may need a different command for each. The suite does not tell a hook which version it runs. If one profile serves both versions, the command has to find the version out itself, for example by asking your CSMS about the station. Otherwise keep one profile for each version.
 

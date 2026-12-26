@@ -1,6 +1,6 @@
 # Station setup assumed: it can reset one EVSE without restarting as a whole.
 id: v201.provisioning.reset_evse
-title: The central system can reset one idle EVSE
+title: The central system can reset one EVSE that has no transaction
 ocpp: "2.0.1"
 spec_refs: [B11]
 summary: With no transaction running, the CSMS sends a Reset that names the EVSE and serves the station while that EVSE restarts and comes back.

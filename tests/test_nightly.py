@@ -311,7 +311,7 @@ def _url(args):
                     "ocppTransport": "JSON",
                     "ocppCsmsUrl": "wss://csms.example.invalid/ocpp",
                     "messageTimeout": 30,
-                    "securityProfile": 1,
+                    "securityProfile": 2,
                     "ocppInterface": "Wired0",
                 },
             },

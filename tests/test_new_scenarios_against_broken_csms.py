@@ -1374,6 +1374,7 @@ V201_HOOK_CASES += [
         ),
         ("network_profile", connection_data(ocppTransport="SOAP")),
         ("network_profile", connection_data(ocppVersion="OCPP16")),
+        ("network_profile", no_answer_after("status", "Accepted")),
         ("network_profile_failed", connection_data(ocppTransport="SOAP")),
         ("network_profile_failed", no_answer_after("status", "Failed")),
     )
@@ -1489,6 +1490,16 @@ V201_HOOK_CASES += [
         ("status_station", no_answer_after("messagesInQueue", False)),
     )
 ]
+
+
+async def test_a_csms_that_stops_serving_after_accepted_fails_at_the_heartbeat(tmp_path):
+    scenario = SCENARIOS["2.0.1"]["v201.provisioning.network_profile"]
+    csms = no_answer_after("status", "Accepted")
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail", result.reason
+    assert result.reason.startswith("Heartbeat was answered with CallError"), result.reason
 
 
 def own_call(action: str, hook: str, version: str = "v201") -> dict:

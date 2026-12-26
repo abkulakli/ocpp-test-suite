@@ -346,7 +346,7 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
                     "ocppTransport": param or "JSON",
                     "ocppCsmsUrl": "wss://csms.example.invalid/ocpp",
                     "messageTimeout": 30,
-                    "securityProfile": 1,
+                    "securityProfile": 2,
                     "ocppInterface": "Wired0",
                 },
             },
