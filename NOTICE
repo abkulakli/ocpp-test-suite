@@ -1,5 +1,5 @@
 ocpp-test-suite
-Copyright 2026 DDOSoft
+Copyright 2026 Ali Burak KULAKLI
 
 This product includes OCPP JSON schemas that originate from the Open Charge
 Alliance (OCA). The schemas, in src/ocpp_test_suite/schemas/, are copied from the
