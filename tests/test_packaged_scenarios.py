@@ -429,7 +429,27 @@ V201_SETTINGS_BATCH = [
     "v201.diagnostics.security_log",
 ]
 
+#: Triggered messages, availability of a connector and the station, and transaction status.
+V201_STATUS_BATCH = [
+    "v201.remote_control.trigger_meter_values",
+    "v201.remote_control.trigger_meter_values_all",
+    "v201.remote_control.trigger_transaction_event",
+    "v201.remote_control.trigger_transaction_event_all",
+    "v201.remote_control.trigger_log_status",
+    "v201.remote_control.trigger_firmware_status",
+    "v201.availability.connector_cycle",
+    "v201.availability.station_cycle",
+    "v201.availability.connector_busy",
+    "v201.availability.station_busy",
+    "v201.transactions.status_ongoing_queued",
+    "v201.transactions.status_ongoing",
+    "v201.transactions.status_ended_queued",
+    "v201.transactions.status_station_queued",
+    "v201.transactions.status_station",
+]
+
 V201_IDS = {
+    *V201_STATUS_BATCH,
     *V201_SETTINGS_BATCH,
     *V201_TRANSACTION_FLOWS,
     *V201_WIRE_BATCH,
@@ -502,6 +522,18 @@ V201_ONLY_HOOKS = {
     "reset_evse_immediate",
     "set_network_profile",
     "get_security_log",
+    "trigger_meter_values",
+    "trigger_meter_values_all",
+    "trigger_transaction_event",
+    "trigger_transaction_event_all",
+    "trigger_log_status",
+    "trigger_firmware_status",
+    "change_connector_inoperative",
+    "change_connector_operative",
+    "change_station_inoperative",
+    "change_station_operative",
+    "get_transaction_status",
+    "get_transaction_status_all",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -518,6 +550,7 @@ ONLY_IN_V201: set[str] = {
     *V201_WIRE_BATCH,
     *V201_HOOK_BATCH,
     *V201_SETTINGS_BATCH,
+    *V201_STATUS_BATCH,
 }
 
 
@@ -641,7 +674,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 88
+    assert len(ids) == len(set(ids)) == 103
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 

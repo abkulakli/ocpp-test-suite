@@ -193,6 +193,18 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `reset_evse_immediate` | Reset of type `Immediate` with `evseId` set to `OCPP_EVSE_ID`, while a transaction runs | `provisioning.reset_evse_immediate` |
 | `set_network_profile` | SetNetworkProfile with `ocppVersion` `OCPP20` and `ocppTransport` `JSON`; use a URL that leads nowhere, such as a host under `.invalid` | `provisioning.network_profile`, `provisioning.network_profile_failed` |
 | `get_security_log` | GetLog with `logType` `SecurityLog` and an upload location | `diagnostics.security_log` |
+| `trigger_meter_values` | TriggerMessage with `requestedMessage` `MeterValues` and `evse.id` set to `OCPP_EVSE_ID` | `remote_control.trigger_meter_values` |
+| `trigger_meter_values_all` | TriggerMessage with `requestedMessage` `MeterValues` and no `evse` | `remote_control.trigger_meter_values_all` |
+| `trigger_transaction_event` | TriggerMessage with `requestedMessage` `TransactionEvent` and `evse.id` set to `OCPP_EVSE_ID` | `remote_control.trigger_transaction_event` |
+| `trigger_transaction_event_all` | TriggerMessage with `requestedMessage` `TransactionEvent` and no `evse` | `remote_control.trigger_transaction_event_all` |
+| `trigger_log_status` | TriggerMessage with `requestedMessage` `LogStatusNotification` | `remote_control.trigger_log_status` |
+| `trigger_firmware_status` | TriggerMessage with `requestedMessage` `FirmwareStatusNotification` | `remote_control.trigger_firmware_status` |
+| `change_connector_inoperative` | ChangeAvailability with `operationalStatus` `Inoperative`, `evse.id` set to `OCPP_EVSE_ID` and `evse.connectorId` set to `OCPP_CONNECTOR_ID` | `availability.connector_cycle`, `availability.connector_busy` |
+| `change_connector_operative` | The same ChangeAvailability with `operationalStatus` `Operative` | `availability.connector_cycle`, `availability.connector_busy` |
+| `change_station_inoperative` | ChangeAvailability with `operationalStatus` `Inoperative` and no `evse` | `availability.station_cycle`, `availability.station_busy` |
+| `change_station_operative` | ChangeAvailability with `operationalStatus` `Operative` and no `evse` | `availability.station_cycle`, `availability.station_busy` |
+| `get_transaction_status` | GetTransactionStatus with `transactionId` set to `OCPP_TRANSACTION_ID`, also when the station has since stopped that transaction | `transactions.status_ongoing`, `transactions.status_ongoing_queued`, `transactions.status_ended_queued` |
+| `get_transaction_status_all` | GetTransactionStatus with no `transactionId` | `transactions.status_station`, `transactions.status_station_queued` |
 
 The station in these scenarios only answers as if it had stored the network profile. A real station would keep it, so send a slot and a URL that your test station can carry.
 

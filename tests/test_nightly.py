@@ -235,6 +235,39 @@ def _url(args):
             "configuration/triggerMessage",
             {"requestedMessage": "StatusNotification", "evse": {"id": 2, "connectorId": 3}},
         ),
+        *[
+            (
+                hook,
+                "configuration/triggerMessage",
+                {"requestedMessage": message, **where},
+            )
+            for hook, message, where in (
+                ("trigger_meter_values", "MeterValues", {"evse": {"id": 2}}),
+                ("trigger_meter_values_all", "MeterValues", {}),
+                ("trigger_transaction_event", "TransactionEvent", {"evse": {"id": 2}}),
+                ("trigger_transaction_event_all", "TransactionEvent", {}),
+                ("trigger_log_status", "LogStatusNotification", {}),
+                ("trigger_firmware_status", "FirmwareStatusNotification", {}),
+            )
+        ],
+        *[
+            (
+                f"change_{what}_{status.lower()}",
+                "configuration/changeAvailability",
+                {"operationalStatus": status, **where},
+            )
+            for what, where in (
+                ("connector", {"evse": {"id": 2, "connectorId": 3}}),
+                ("station", {}),
+            )
+            for status in ("Inoperative", "Operative")
+        ],
+        (
+            "get_transaction_status",
+            "transactions/getTransactionStatus",
+            {"transactionId": "tx-1"},
+        ),
+        ("get_transaction_status_all", "transactions/getTransactionStatus", {}),
         ("reset_evse_on_idle", "configuration/reset", {"type": "OnIdle", "evseId": 2}),
         ("reset_evse_immediate", "configuration/reset", {"type": "Immediate", "evseId": 2}),
         (

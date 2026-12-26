@@ -104,6 +104,42 @@ case "$hook" in
   get_security_log)
     path=reporting/getLog
     body=$(printf '{"logType":"SecurityLog","requestId":%s,"log":{"remoteLocation":"ftp://upload.example.invalid/logs"}}' "$(date +%s)") ;;
+  trigger_meter_values)
+    path=configuration/triggerMessage
+    body=$(printf '{"requestedMessage":"MeterValues","evse":{"id":%s}}' "$evse") ;;
+  trigger_meter_values_all)
+    path=configuration/triggerMessage
+    body='{"requestedMessage":"MeterValues"}' ;;
+  trigger_transaction_event)
+    path=configuration/triggerMessage
+    body=$(printf '{"requestedMessage":"TransactionEvent","evse":{"id":%s}}' "$evse") ;;
+  trigger_transaction_event_all)
+    path=configuration/triggerMessage
+    body='{"requestedMessage":"TransactionEvent"}' ;;
+  trigger_log_status)
+    path=configuration/triggerMessage
+    body='{"requestedMessage":"LogStatusNotification"}' ;;
+  trigger_firmware_status)
+    path=configuration/triggerMessage
+    body='{"requestedMessage":"FirmwareStatusNotification"}' ;;
+  change_connector_inoperative)
+    path=configuration/changeAvailability
+    body=$(printf '{"operationalStatus":"Inoperative","evse":{"id":%s,"connectorId":%s}}' "$evse" "$connector") ;;
+  change_connector_operative)
+    path=configuration/changeAvailability
+    body=$(printf '{"operationalStatus":"Operative","evse":{"id":%s,"connectorId":%s}}' "$evse" "$connector") ;;
+  change_station_inoperative)
+    path=configuration/changeAvailability
+    body='{"operationalStatus":"Inoperative"}' ;;
+  change_station_operative)
+    path=configuration/changeAvailability
+    body='{"operationalStatus":"Operative"}' ;;
+  get_transaction_status)
+    path=transactions/getTransactionStatus
+    body=$(printf '{"transactionId":"%s"}' "${OCPP_TRANSACTION_ID:?no transaction is running}") ;;
+  get_transaction_status_all)
+    path=transactions/getTransactionStatus
+    body='{}' ;;
   *)
     echo "citrineos.sh: unknown hook '$hook'" >&2
     exit 2 ;;

@@ -1,0 +1,42 @@
+id: v201.remote_control.trigger_meter_values_all
+title: A meter reading asked without naming an EVSE
+ocpp: "2.0.1"
+spec_refs: [F06, F06.FR.01]
+summary: The CSMS leaves the EVSE out of a TriggerMessage for MeterValues and answers the readings of the main meter and of the EVSE.
+tags: [remote_control, metering]
+requires: [hooks.trigger_meter_values_all]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: TriggerMessage
+    reply:
+      status: Accepted
+  - trigger: trigger_meter_values_all
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: MeterValues
+      evse:
+        $empty: true
+  # EVSE 0 is the station's main meter.
+  - send: MeterValues
+    payload:
+      evseId: 0
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 1500
+              context: Trigger
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+  - send: MeterValues
+    payload:
+      evseId: "{{profile.evse_id}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 1500
+              context: Trigger
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh

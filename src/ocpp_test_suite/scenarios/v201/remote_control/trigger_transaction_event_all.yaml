@@ -1,0 +1,79 @@
+id: v201.remote_control.trigger_transaction_event_all
+title: A transaction report asked without naming an EVSE
+ocpp: "2.0.1"
+spec_refs: [F06, F06.FR.01]
+summary: The CSMS leaves the EVSE out of a TriggerMessage for TransactionEvent and answers the event of the running session.
+tags: [remote_control, transaction]
+requires: [id_token.valid, hooks.trigger_transaction_event_all]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - set_reply: TriggerMessage
+    reply:
+      status: Accepted
+  - trigger: trigger_transaction_event_all
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: TransactionEvent
+      evse:
+        $empty: true
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Trigger
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 1200
+              context: Trigger
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  # The driver takes the cable out.
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}

@@ -319,7 +319,17 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
         reset = {"type": param.removeprefix("evse-") or "OnIdle"}
         if param.startswith("evse-"):
             reset["evseId"] = evse
+        # "all-<message>" triggers without an EVSE; "station-<status>" changes the whole station.
+        where = {"id": evse, "connectorId": connector}
+        trigger = {"requestedMessage": param or "StatusNotification", "evse": where}
+        if param.startswith("all-"):
+            trigger = {"requestedMessage": param.removeprefix("all-")}
+        availability = {"operationalStatus": param or "Operative", "evse": where}
+        if param.startswith("station-"):
+            availability = {"operationalStatus": param.removeprefix("station-")}
+        status_of = {} if param == "no-transaction" else {"transactionId": str(tx or "tx-unknown")}
         payloads = {
+            "GetTransactionStatus": status_of,
             "RequestStartTransaction": {
                 "idToken": {"idToken": token, "type": "ISO14443"},
                 "remoteStartId": 1,
@@ -340,14 +350,8 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
                     "ocppInterface": "Wired0",
                 },
             },
-            "TriggerMessage": {
-                "requestedMessage": param or "StatusNotification",
-                "evse": {"id": evse, "connectorId": connector},
-            },
-            "ChangeAvailability": {
-                "operationalStatus": param or "Operative",
-                "evse": {"id": evse, "connectorId": connector},
-            },
+            "TriggerMessage": trigger,
+            "ChangeAvailability": availability,
             "ClearCache": {},
             "UnlockConnector": {"evseId": evse, "connectorId": connector},
             "DataTransfer": _DATA_TRANSFER_CALL,

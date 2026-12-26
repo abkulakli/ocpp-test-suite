@@ -1390,6 +1390,107 @@ V201_HOOK_CASES += [
 ]
 
 
+def trigger_changed(change):
+    return call_changed("TriggerMessage", change)
+
+
+def on_an_evse(payload):
+    return {**payload, "evse": {"id": 1}}
+
+
+def asks_for_heartbeat(payload):
+    return {**payload, "requestedMessage": "Heartbeat"}
+
+
+def availability_changed(change):
+    return call_changed("ChangeAvailability", change)
+
+
+def whole_evse(payload):
+    return {**payload, "evse": without(payload["evse"], "connectorId")}
+
+
+def other_transaction(payload):
+    return {**payload, "transactionId": "some-other-transaction"}
+
+
+def status_request(change):
+    return call_changed("GetTransactionStatus", change)
+
+
+def with_a_transaction(payload):
+    return {**payload, "transactionId": "some-other-transaction"}
+
+
+def silent_on(action: str, when=lambda payload: True):
+    return broken(action, lambda r: None, when)
+
+
+V201_HOOK_CASES += [
+    (f"v201.remote_control.{name}", case)
+    for name, case in (
+        ("trigger_meter_values", trigger_changed(lambda p: without(p, "evse"))),
+        ("trigger_meter_values", silent_on("MeterValues")),
+        ("trigger_meter_values_all", trigger_changed(on_an_evse)),
+        ("trigger_meter_values_all", silent_on("MeterValues", lambda p: p["evseId"] == 0)),
+        ("trigger_transaction_event", trigger_changed(lambda p: without(p, "evse"))),
+        (
+            "trigger_transaction_event",
+            silent_on("TransactionEvent", event(triggerReason="Trigger")),
+        ),
+        ("trigger_transaction_event_all", trigger_changed(on_an_evse)),
+        (
+            "trigger_transaction_event_all",
+            silent_on("TransactionEvent", event(triggerReason="Trigger")),
+        ),
+        ("trigger_log_status", trigger_changed(asks_for_heartbeat)),
+        ("trigger_log_status", silent_on("LogStatusNotification")),
+        ("trigger_firmware_status", trigger_changed(asks_for_heartbeat)),
+        ("trigger_firmware_status", silent_on("FirmwareStatusNotification")),
+    )
+]
+V201_HOOK_CASES += [
+    (f"v201.availability.{name}", case)
+    for name, case in (
+        ("connector_cycle", availability_changed(whole_evse)),
+        (
+            "connector_cycle",
+            silent_on("StatusNotification", lambda p: p["connectorStatus"] == "Unavailable"),
+        ),
+        ("station_cycle", availability_changed(on_an_evse)),
+        (
+            "station_cycle",
+            silent_on("StatusNotification", lambda p: p["connectorStatus"] == "Unavailable"),
+        ),
+        ("connector_busy", availability_changed(whole_evse)),
+        ("connector_busy", no_answer_after("status", "Scheduled", "TransactionEvent")),
+        ("connector_busy", broken("TransactionEvent", lambda r: {}, event(eventType="Ended"))),
+        ("station_busy", availability_changed(on_an_evse)),
+        ("station_busy", no_answer_after("status", "Scheduled", "TransactionEvent")),
+        ("station_busy", broken("TransactionEvent", lambda r: {}, event(eventType="Ended"))),
+    )
+]
+V201_HOOK_CASES += [
+    (f"v201.transactions.{name}", case)
+    for name, case in (
+        ("status_ongoing_queued", status_request(other_transaction)),
+        ("status_ongoing_queued", silent_on("TransactionEvent", event(offline=True))),
+        ("status_ongoing", status_request(other_transaction)),
+        ("status_ongoing", no_answer_after("messagesInQueue", False, "TransactionEvent")),
+        ("status_ended_queued", status_request(other_transaction)),
+        ("status_ended_queued", silent_on("TransactionEvent", event(offline=True))),
+        (
+            "status_ended_queued",
+            broken("TransactionEvent", lambda r: INVALID_ANSWER, event(eventType="Ended")),
+        ),
+        ("status_station_queued", status_request(with_a_transaction)),
+        ("status_station_queued", silent_on("TransactionEvent", event(offline=True))),
+        ("status_station", status_request(with_a_transaction)),
+        ("status_station", no_answer_after("messagesInQueue", False)),
+    )
+]
+
+
 def own_call(action: str, hook: str, version: str = "v201") -> dict:
     """The payload the fake CSMS would send for ``hook``, for a call it makes by itself."""
     from acceptance.common import HOOKS
@@ -1413,6 +1514,34 @@ V201_OWN_CALLS = [
         ("network_profile_failed", "SetNetworkProfile", "set_network_profile"),
     )
 ] + [("v201.diagnostics.security_log", "GetLog", "get_security_log")]
+V201_OWN_CALLS += [
+    (f"v201.{name}", action, hook)
+    for name, action, hook in (
+        ("remote_control.trigger_meter_values", "TriggerMessage", "trigger_meter_values"),
+        ("remote_control.trigger_meter_values_all", "TriggerMessage", "trigger_meter_values_all"),
+        ("remote_control.trigger_transaction_event", "TriggerMessage", "trigger_transaction_event"),
+        (
+            "remote_control.trigger_transaction_event_all",
+            "TriggerMessage",
+            "trigger_transaction_event_all",
+        ),
+        ("remote_control.trigger_log_status", "TriggerMessage", "trigger_log_status"),
+        ("remote_control.trigger_firmware_status", "TriggerMessage", "trigger_firmware_status"),
+        ("availability.connector_cycle", "ChangeAvailability", "change_connector_inoperative"),
+        ("availability.station_cycle", "ChangeAvailability", "change_station_inoperative"),
+        ("availability.connector_busy", "ChangeAvailability", "change_connector_inoperative"),
+        ("availability.station_busy", "ChangeAvailability", "change_station_inoperative"),
+        ("transactions.status_ongoing_queued", "GetTransactionStatus", "get_transaction_status"),
+        ("transactions.status_ongoing", "GetTransactionStatus", "get_transaction_status"),
+        ("transactions.status_ended_queued", "GetTransactionStatus", "get_transaction_status"),
+        (
+            "transactions.status_station_queued",
+            "GetTransactionStatus",
+            "get_transaction_status_all",
+        ),
+        ("transactions.status_station", "GetTransactionStatus", "get_transaction_status_all"),
+    )
+]
 
 
 @pytest.mark.parametrize(("scenario_id", "action", "hook"), V201_OWN_CALLS)
@@ -1426,8 +1555,10 @@ async def test_a_call_the_csms_makes_at_connect_does_not_count_for_a_2_0_1_hook(
         station._csms_calls(action, payload)
 
     adapter = FakeAdapter(calls_at_connect)
+    hooks = {s.hook: "true" for s in scenario.steps if type(s).__name__ == "Trigger"}
+    assert hook in hooks
     result = await run_scenario(
-        scenario, adapter, spec("2.0.1"), profile(**{hook: "true"}), False, timing=FAST
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
     )
     assert adapter.calls(action, "from_csms") == 1
     assert result.status == "fail", result.reason
@@ -1561,6 +1692,14 @@ OTHER_PARAM = {
     "SummaryInventory": "FullInventory",
     "evse-OnIdle": "evse-Immediate",
     "evse-Immediate": "evse-OnIdle",
+    "all-MeterValues": "MeterValues",
+    "all-TransactionEvent": "TransactionEvent",
+    "TransactionEvent": "Heartbeat",
+    "LogStatusNotification": "Heartbeat",
+    "station-Inoperative": "station-Operative",
+    "station-Operative": "station-Inoperative",
+    "of-transaction": "no-transaction",
+    "no-transaction": "of-transaction",
 }
 
 

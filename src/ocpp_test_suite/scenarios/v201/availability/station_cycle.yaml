@@ -1,0 +1,33 @@
+id: v201.availability.station_cycle
+title: The whole station is taken out of service and back
+ocpp: "2.0.1"
+spec_refs: [G04]
+summary: The CSMS names no EVSE when it asks for Inoperative and then Operative, and answers the two status reports.
+tags: [availability, remote]
+requires: [hooks.change_station_inoperative, hooks.change_station_operative]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ChangeAvailability
+    reply:
+      status: Accepted
+  - trigger: change_station_inoperative
+  - await: ChangeAvailability
+    within: 30s
+    match:
+      operationalStatus: Inoperative
+      evse:
+        $empty: true
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Unavailable, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - set_reply: ChangeAvailability
+    reply:
+      status: Accepted
+  - trigger: change_station_operative
+  - await: ChangeAvailability
+    within: 30s
+    match:
+      operationalStatus: Operative
+      evse:
+        $empty: true
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
