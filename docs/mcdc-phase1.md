@@ -518,7 +518,7 @@ sides and exist for that purpose.
 | 89 | `self.plans_url` | test_cli_run::test_scenarios_run_in_sorted_order_one_station_at_a_time | test_cli_run::test_quota_keeps_finished_results | both values |
 | 89 | `self.plans_url not in (self.setup_error or "")` | test_reports::test_plans_link_not_repeated_when_the_message_has_it | test_cli_run::test_quota_keeps_finished_results | both values |
 | 89 | `self.setup_error` | test_cli_run::test_quota_keeps_finished_results | test_reports::test_plans_link_not_repeated_when_the_message_has_it | both values |
-| 95 | `frame.direction == "event"` | test_reports::test_terminal_statuses_and_footer_last | test_reports::test_terminal_events_are_shown | both values |
+| 95 | `frame.direction == "event"` | test_reports::test_terminal_statuses_and_totals_last | test_reports::test_terminal_events_are_shown | both values |
 | 96 | `frame.detail` | - | test_reports::test_terminal_events_are_shown | one value |
 | 97 | `frame.event` | test_reports::test_terminal_events_are_shown | test_reports::test_terminal_events_are_shown | both values |
 | 107 | `text` | test_cli_run::test_scenarios_run_in_sorted_order_one_station_at_a_time | test_cli_run::test_scenarios_run_in_sorted_order_one_station_at_a_time | both values |
@@ -530,7 +530,7 @@ sides and exist for that purpose.
 | Line | Condition | Red when pinned True | Red when pinned False | Status |
 | --- | --- | --- | --- | --- |
 | 39 | `res.spec_refs` | test_condition_pairs::test_the_failure_text_names_the_spec_refs_only_when_there_are_some | test_condition_pairs::test_the_failure_text_names_the_spec_refs_only_when_there_are_some | both values |
-| 41 | `res.frames` | - | test_reports::test_junit_counts_no_footer | one value |
+| 41 | `res.frames` | - | test_reports::test_junit_counts_and_no_links | one value |
 | 71 | `res.status == "fail"` | test_cli_run::test_setup_error_mid_run_keeps_results_and_writes_reports | test_condition_pairs::test_the_failure_text_names_the_spec_refs_only_when_there_are_some | both values |
 | 74 | `res.status == "skipped"` | test_cli_run::test_setup_error_mid_run_keeps_results_and_writes_reports | test_cli_run::test_quota_keeps_finished_results | both values |
 | 76 | `res.status == "warn"` | test_condition_pairs::test_a_warning_goes_to_junit_system_out_and_a_pass_does_not | test_condition_pairs::test_a_warning_goes_to_junit_system_out_and_a_pass_does_not | both values |
@@ -548,9 +548,9 @@ sides and exist for that purpose.
 
 | Line | Condition | Red when pinned True | Red when pinned False | Status |
 | --- | --- | --- | --- | --- |
-| 19 | `color` | test_reports::test_terminal_statuses_and_footer_last | test_reports::test_terminal_color_uses_ansi_only_when_asked | both values |
+| 19 | `color` | test_reports::test_terminal_statuses_and_totals_last | test_reports::test_terminal_color_uses_ansi_only_when_asked | both values |
 | 25 | `res.spec_refs` | test_condition_pairs::test_the_failure_text_names_the_spec_refs_only_when_there_are_some | test_condition_pairs::test_the_failure_text_names_the_spec_refs_only_when_there_are_some | both values |
-| 27 | `res.frames` | - | test_reports::test_terminal_statuses_and_footer_last | one value |
+| 27 | `res.frames` | - | test_reports::test_terminal_statuses_and_totals_last | one value |
 | 30 | `skipped` | test_reports::test_terminal_says_how_many_earlier_frames_are_not_shown | test_reports::test_terminal_says_how_many_earlier_frames_are_not_shown | both values |
 | 48 | `res.status == "fail"` | - | test_condition_pairs::test_the_failure_text_names_the_spec_refs_only_when_there_are_some | one value |
 | 50 | `res.status in ("warn", "skipped")` | test_reports::test_terminal_notes_list_only_warnings_and_skips_that_have_a_reason | test_reports::test_terminal_notes_list_only_warnings_and_skips_that_have_a_reason | both values |

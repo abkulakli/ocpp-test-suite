@@ -1,7 +1,6 @@
 """Self-contained HTML report: inline CSS, no scripts, no external assets.
 
-Filtering by status works with radio buttons and CSS only. The footer is the one external
-link on the page.
+Filtering by status works with radio buttons and CSS only. The page has no links.
 """
 
 from __future__ import annotations
@@ -14,7 +13,6 @@ from jinja2 import Environment, Template
 
 from ocpp_test_suite.executor import ScenarioResult
 from ocpp_test_suite.report._view import RunMeta, build_view
-from ocpp_test_suite.report.footer import FOOTER_TEXT, FOOTER_URL
 
 
 @cache
@@ -28,9 +26,7 @@ def _template() -> Template:
 
 
 def render_html(results: list[ScenarioResult], meta: RunMeta) -> str:
-    return _template().render(
-        view=build_view(results, meta), footer_text=FOOTER_TEXT, footer_url=FOOTER_URL
-    )
+    return _template().render(view=build_view(results, meta))
 
 
 def write_html(results: list[ScenarioResult], meta: RunMeta, path: str | Path) -> None:

@@ -1,6 +1,6 @@
 """JUnit XML report.
 
-JUnit output carries no footer and never names the default adapter's simulator. In the free
+JUnit output never names the default adapter's simulator. In the free
 text of reasons and of the setup error (never in ids or class names) a link to that
 simulator's domain is removed and its name is replaced before writing.
 """
