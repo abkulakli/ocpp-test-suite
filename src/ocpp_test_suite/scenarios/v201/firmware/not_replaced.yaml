@@ -53,8 +53,6 @@ steps:
       firmware:
         location:
           $not_empty: true
-  - capture:
-      second_request: $.requestId
   - send: Heartbeat
   - send: FirmwareStatusNotification
     payload:

@@ -410,6 +410,8 @@ def test_citrineos_hook_fails_on_an_http_error_and_on_an_empty_answer(fake_curl)
     assert done.returncode == 1
 
 
+#: In two pieces, so that the guard against committed certificates does not match this file.
+CERTIFICATE_HEADER = "-----BEGIN " + "CERTIFICATE-----"
 FIRMWARE_HOOKS = (
     "update_firmware",
     "update_firmware_install_later",
@@ -423,8 +425,10 @@ def _seconds_ahead(stamp: str) -> float:
 
 @pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl is not installed")
 @pytest.mark.parametrize("hook", FIRMWARE_HOOKS)
-def test_citrineos_firmware_hooks_send_a_signed_update(fake_curl, hook):
-    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+def test_citrineos_firmware_hooks_send_a_signed_update(fake_curl, tmp_path, hook):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    done, args = fake_curl(CSMS["citrineos"][1], hook, {**CIT_ENV, "TMPDIR": str(scratch)})
     assert done.returncode == 0, done.stderr
     assert _url(args).startswith(
         "http://127.0.0.1:18080/ocpp/2.0.1/configuration/updateFirmware?"
@@ -433,7 +437,8 @@ def test_citrineos_firmware_hooks_send_a_signed_update(fake_curl, hook):
     assert body["requestId"] > 0
     firmware = body["firmware"]
     assert firmware["location"].startswith("https://download.example.invalid/")
-    assert firmware["signingCertificate"].startswith("-----BEGIN ")
+    assert firmware["signingCertificate"].startswith(CERTIFICATE_HEADER)
+    assert "PRIVATE" not in json.dumps(body)
     assert 0 < len(firmware["signature"]) <= 800
     retrieve = _seconds_ahead(firmware["retrieveDateTime"])
     if hook == "update_firmware_download_later":
@@ -444,6 +449,7 @@ def test_citrineos_firmware_hooks_send_a_signed_update(fake_curl, hook):
         assert _seconds_ahead(firmware["installDateTime"]) > 60
     else:
         assert "installDateTime" not in firmware
+    assert list(scratch.iterdir()) == []
 
 
 def test_citrineos_firmware_hook_says_that_openssl_is_missing(tmp_path):
@@ -867,7 +873,8 @@ def test_citrineos_install_hooks_send_a_throwaway_root(fake_curl, tmp_path, hook
     body = _body(args)
     assert set(body) == {"certificateType", "certificate"}
     assert body["certificateType"] == kind
-    assert body["certificate"].startswith("-----BEGIN ")
+    assert body["certificate"].startswith(CERTIFICATE_HEADER)
+    assert "PRIVATE" not in json.dumps(body)
     assert len(body["certificate"]) <= 5500
     assert list(scratch.iterdir()) == []
 

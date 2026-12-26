@@ -19,6 +19,10 @@ steps:
       firmware:
         location:
           $not_empty: true
+        signingCertificate:
+          $not_empty: true
+        signature:
+          $not_empty: true
   - capture:
       first_request: $.requestId
   - send: FirmwareStatusNotification

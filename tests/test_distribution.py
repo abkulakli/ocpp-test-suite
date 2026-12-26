@@ -208,6 +208,8 @@ def test_no_endorsement_words(path):
     text = path.read_text(encoding="utf-8")
     text = _without_generated_block(text)
     text = text.replace("ca-certificates", "")  # the Debian package name the Dockerfile installs
+    # Names of OCPP itself, which a hook author has to read as they are spelled.
+    text = text.replace("GetInstalledCertificateIds", "").replace("certificateType", "")
     if path.name == "README.md":
         text = text.replace(DISCLAIMER.split(" Passing")[0], "").replace(
             "Passing these checks is not certification of any kind.", ""

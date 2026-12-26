@@ -1067,3 +1067,18 @@ def test_the_coverage_docs_say_a_requirement_needs_the_csms_side_checked():
         assert rule in " ".join(header.replace("# ", " ").split()), name
     guide = (repo / "docs" / "writing-scenarios.md").read_text(encoding="utf-8")
     assert "only when the scenario checks the CSMS's behavior" in " ".join(guide.split())
+
+
+def test_one_station_reports_each_certificate_under_one_type(v201):
+    """The certificate scenarios run against one station, so a serial number or a hash that
+    stands for one type must not stand for another in a later scenario."""
+    types: dict[str, set[str]] = {}
+    for s in v201:
+        for step in s.steps:
+            reply = getattr(step, "reply", None) or {}
+            for entry in reply.get("certificateHashDataChain", []):
+                data = entry["certificateHashData"]
+                for field in ("serialNumber", "issuerNameHash", "issuerKeyHash"):
+                    types.setdefault(data[field], set()).add(entry["certificateType"])
+    assert types
+    assert {value: found for value, found in types.items() if len(found) > 1} == {}

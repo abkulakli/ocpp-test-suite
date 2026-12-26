@@ -1520,8 +1520,8 @@ def update_changed(**changes):
     )
 
 
-def second_update_changed(**changes):
-    """Only the second UpdateFirmware of a scenario is changed."""
+def nth_update_changed(number: int, **changes):
+    """Only the ``number``th UpdateFirmware of a scenario is changed."""
 
     async def script(station):
         correct = station._csms_calls
@@ -1531,7 +1531,7 @@ def second_update_changed(**changes):
             nonlocal sent
             if action == "UpdateFirmware":
                 sent += 1
-                if sent == 2:
+                if sent == number:
                     payload = {**payload, "firmware": {**payload["firmware"], **changes}}
             correct(action, payload)
 
@@ -1553,9 +1553,6 @@ PAST = "2020-01-01T00:00:00.000Z"
 V201_HOOK_CASES += [
     (f"v201.firmware.{name}", case)
     for name, case in (
-        ("installed", update_changed(location="")),
-        ("installed", update_changed(signingCertificate="")),
-        ("installed", update_changed(signature="")),
         ("installed", silent_on_firmware("SignatureVerified")),
         ("installed", silent_on_firmware("Installed")),
         ("installed", silent_on_security_event("FirmwareUpdated")),
@@ -1566,43 +1563,80 @@ V201_HOOK_CASES += [
             ),
         ),
         ("install_scheduled", update_changed(installDateTime=PAST)),
-        ("install_scheduled", update_changed(signature="")),
         ("install_scheduled", silent_on_firmware("InstallScheduled")),
         ("download_scheduled", update_changed(retrieveDateTime=PAST)),
-        ("download_scheduled", update_changed(location="")),
         ("download_scheduled", silent_on_firmware("DownloadScheduled")),
-        ("certificate_revoked", update_changed(signingCertificate="")),
         ("certificate_revoked", no_answer_after("status", "RevokedCertificate")),
-        ("certificate_invalid", update_changed(signingCertificate="")),
         (
             "certificate_invalid",
             silent_on_security_event("InvalidFirmwareSigningCertificate"),
         ),
         ("certificate_invalid", no_answer_after("status", "InvalidCertificate")),
-        ("signature_invalid", update_changed(signature="")),
         ("signature_invalid", silent_on_firmware("InvalidSignature")),
         ("signature_invalid", silent_on_security_event("InvalidFirmwareSignature")),
-        ("download_failed", update_changed(location="")),
         ("download_failed", silent_on_firmware("DownloadFailed")),
-        ("verification_failed", update_changed(signature="")),
         ("verification_failed", silent_on_firmware("InstallVerificationFailed")),
-        ("installation_failed", update_changed(signature="")),
         ("installation_failed", silent_on_firmware("InstallationFailed")),
-        ("replaced", second_update_changed(signature="")),
         ("replaced", silent_on_firmware("DownloadFailed")),
         ("replaced", silent_on_firmware("Installed")),
-        ("not_replaced", second_update_changed(location="")),
         ("not_replaced", no_answer_after("status", "Rejected")),
         ("not_replaced", silent_on_firmware("Installed")),
-        ("waits_for_transaction", update_changed(signature="")),
         ("waits_for_transaction", silent_on_firmware("InstallScheduled")),
         (
             "waits_for_transaction",
             broken("TransactionEvent", lambda r: {}, event(eventType="Ended")),
         ),
+        (
+            "waits_for_transaction",
+            broken(
+                "TransactionEvent", lambda r: INVALID_ANSWER, event(triggerReason="Authorized")
+            ),
+        ),
         ("waits_for_transaction", silent_on_firmware("Installed")),
     )
 ]
+
+
+SIGNED_FIELDS = ("location", "signingCertificate", "signature")
+CERTIFICATE_FIELDS = ("location", "signingCertificate")
+
+#: The ``firmware`` fields each scenario asks for, one entry per UpdateFirmware it awaits.
+FIRMWARE_FIELDS = {
+    "installed": (SIGNED_FIELDS,),
+    "install_scheduled": ((*SIGNED_FIELDS, "installDateTime"),),
+    "download_scheduled": (("location", "retrieveDateTime"),),
+    "certificate_revoked": (CERTIFICATE_FIELDS,),
+    "certificate_invalid": (CERTIFICATE_FIELDS,),
+    "signature_invalid": (SIGNED_FIELDS,),
+    "download_failed": (("location",),),
+    "verification_failed": (SIGNED_FIELDS,),
+    "installation_failed": (SIGNED_FIELDS,),
+    "replaced": (SIGNED_FIELDS, SIGNED_FIELDS),
+    "not_replaced": (SIGNED_FIELDS, ("location",)),
+    "waits_for_transaction": (SIGNED_FIELDS,),
+}
+
+V201_HOOK_CASES += [
+    (f"v201.firmware.{name}", nth_update_changed(number, **{field: ""}))
+    for name, awaits in FIRMWARE_FIELDS.items()
+    for number, fields in enumerate(awaits, start=1)
+    for field in fields
+]
+
+
+def test_the_firmware_field_table_is_what_the_scenarios_ask_for():
+    asked = {
+        scenario_id.removeprefix("v201.firmware."): tuple(
+            set(step.match["firmware"])
+            for step in scenario.steps
+            if isinstance(step, Await) and step.action == "UpdateFirmware"
+        )
+        for scenario_id, scenario in SCENARIOS["2.0.1"].items()
+        if scenario_id.startswith("v201.firmware.")
+    }
+    assert asked == {
+        name: tuple(set(fields) for fields in awaits) for name, awaits in FIRMWARE_FIELDS.items()
+    }
 
 
 # -- certificates and customer data --------------------------------------------------------

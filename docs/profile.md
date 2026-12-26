@@ -210,10 +210,10 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `update_firmware_download_later` | UpdateFirmware with a `location` and a `retrieveDateTime` in the future; an `installDateTime`, if there is one, must not be earlier than that | `firmware.download_scheduled` |
 | `install_csms_root` | InstallCertificate for the type `CSMSRootCertificate`, with a certificate | `certificates.install_csms_root`, `certificates.install_failed` |
 | `install_manufacturer_root` (name also used by OCPP 1.6) | InstallCertificate for the type `ManufacturerRootCertificate`, with a certificate | `certificates.install_manufacturer_root` |
-| `list_csms_root` | The request for the installed certificates, for the type `CSMSRootCertificate` only | `certificates.list_csms_root`, `certificates.list_none_found` |
-| `list_manufacturer_root` | The request for the installed certificates, for the type `ManufacturerRootCertificate` only | `certificates.list_manufacturer_root`, `certificates.delete`, `certificates.delete_failed` |
-| `list_two_certificate_types` | One request for the installed certificates that names `CSMSRootCertificate` and `ManufacturerRootCertificate` | `certificates.list_two_types` |
-| `list_all_certificates` | The request for the installed certificates with no type, or one that names all five types | `certificates.list_all` |
+| `list_csms_root` | GetInstalledCertificateIds with `certificateType` naming `CSMSRootCertificate` only | `certificates.list_csms_root`, `certificates.list_none_found` |
+| `list_manufacturer_root` | GetInstalledCertificateIds with `certificateType` naming `ManufacturerRootCertificate` only | `certificates.list_manufacturer_root`, `certificates.delete`, `certificates.delete_failed` |
+| `list_two_certificate_types` | One GetInstalledCertificateIds whose `certificateType` names `CSMSRootCertificate` and `ManufacturerRootCertificate` | `certificates.list_two_types` |
+| `list_all_certificates` | GetInstalledCertificateIds with no `certificateType`, or one that names all five types | `certificates.list_all` |
 | `delete_certificate` (name also used by OCPP 1.6) | DeleteCertificate with the hash data of one of the two [reported certificates](#certificates-in-ocpp-201) | `certificates.delete`, `certificates.delete_failed` |
 | `report_customer` | CustomerInformation with `report` `true`, `clear` `false`, the token in `OCPP_ID_TOKEN` as `idToken`, and no `customerIdentifier` or `customerCertificate` | `customer_data.reported`, `customer_data.nothing_to_report`, `customer_data.refused` |
 | `clear_and_report_customer` | CustomerInformation with `report` `true`, `clear` `true`, the token in `OCPP_ID_TOKEN` as `idToken`, and no `customerIdentifier` or `customerCertificate` | `customer_data.cleared_and_reported`, `customer_data.nothing_to_clear` |
@@ -255,9 +255,9 @@ Ask for the manufacturer roots only in `get_installed_certificates`. A request f
 
 ### Firmware updates in OCPP 2.0.1
 
-The `v201.firmware.` scenarios follow the signed update of use case L01. The simulator does no cryptography: it reads no certificate, verifies no signature and downloads nothing. The certificate and the signature your CSMS sends can be made for the test, over any stand-in file. Every scenario that has the station judge the signature checks that both fields are filled in. `firmware.certificate_revoked` and `firmware.certificate_invalid` check the certificate only, because the station refuses the request before it looks at a signature. A CSMS that only sends unsigned updates fails all of these. `firmware.download_failed` and `firmware.download_scheduled` check neither.
+The `v201.firmware.` scenarios follow the signed update of use case L01. The simulator does no cryptography: it reads no certificate, verifies no signature and downloads nothing. The certificate and the signature your CSMS sends can be made for the test, over any stand-in file. Every scenario that has the station judge the signature checks that both fields are filled in. `firmware.certificate_revoked` and `firmware.certificate_invalid` check the certificate only, because the station refuses the request before it looks at a signature. A request with neither a certificate nor a signature fails all of these scenarios, the two certificate ones included. A request with a certificate and no signature passes those two and fails the ones that judge the signature. `firmware.download_failed` and `firmware.download_scheduled` check neither.
 
-A date "in the future" is compared with the clock of the machine that runs the suite. Give it a few minutes, so that a difference between the two clocks does not matter. The two scenarios with a later date end once the station has reported that it waits. They leave an update open on the CSMS, so a CSMS that refuses a new update while one is pending can fail later firmware scenarios for that station.
+A date "in the future" is compared with the clock of the machine that runs the suite. Give it a few minutes, so that a difference between the two clocks does not matter. The two scenarios with a later date end once the station has reported that it waits. They leave an update open on the CSMS, so a CSMS that refuses a new update while one is pending can fail later firmware scenarios for that station. For such a CSMS, keep `update_firmware_install_later` and `update_firmware_download_later` out of the main profile. Run `firmware.install_scheduled` and `firmware.download_scheduled` from a second profile that has them, after everything else or under another station id (`--cp-id`).
 
 `firmware.replaced` and `firmware.not_replaced` run `update_firmware` twice, a little over a second apart, and need a CSMS that sends a second UpdateFirmware while the first is still running. Give the two requests different `requestId`s.
 
@@ -269,7 +269,7 @@ The `v201.certificates.` scenarios follow use cases M03 to M05. The simulator do
 
 The scenarios that install or list certificates wait two seconds after registration before they run the hook. A request your CSMS makes by itself after registration then does not stand in for the one of the hook.
 
-A list request is checked for the types it has to name. The suite cannot check that it names no further type, so a hook that asks for more than the one in the table also passes.
+A GetInstalledCertificateIds is checked for the types its `certificateType` has to name. The suite cannot check that it names no further type, so a hook that asks for more than the one in the table also passes.
 
 In `certificates.delete` and `certificates.delete_failed` the station answers `NotFound` until the hook `list_manufacturer_root` is about to run. From then on it reports these two:
 

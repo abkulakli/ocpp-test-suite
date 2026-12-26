@@ -218,6 +218,7 @@ hooks:
   # Customer data: use a test token. The identifier below is invented.
   report_customer: >-
     curl -fsS -X POST "https://csms.example.com/admin/customer-information?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN&report=true&clear=false"
+  # Clearing may remove id_tokens.valid from your CSMS: see docs/profile.md.
   clear_customer: >-
     curl -fsS -X POST "https://csms.example.com/admin/customer-information?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN&report=false&clear=true"
   clear_and_report_customer: >-
