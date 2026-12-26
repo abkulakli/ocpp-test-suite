@@ -80,13 +80,14 @@ def test_readme_follows_the_section_plan():
 
 
 def test_readme_intro_is_simulator_neutral():
-    """Any simulator works; SimItNow is named only as the adapter that ships today."""
+    """Any simulator works; the two that ship an adapter are named once each, side by side."""
     intro = README.split("## Quickstart")[0]
     assert "any simulator" in intro
     assert "adapter" in intro
     assert "default simulator" not in intro.lower()
     assert "Two adapters ship with the suite today" in intro
     assert intro.count("SimItNow") == 1
+    assert intro.count("ocpp-cp-simulator") == 1
 
 
 def test_readme_names_simitnow_only_where_setup_needs_it():
@@ -95,6 +96,31 @@ def test_readme_names_simitnow_only_where_setup_needs_it():
     named = [s.splitlines()[0] for s in sections[1:] if "SimItNow" in s or "simitnow.com" in s]
     assert named == ["Quickstart", "Reaching your CSMS"]
     assert README.count("](https://www.simitnow.com") == 1, "one sign-up link, in the Quickstart"
+
+
+SIMULATORS = {
+    "ocpp-cp-simulator": "https://github.com/shiv3/ocpp-cp-simulator",
+    "simitnow": "https://www.simitnow.com",
+}
+
+
+def test_the_quickstart_table_gives_each_simulator_a_link_and_its_flag():
+    quickstart = README.split("## Quickstart")[1].split("\n### ")[0]
+    rows = [line for line in quickstart.splitlines() if line.startswith("| [")]
+    assert len(rows) == len(SIMULATORS)
+    for row, (name, link) in zip(rows, SIMULATORS.items(), strict=True):
+        assert f"]({link})" in row
+        assert f"`--simulator {name}`" in row
+
+
+def test_every_quickstart_route_has_one_example_per_simulator():
+    """No route may work for one simulator only, and none may rely on the unstated choice."""
+    quickstart = README.split("## Quickstart")[1].split("\n## ")[0]
+    for route in ("### pip", "### Docker", "### GitHub Action"):
+        section = quickstart.split(route)[1].split("\n### ")[0]
+        examples = re.findall(r"```(?:bash|yaml)\n(.*?)```", section, flags=re.S)
+        named = [n for e in examples for n in re.findall(r"simulator:? (\S+)", e)]
+        assert named == list(SIMULATORS), route
 
 
 def test_quickstart_has_the_three_routes_and_the_key():
