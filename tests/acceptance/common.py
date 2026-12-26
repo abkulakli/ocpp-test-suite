@@ -13,7 +13,6 @@ from fake_adapter import FakeAdapter
 HOOKS_DIR = Path(__file__).parent / "hooks"
 CSMS_URL = "wss://csms.example.test/ocpp"
 CP_ID = "TEST01"
-FOOTER_URL = "https://www.simitnow.com/?utm_source=ocpp-test-suite&utm_medium=report"
 OCPP = {"v16": "1.6", "v201": "2.0.1", "v21": "2.1"}
 
 #: hook name -> (fake CSMS action, parameter). The packaged scenarios use these names.

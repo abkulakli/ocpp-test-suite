@@ -4,7 +4,7 @@ Run YAML test scenarios against your OCPP 1.6, 2.0.1 or 2.1 central system (CSMS
 
 The suite does not simulate a charge point itself. It tells a simulator what to do (connect, send this message, answer that call) and reads back every frame the simulator saw, in both directions. Every check, schema validation included, runs on that frame log, so a verdict reads the same whichever simulator produced it.
 
-The suite works with any simulator that has an adapter. An adapter is a small Python class, and [the guide](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) shows how to write one. Two adapters ship with the suite today: one for the hosted SimItNow simulator, which `ocpp-test` uses unless `--simulator` names another, and one for the open-source [ocpp-cp-simulator](https://github.com/shiv3/ocpp-cp-simulator), which runs on your own machine.
+The suite works with any simulator that has an adapter. An adapter is a small Python class, and [the guide](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) shows how to write one. Two adapters ship with the suite today: one for ocpp-cp-simulator, which runs on your own machine, and one for SimItNow, which is hosted. The [Quickstart](#quickstart) shows both.
 
 Today there are 92 scenarios for OCPP 1.6, 103 for OCPP 2.0.1 and 35 for OCPP 2.1. All three versions cover registration, heartbeat, status notifications (including every connector state and a fault), authorization, valid and invalid transactions, meter values, remote start and stop, reset, unlock, availability, reservations (1.6), configuration (1.6) and variables (2.0.1 and 2.1), data transfer in both directions, diagnostics and firmware status, trigger message, and protocol-level cases: an unknown action, an unknown message type, an unsolicited answer, a malformed frame, and a reconnect. OCPP 1.6 also covers sessions where the cable or the token comes first, a token with no cable after it, a cable pulled on the vehicle side, a StartTransaction for a blocked token with no Authorize before it, expired and blocked tokens, a connector lock failure, a stop after a power loss, and transactions started or completed offline. For 1.6 it also covers remote starts with the cable in, coming later or never coming, an unlock during a transaction, a reservation that its driver uses, a successful and a failed diagnostics upload, a reboot after a reset, and a station that answers a CSMS request with a refusal (remote start and stop, unlock, configuration, local list, reservation). OCPP 1.6 further covers reading all settings or a named one, unlocking a connector the station does not have, full and differential local list updates (a full one also answered with not supported or failed), a firmware update that installs, fails to download or fails to install, and trigger message for five kinds of message, with one refused. For 1.6 reservations it also covers one that expires, one for connector 0, one that is cancelled or whose cancellation the station refuses, and one used by another member of a parent id group. For 1.6 smart charging it covers setting a default profile, a profile for a running transaction and a profile sent with a remote start, and clearing a default profile. From the 1.6 security extension it covers installing a manufacturer root and a central system root (one also refused by the station), deleting a certificate the station reported, uploading the security log, and a signed firmware update that installs or fails on its signature. The simulator does no cryptography, so these scenarios check the messages and no signature. For 2.0.1 it also covers the ways a transaction can start (token with no cable or before it, signed meter data, power path, energy, parking bay) and stop (local stop, unplug at either end, refused token, suspended or departed vehicle, connection timeout), an unplug the transaction survives, and sequence numbers that start over. 2.0.1 further covers expired and blocked tokens, a blocked token that is first seen on the start of a transaction, a second token of the same group stopping a transaction, a master pass stopping one transaction or two, clock-aligned and sampled meter values (also signed ones, whose signature the CSMS is not asked to verify), a connector lock failure and requests that carry unknown customData. For 2.0.1 it further covers remote starts where the station authorizes the token first, where the cable comes later or never comes, a reset that waits for the running transaction, an EVSE taken out of service while it is charging, a status report asked for one connector in use, a log upload that a second request replaces, and a station that refuses ClearCache, GetLog or TriggerMessage. 2.0.1 also covers reading and changing several variables in one request, configuration, full and summary reports sent in parts, a reset of one EVSE (idle, waiting for its transaction, or at once), a network profile the station stores or fails to store, and an upload of the security log. It also covers trigger messages for meter values, transaction events, the log upload state and the firmware state, taking a connector or the whole station out of service and back (also while charging), and asking for the status of one transaction or of all waiting messages, including after an outage. Each of the 35 OCPP 2.1 scenarios is the twin of a 2.0.1 one: it checks behavior 2.1 shares with 2.0.1, against the 2.1 message schemas. The 68 scenarios added for 2.0.1 have no 2.1 twin yet. What is new in 2.1 (bidirectional power transfer, DER control, battery swapping, the new tariff messages) has no scenario yet. `ocpp-test list --ocpp 1.6` shows the OCPP 1.6 scenarios; use `--ocpp 2.0.1` or `--ocpp 2.1` for the others.
 
@@ -12,11 +12,18 @@ Today there are 92 scenarios for OCPP 1.6, 103 for OCPP 2.0.1 and 35 for OCPP 2.
 
 You need three things:
 
-1. A simulator. The adapter that ships with the suite drives SimItNow: sign up at [simitnow.com](https://www.simitnow.com) for an API key, then put the key in your environment: `export SIMITNOW_API_KEY=...`. The key is read from the environment only, never from a file or a flag. For another simulator, see [Using another simulator](#using-another-simulator).
+1. A simulator. Two work out of the box (table below). For any other, see [Using another simulator](#using-another-simulator).
 2. A CSMS your simulator can reach (see [below](#reaching-your-csms)).
 3. A charge point id the CSMS will accept, for example `TEST01`.
 
-Then pick one of three routes.
+| Simulator | Where it runs | What it needs | Option |
+| --- | --- | --- | --- |
+| [ocpp-cp-simulator](https://github.com/shiv3/ocpp-cp-simulator) | Your machine or network | Docker, for its daemon. No account. | `--simulator ocpp-cp-simulator` |
+| [SimItNow](https://www.simitnow.com) | Hosted | An account and an API key in `SIMITNOW_API_KEY` | `--simulator simitnow` |
+
+Name the simulator in every command, as the examples do. Without the option, `ocpp-test` picks `simitnow`. The API key is read from the environment only, never from a file or a flag.
+
+Then pick one of three routes. Each shows both simulators.
 
 ### pip
 
@@ -32,10 +39,19 @@ Neither tool installed? On Debian and Ubuntu, `sudo apt install pipx` gets you p
 
 If your shell cannot find `ocpp-test` afterwards, run `pipx ensurepath` (or `uv tool update-shell` for uv) and open a new terminal.
 
-Then run it:
+Then run it. With ocpp-cp-simulator, start its daemon first; this example tests a CSMS on port 8080 of the same machine:
 
 ```bash
-ocpp-test run --csms-url wss://csms.example.com/ocpp --cp-id TEST01 --ocpp 1.6
+docker run -d --name ocpp-cp-sim --add-host host.docker.internal:host-gateway \
+  -p 127.0.0.1:9700:9700 ghcr.io/shiv3/ocpp-cp-simulator:latest
+ocpp-test run --simulator ocpp-cp-simulator --csms-url ws://host.docker.internal:8080/ocpp --cp-id TEST01 --ocpp 1.6
+```
+
+With SimItNow:
+
+```bash
+export SIMITNOW_API_KEY=...
+ocpp-test run --simulator simitnow --csms-url wss://csms.example.com/ocpp --cp-id TEST01 --ocpp 1.6
 ```
 
 Two install errors have a quick fix:
@@ -49,27 +65,68 @@ The command line runs on Linux and macOS. Profile hooks run through `sh -c` and 
 
 ### Docker
 
+With ocpp-cp-simulator, put the daemon, the suite and your CSMS on one Docker network. Here the CSMS container is called `my-csms`:
+
+```bash
+docker network create ocpp
+docker network connect ocpp my-csms
+docker run -d --name ocpp-cp-sim --network ocpp ghcr.io/shiv3/ocpp-cp-simulator:latest
+docker run --rm --network ocpp --user "$(id -u):$(id -g)" \
+  -e OCPP_CP_SIMULATOR_URL=http://ocpp-cp-sim:9700 -v "$PWD:/work" \
+  ghcr.io/abkulakli/ocpp-test-suite:1 \
+  run --simulator ocpp-cp-simulator --csms-url ws://my-csms:8080/ocpp --cp-id TEST01 --ocpp 1.6 --junit junit.xml
+```
+
+With SimItNow:
+
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" -e SIMITNOW_API_KEY -v "$PWD:/work" \
   ghcr.io/abkulakli/ocpp-test-suite:1 \
-  run --csms-url wss://csms.example.com/ocpp --cp-id TEST01 --ocpp 1.6 --junit junit.xml
+  run --simulator simitnow --csms-url wss://csms.example.com/ocpp --cp-id TEST01 --ocpp 1.6 --junit junit.xml
 ```
 
 The container works in `/work`, so a profile file and the reports live in your current directory. Passing `--user` lets the container write there.
 
 ### GitHub Action
 
+With ocpp-cp-simulator, run the daemon as a service container of the job:
+
 ```yaml
-- uses: abkulakli/ocpp-test-suite@v1
-  with:
-    csms-url: wss://csms.example.com/ocpp
-    cp-id: TEST01
-    ocpp: "1.6"
-  env:
-    SIMITNOW_API_KEY: ${{ secrets.SIMITNOW_API_KEY }}
+jobs:
+  ocpp:
+    runs-on: ubuntu-latest
+    services:
+      ocpp-cp-sim:
+        image: ghcr.io/shiv3/ocpp-cp-simulator:latest
+    steps:
+      - uses: abkulakli/ocpp-test-suite@v1
+        with:
+          simulator: ocpp-cp-simulator
+          csms-url: wss://csms.example.com/ocpp
+          cp-id: TEST01
+          ocpp: "1.6"
+        env:
+          OCPP_CP_SIMULATOR_URL: http://ocpp-cp-sim:9700
 ```
 
-To use a `profile:` input, add an `actions/checkout` step first so the file is in the workspace. The action writes `ocpp-test-results/junit.xml` and `ocpp-test-results/report.html`. [examples/github-workflow.yml](https://github.com/abkulakli/ocpp-test-suite/blob/main/examples/github-workflow.yml) is a complete workflow that runs all three OCPP versions and uploads the reports. Inputs: `csms-url`, `cp-id`, `ocpp`, `simulator`, `profile`, `select`, `tag`, `lenient`, `security-profile`, `junit` and `html`. Secrets are environment variables, never inputs. The Action runs as root, so the report files it writes belong to root; a later cleanup or cache step may need `sudo` to touch them.
+With SimItNow:
+
+```yaml
+jobs:
+  ocpp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: abkulakli/ocpp-test-suite@v1
+        with:
+          simulator: simitnow
+          csms-url: wss://csms.example.com/ocpp
+          cp-id: TEST01
+          ocpp: "1.6"
+        env:
+          SIMITNOW_API_KEY: ${{ secrets.SIMITNOW_API_KEY }}
+```
+
+To use a `profile:` input, add an `actions/checkout` step first so the file is in the workspace. The action writes `ocpp-test-results/junit.xml` and `ocpp-test-results/report.html`. [examples/github-workflow.yml](https://github.com/abkulakli/ocpp-test-suite/blob/main/examples/github-workflow.yml) is a complete workflow that runs all three OCPP versions and uploads the reports. It is written for SimItNow; for ocpp-cp-simulator, add the service, the `simulator` input and the `env` value shown above. Inputs: `csms-url`, `cp-id`, `ocpp`, `simulator`, `profile`, `select`, `tag`, `lenient`, `security-profile`, `junit` and `html`. Secrets are environment variables, never inputs. The Action runs as root, so the report files it writes belong to root; a later cleanup or cache step may need `sudo` to touch them.
 
 OCPP 1.6 and 2.0.1 share the token names, so keep [separate profiles](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/profile.md#identifier-tokens) if the two answer a token differently.
 
@@ -77,13 +134,15 @@ Without a profile file, scenarios that need an identifier token or a way to star
 
 ## Reaching your CSMS
 
-The simulator opens the connection to your CSMS, so the CSMS has to be reachable from wherever the simulator runs. SimItNow runs in the cloud, so with its adapter that means reachable from the internet: a CSMS on `localhost` or a private network address is out of reach, and the run stops with a setup error that says so. For local development, let the suite open a temporary tunnel for you. With `cloudflared` installed, add `--tunnel` and give the local address of your CSMS:
+The simulator opens the connection to your CSMS, so the CSMS has to be reachable from wherever the simulator runs. ocpp-cp-simulator runs on your own machine or network, so your CSMS can be on `localhost` or a private address; [docs/local-simulator.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/local-simulator.md) says which address to give. SimItNow runs in the cloud, so your CSMS has to be reachable from the internet, and a run against a local address stops with a setup error that says so.
+
+To test a local CSMS with a hosted simulator, let the suite open a temporary tunnel. With `cloudflared` installed, add `--tunnel` and give the local address of your CSMS:
 
 ```bash
-ocpp-test run --tunnel --csms-url ws://localhost:9000/ocpp --cp-id TEST01 --ocpp 1.6
+ocpp-test run --simulator simitnow --tunnel --csms-url ws://localhost:9000/ocpp --cp-id TEST01 --ocpp 1.6
 ```
 
-The tunnel makes your CSMS reachable from the internet until the command ends. [docs/tunnel.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/tunnel.md) has the details, and the manual steps for Docker, the GitHub Action and `wss://` addresses. A simulator that runs on your own machine or network has no such limit: the `ocpp-cp-simulator` adapter is one, and [docs/local-simulator.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/local-simulator.md) shows how to run it.
+The tunnel makes your CSMS reachable from the internet until the command ends. [docs/tunnel.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/tunnel.md) has the details, and the manual steps for Docker, the GitHub Action and `wss://` addresses.
 
 ## Results and exit codes
 
@@ -143,7 +202,7 @@ steps:
 
 ## Using another simulator
 
-The second adapter that ships drives the open-source ocpp-cp-simulator daemon: `--simulator ocpp-cp-simulator`. It needs no account, no API key and no tunnel, and your CSMS can be on `localhost`. [docs/local-simulator.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/local-simulator.md) has the setup, the settings and what to expect.
+The two simulators in the [Quickstart](#quickstart) table have an adapter in the package. [docs/local-simulator.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/local-simulator.md) has the settings of ocpp-cp-simulator and what to expect from it.
 
 For any other simulator, write an adapter. An adapter is a Python class with a handful of async methods: open a station, send a message, report the frame log. It is registered under the `ocpp_test_suite.adapters` entry-point group, and `--simulator <name>` selects it. Scenarios that need something an adapter cannot do are skipped, not failed. [docs/writing-an-adapter.md](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/writing-an-adapter.md) has the full contract.
 
