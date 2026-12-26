@@ -294,6 +294,8 @@ The `v201.customer_data.` scenarios follow use cases N09 and N10. A CustomerInfo
 
 No scenario names a customer certificate. The `requestId` is yours to choose. The data the station reports is invented. A CSMS may act on a clear request, for example by removing the token from its own records, so use a test CSMS and a test token.
 
+`clear_customer` and `clear_and_report_customer` name `id_tokens.valid`, which most other scenarios use too. A CSMS that drops the token on a clear request can then fail every later scenario that needs it. To avoid that, leave these two hooks out, so that the scenarios that need them are skipped. Or put them in a profile of their own, run `--select v201.customer_data.` with it on its own and restore the token in your CSMS afterwards.
+
 ### Unlock during a transaction
 
 `v16.unlock.unlock_during_session` is for a CSMS that lets an operator unlock a connector while a transaction runs. OCPP 1.6 section 5.18 advises against using UnlockConnector to stop a transaction, so a CSMS may refuse to send it, and the scenario then fails. No option leaves out a single scenario: `--select` and `--tag` only name what to run, and a profile without the `unlock_connector` hook skips every OCPP 1.6 scenario that uses it.

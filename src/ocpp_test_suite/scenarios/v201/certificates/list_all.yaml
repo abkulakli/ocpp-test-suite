@@ -11,6 +11,12 @@ steps:
     reply:
       status: Accepted
       certificateHashDataChain:
+        - certificateType: V2GRootCertificate
+          certificateHashData:
+            hashAlgorithm: SHA384
+            issuerNameHash: "678967896789678967896789678967896789678967896789678967896789678967896789678967896789678967896789"
+            issuerKeyHash: "321032103210321032103210321032103210321032103210321032103210321032103210321032103210321032103210"
+            serialNumber: "1004"
         - certificateType: CSMSRootCertificate
           certificateHashData:
             hashAlgorithm: SHA384

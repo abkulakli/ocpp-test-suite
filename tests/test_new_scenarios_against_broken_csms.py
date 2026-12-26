@@ -680,6 +680,24 @@ def no_answer_after(key: str, value, action: str = "Heartbeat"):
     return after_answer(key, value, action, lambda r: None)
 
 
+def no_heartbeat_once_answered(action: str):
+    """No answer to Heartbeat once the station has answered the CSMS's ``action`` call. The
+    station's earlier answers to other calls do not count, whatever status they carried."""
+
+    async def script(station):
+        correct = station.default_reply
+
+        def reply_for(called, payload):
+            frames = [(direction, json.loads(text)) for direction, text in station.emitted]
+            asked = {f[1] for d, f in frames if d == "from_csms" and f[0] == 2 and f[2] == action}
+            answered = any(d == "to_csms" and f[0] == 3 and f[1] in asked for d, f in frames)
+            return None if called == "Heartbeat" and answered else correct(called, payload)
+
+        station.reply_for = reply_for
+
+    return script
+
+
 def default_profile_for_every_transaction(payload):
     """A RemoteStartTransaction profile whose purpose is not TxProfile."""
     return {
@@ -1672,7 +1690,7 @@ V201_HOOK_CASES += [
         ("list_none_found", (
             listed(MANUFACTURER_ROOT), listed(), no_answer_after("status", "NotFound"),
         )),
-        ("delete", (*DELETE_FAULTS, no_answer_after("status", "Accepted"))),
+        ("delete", (*DELETE_FAULTS, no_heartbeat_once_answered("DeleteCertificate"))),
         ("delete_failed", (*DELETE_FAULTS, no_answer_after("status", "Failed"))),
     )
     for case in cases

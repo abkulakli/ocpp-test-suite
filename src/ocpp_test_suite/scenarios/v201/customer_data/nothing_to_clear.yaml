@@ -1,6 +1,6 @@
 # Station setup assumed: it holds no data about the token.
 id: v201.customer_data.nothing_to_clear
-title: The station has no customer data to clear
+title: The central system asks to erase data the station never stored
 ocpp: "2.0.1"
 spec_refs: [N10, N10.FR.08]
 summary: The CSMS asks to report and clear the data of one token and answers the report that says none was found.
