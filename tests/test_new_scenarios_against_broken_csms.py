@@ -1587,6 +1587,145 @@ V201_HOOK_CASES += [
 ]
 
 
+# -- certificates and customer data --------------------------------------------------------
+
+
+def listed(*types):
+    """A GetInstalledCertificateIds that asks for these types, or for every type when none."""
+    return call_changed(
+        "GetInstalledCertificateIds",
+        lambda p: {
+            **without(p, "certificateType"),
+            **({"certificateType": list(types)} if types else {}),
+        },
+    )
+
+
+def installed_as(certificate_type: str):
+    return of_type("InstallCertificate", certificate_type)
+
+
+def empty_certificate():
+    return call_changed("InstallCertificate", lambda p: {**p, "certificate": ""})
+
+
+def customer(**changes):
+    return call_changed("CustomerInformation", lambda p: {**p, **changes})
+
+
+def customer_without(field: str):
+    return call_changed("CustomerInformation", lambda p: without(p, field))
+
+
+def silent_on_part(number: int = 0):
+    return silent_on("NotifyCustomerInformation", lambda p: p["seqNo"] == number)
+
+
+CSMS_ROOT = "CSMSRootCertificate"
+OTHER_TOKEN = {"idToken": "SOMEBODY-ELSE", "type": "ISO14443"}
+CUSTOMER_HASH = {
+    "hashAlgorithm": "SHA256",
+    "issuerNameHash": "00",
+    "issuerKeyHash": "00",
+    "serialNumber": "1",
+}
+
+DELETE_FAULTS = (
+    certificate_changed(serialNumber="9999"),
+    # The serial number of one reported certificate with the hashes of the other.
+    certificate_changed(serialNumber="1002"),
+    certificate_changed(hashAlgorithm="SHA256"),
+    certificate_changed(issuerNameHash="24682468" * 12),
+    certificate_changed(issuerKeyHash="13571357" * 12),
+    listed(CSMS_ROOT),
+)
+
+V201_HOOK_CASES += [
+    (f"v201.certificates.{name}", case)
+    for name, cases in (
+        ("install_csms_root", (
+            installed_as(MANUFACTURER_ROOT), empty_certificate(),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("install_manufacturer_root", (
+            installed_as(CSMS_ROOT), empty_certificate(), no_answer_after("status", "Accepted"),
+        )),
+        ("install_failed", (
+            installed_as(MANUFACTURER_ROOT), empty_certificate(),
+            no_answer_after("status", "Failed"),
+        )),
+        ("list_csms_root", (
+            listed(MANUFACTURER_ROOT), listed(), no_answer_after("status", "Accepted"),
+        )),
+        ("list_manufacturer_root", (
+            listed(CSMS_ROOT), listed(), no_answer_after("status", "Accepted"),
+        )),
+        ("list_two_types", (
+            listed(CSMS_ROOT), listed(MANUFACTURER_ROOT), listed(),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("list_all", (
+            listed(CSMS_ROOT),
+            listed("V2GRootCertificate", "MORootCertificate", CSMS_ROOT, MANUFACTURER_ROOT),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("list_none_found", (
+            listed(MANUFACTURER_ROOT), listed(), no_answer_after("status", "NotFound"),
+        )),
+        ("delete", (*DELETE_FAULTS, no_answer_after("status", "Accepted"))),
+        ("delete_failed", (*DELETE_FAULTS, no_answer_after("status", "Failed"))),
+    )
+    for case in cases
+]
+
+
+def wrong_reference():
+    """Faults in how a CustomerInformation names its customer by token."""
+    return (
+        customer_without("idToken"),
+        customer(idToken=OTHER_TOKEN),
+        customer(customerIdentifier="OTS-CUSTOMER-0001"),
+        customer(customerCertificate=CUSTOMER_HASH),
+    )
+
+
+V201_HOOK_CASES += [
+    (f"v201.customer_data.{name}", case)
+    for name, cases in (
+        ("reported", (
+            customer(clear=True), customer(report=False), *wrong_reference(),
+            silent_on_part(0), silent_on_part(1),
+        )),
+        ("nothing_to_report", (
+            customer(clear=True), customer(report=False), *wrong_reference(), silent_on_part(),
+        )),
+        ("refused", (
+            customer(clear=True), customer(report=False), *wrong_reference(),
+            no_answer_after("status", "Rejected"),
+        )),
+        ("cleared_and_reported", (
+            customer(clear=False), customer(report=False), *wrong_reference(),
+            silent_on_part(0), silent_on_part(1),
+        )),
+        ("nothing_to_clear", (
+            customer(clear=False), customer(report=False), *wrong_reference(), silent_on_part(),
+        )),
+        ("cleared_silently", (
+            customer(clear=False), customer(report=True), *wrong_reference(), silent_on_part(),
+        )),
+        ("by_identifier", (
+            customer(clear=False), customer(report=False),
+            customer_without("customerIdentifier"),
+            customer(customerIdentifier="OTS-CUSTOMER-9999"),
+            customer(idToken=OTHER_TOKEN),
+            customer(customerCertificate=CUSTOMER_HASH),
+            silent_on_part(),
+        )),
+    )
+    for case in cases
+]
+
+
 async def test_a_csms_that_stops_serving_after_accepted_fails_at_the_heartbeat(tmp_path):
     scenario = SCENARIOS["2.0.1"]["v201.provisioning.network_profile"]
     csms = no_answer_after("status", "Accepted")
@@ -1695,6 +1834,39 @@ V201_OWN_CALLS += [
         ("not_replaced", "update_firmware"),
         ("waits_for_transaction", "update_firmware"),
     )
+]
+
+
+V201_OWN_CALLS += [
+    ("v201.certificates.install_csms_root", "InstallCertificate", "install_csms_root"),
+    (
+        "v201.certificates.install_manufacturer_root",
+        "InstallCertificate",
+        "install_manufacturer_root",
+    ),
+    ("v201.certificates.install_failed", "InstallCertificate", "install_csms_root"),
+    ("v201.certificates.list_csms_root", "GetInstalledCertificateIds", "list_csms_root"),
+    (
+        "v201.certificates.list_manufacturer_root",
+        "GetInstalledCertificateIds",
+        "list_manufacturer_root",
+    ),
+    (
+        "v201.certificates.list_two_types",
+        "GetInstalledCertificateIds",
+        "list_two_certificate_types",
+    ),
+    ("v201.certificates.list_all", "GetInstalledCertificateIds", "list_all_certificates"),
+    ("v201.certificates.list_none_found", "GetInstalledCertificateIds", "list_csms_root"),
+    ("v201.certificates.delete", "GetInstalledCertificateIds", "list_manufacturer_root"),
+    ("v201.certificates.delete_failed", "GetInstalledCertificateIds", "list_manufacturer_root"),
+    ("v201.customer_data.reported", "CustomerInformation", "report_customer"),
+    ("v201.customer_data.nothing_to_report", "CustomerInformation", "report_customer"),
+    ("v201.customer_data.refused", "CustomerInformation", "report_customer"),
+    ("v201.customer_data.cleared_and_reported", "CustomerInformation", "clear_and_report_customer"),
+    ("v201.customer_data.nothing_to_clear", "CustomerInformation", "clear_and_report_customer"),
+    ("v201.customer_data.cleared_silently", "CustomerInformation", "clear_customer"),
+    ("v201.customer_data.by_identifier", "CustomerInformation", "clear_and_report_customer_id"),
 ]
 
 
@@ -1854,6 +2026,14 @@ OTHER_PARAM = {
     "download-later": "",
     "station-Inoperative": "station-Operative",
     "station-Operative": "station-Inoperative",
+    "csms-root": "manufacturer-root",
+    "manufacturer-root": "csms-root",
+    "two-types": "csms-root",
+    "every-type": "csms-root",
+    "report": "clear",
+    "clear": "report",
+    "clear-report": "report",
+    "clear-report-id": "clear-report",
     "of-transaction": "no-transaction",
     "no-transaction": "of-transaction",
 }

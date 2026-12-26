@@ -1,0 +1,60 @@
+# Station setup assumed: it holds the certificate and does not remove it.
+id: v201.certificates.delete_failed
+title: The station fails to delete a certificate
+ocpp: "2.0.1"
+spec_refs: [M03, M04, M04.FR.07]
+summary: After the station answers DeleteCertificate with Failed, the CSMS still answers a Heartbeat.
+tags: [remote, security]
+requires: [hooks.list_manufacturer_root, hooks.delete_certificate]
+steps:
+  # Until the hook runs, a list the CSMS asks for by itself reports nothing.
+  - set_reply: GetInstalledCertificateIds
+    reply:
+      status: NotFound
+  - include: _fragments/boot.yaml
+  - set_reply: DeleteCertificate
+    reply:
+      status: Failed
+  # Calls the CSMS makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  # What the station reports when it is asked (docs/profile.md).
+  - set_reply: GetInstalledCertificateIds
+    reply:
+      status: Accepted
+      certificateHashDataChain:
+        - certificateType: ManufacturerRootCertificate
+          certificateHashData:
+            hashAlgorithm: SHA384
+            issuerNameHash: "123456781234567812345678123456781234567812345678123456781234567812345678123456781234567812345678"
+            issuerKeyHash: "987654329876543298765432987654329876543298765432987654329876543298765432987654329876543298765432"
+            serialNumber: "1001"
+        - certificateType: ManufacturerRootCertificate
+          certificateHashData:
+            hashAlgorithm: SHA384
+            issuerNameHash: "246824682468246824682468246824682468246824682468246824682468246824682468246824682468246824682468"
+            issuerKeyHash: "135713571357135713571357135713571357135713571357135713571357135713571357135713571357135713571357"
+            serialNumber: "1002"
+  - trigger: list_manufacturer_root
+  - await: GetInstalledCertificateIds
+    within: 30s
+    match:
+      certificateType: [ManufacturerRootCertificate]
+  # The CSMS gets a moment to store the report before it is asked to delete.
+  - send: Heartbeat
+  - sleep: 1s
+  - trigger: delete_certificate
+  # All four fields must come from the same reported certificate, the algorithm included.
+  - await: DeleteCertificate
+    within: 30s
+    match:
+      certificateHashData:
+        $any_of:
+          - hashAlgorithm: SHA384
+            issuerNameHash: "123456781234567812345678123456781234567812345678123456781234567812345678123456781234567812345678"
+            issuerKeyHash: "987654329876543298765432987654329876543298765432987654329876543298765432987654329876543298765432"
+            serialNumber: "1001"
+          - hashAlgorithm: SHA384
+            issuerNameHash: "246824682468246824682468246824682468246824682468246824682468246824682468246824682468246824682468"
+            issuerKeyHash: "135713571357135713571357135713571357135713571357135713571357135713571357135713571357135713571357"
+            serialNumber: "1002"
+  - send: Heartbeat

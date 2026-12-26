@@ -208,10 +208,21 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `update_firmware` (name also used by OCPP 1.6) | UpdateFirmware with a `location`, a `signingCertificate` and a `signature`, a `retrieveDateTime` of now or at most 3 seconds ahead, and no `installDateTime` ([firmware updates](#firmware-updates-in-ocpp-201)) | `firmware.installed`, `firmware.certificate_revoked`, `firmware.certificate_invalid`, `firmware.signature_invalid`, `firmware.download_failed`, `firmware.verification_failed`, `firmware.installation_failed`, `firmware.replaced`, `firmware.not_replaced`, `firmware.waits_for_transaction` |
 | `update_firmware_install_later` | UpdateFirmware with a `location`, a `signingCertificate`, a `signature`, an `installDateTime` in the future and a `retrieveDateTime` of now or in the past | `firmware.install_scheduled` |
 | `update_firmware_download_later` | UpdateFirmware with a `location` and a `retrieveDateTime` in the future; an `installDateTime`, if there is one, must not be earlier than that | `firmware.download_scheduled` |
+| `install_csms_root` | InstallCertificate for the type `CSMSRootCertificate`, with a certificate | `certificates.install_csms_root`, `certificates.install_failed` |
+| `install_manufacturer_root` (name also used by OCPP 1.6) | InstallCertificate for the type `ManufacturerRootCertificate`, with a certificate | `certificates.install_manufacturer_root` |
+| `list_csms_root` | The request for the installed certificates, for the type `CSMSRootCertificate` only | `certificates.list_csms_root`, `certificates.list_none_found` |
+| `list_manufacturer_root` | The request for the installed certificates, for the type `ManufacturerRootCertificate` only | `certificates.list_manufacturer_root`, `certificates.delete`, `certificates.delete_failed` |
+| `list_two_certificate_types` | One request for the installed certificates that names `CSMSRootCertificate` and `ManufacturerRootCertificate` | `certificates.list_two_types` |
+| `list_all_certificates` | The request for the installed certificates with no type, or one that names all five types | `certificates.list_all` |
+| `delete_certificate` (name also used by OCPP 1.6) | DeleteCertificate with the hash data of one of the two [reported certificates](#certificates-in-ocpp-201) | `certificates.delete`, `certificates.delete_failed` |
+| `report_customer` | CustomerInformation with `report` `true`, `clear` `false`, the token in `OCPP_ID_TOKEN` as `idToken`, and no `customerIdentifier` or `customerCertificate` | `customer_data.reported`, `customer_data.nothing_to_report`, `customer_data.refused` |
+| `clear_and_report_customer` | CustomerInformation with `report` `true`, `clear` `true`, the token in `OCPP_ID_TOKEN` as `idToken`, and no `customerIdentifier` or `customerCertificate` | `customer_data.cleared_and_reported`, `customer_data.nothing_to_clear` |
+| `clear_customer` | CustomerInformation with `report` `false`, `clear` `true`, the token in `OCPP_ID_TOKEN` as `idToken`, and no `customerIdentifier` or `customerCertificate` | `customer_data.cleared_silently` |
+| `clear_and_report_customer_id` | CustomerInformation with `report` `true`, `clear` `true`, `customerIdentifier` `OTS-CUSTOMER-0001`, and no `idToken` or `customerCertificate` | `customer_data.by_identifier` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
-Some hook names are used for OCPP 1.6 and for OCPP 2.0.1, `clear_cache` among them, and your CSMS may need a different command for each. `get_security_log`, `trigger_meter_values`, `trigger_firmware_status` and `update_firmware` were OCPP 1.6 names that 2.0.1 scenarios did not use before. Now they do, so a profile that sets them for 1.6 also runs the 2.0.1 scenarios that need them. The suite does not tell a hook which version it runs. If one profile serves both versions, the command has to find the version out itself, for example by asking your CSMS about the station. Otherwise keep one profile for each version. The `update_firmware` command differs in more than the message name. For 1.6 it sends a location and a retrieve date. For 2.0.1 it must send an UpdateFirmware with a `requestId` and a `firmware` object that holds `location`, `retrieveDateTime`, `signingCertificate` and `signature`.
+Some hook names are used for OCPP 1.6 and for OCPP 2.0.1, `clear_cache` among them, and your CSMS may need a different command for each. `get_security_log`, `trigger_meter_values`, `trigger_firmware_status`, `update_firmware`, `install_manufacturer_root` and `delete_certificate` were OCPP 1.6 names that 2.0.1 scenarios did not use before. Now they do, so a profile that sets them for 1.6 also runs the 2.0.1 scenarios that need them. The suite does not tell a hook which version it runs. If one profile serves both versions, the command has to find the version out itself, for example by asking your CSMS about the station. Otherwise keep one profile for each version. The `update_firmware` command differs in more than the message name. For 1.6 it sends a location and a retrieve date. For 2.0.1 it must send an UpdateFirmware with a `requestId` and a `firmware` object that holds `location`, `retrieveDateTime`, `signingCertificate` and `signature`. `install_manufacturer_root` sends a type and a certificate in both versions. `delete_certificate` differs in the data: the station reports another hash algorithm and other hashes in each version, so a hook that writes the hash data itself needs a profile per version.
 
 The OCPP 2.0.1 and 2.1 `reset_with_transaction` hook may send either reset type. `reset_on_idle` may too for `v201.provisioning.reset_on_idle` and its 2.1 twin, but `v201.provisioning.reset_waits_for_transaction` needs the hook to send `OnIdle`, so make it send that, and without an `evseId`, because the station restarts as a whole. The OCPP 1.6 reset hooks send the type their name says.
 
@@ -249,6 +260,37 @@ The `v201.firmware.` scenarios follow the signed update of use case L01. The sim
 A date "in the future" is compared with the clock of the machine that runs the suite. Give it a few minutes, so that a difference between the two clocks does not matter. The two scenarios with a later date end once the station has reported that it waits.
 
 `firmware.replaced` and `firmware.not_replaced` run `update_firmware` twice, a little over a second apart, and need a CSMS that sends a second UpdateFirmware while the first is still running. Give the two requests different `requestId`s.
+
+### Certificates in OCPP 2.0.1
+
+The `v201.certificates.` scenarios follow use cases M03 to M05. The simulator does no cryptography and reads no certificate. A certificate that a hook needs is yours to make; a test root made for the occasion is enough.
+
+The scenarios that install or list certificates wait two seconds after registration before they run the hook. A request your CSMS makes by itself after registration then does not stand in for the one of the hook.
+
+A list request is checked for the types it has to name. The suite cannot check that it names no further type, so a hook that asks for more than the one in the table also passes.
+
+In `certificates.delete` and `certificates.delete_failed` the station answers `NotFound` until the hook `list_manufacturer_root` is about to run. From then on it reports these two:
+
+| Field | First | Second |
+| --- | --- | --- |
+| Type | `ManufacturerRootCertificate` | `ManufacturerRootCertificate` |
+| `hashAlgorithm` | `SHA384` | `SHA384` |
+| `issuerNameHash` | `12345678`, twelve times in a row | `24682468`, twelve times in a row |
+| `issuerKeyHash` | `98765432`, twelve times in a row | `13571357`, twelve times in a row |
+| `serialNumber` | `1001` | `1002` |
+
+The `delete_certificate` hook may name either one. All four fields of the DeleteCertificate must come from the same entry, the hash algorithm included. A CSMS that only deletes what it has stored from a report gets the report in the same scenario. A CSMS that keeps a record of deleted certificates must accept them again when the station reports them in a later run. A CSMS that deletes only certificates it installed itself will not accept these: leave the `delete_certificate` hook out for it, and the two scenarios are skipped.
+
+### Customer data in OCPP 2.0.1
+
+The `v201.customer_data.` scenarios follow use cases N09 and N10. A CustomerInformation request names its customer by exactly one of a token, a customer certificate or a customer identifier. The protocol leaves the choice to the CSMS, but the scenarios need to know which customer the hook asks about, so each hook has one:
+
+| Hook | Customer it names |
+| --- | --- |
+| `report_customer`, `clear_and_report_customer`, `clear_customer` | `idToken` with `id_tokens.valid` (`OCPP_ID_TOKEN`) and any token type, such as the profile's `id_token_type` |
+| `clear_and_report_customer_id` | `customerIdentifier` `OTS-CUSTOMER-0001`, an invented customer |
+
+No scenario names a customer certificate. The `requestId` is yours to choose. The data the station reports is invented. A CSMS may act on a clear request, for example by removing the token from its own records, so use a test CSMS and a test token.
 
 ### Unlock during a transaction
 

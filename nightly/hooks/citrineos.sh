@@ -27,14 +27,22 @@ case "$ocpp" in
   *) echo "citrineos.sh: CITRINEOS_OCPP must be 2.0.1 or 2.1, got '$ocpp'" >&2; exit 2 ;;
 esac
 
-# An UpdateFirmware request. The signing certificate and the signature are made with openssl for
-# this one request, over a stand-in image, so no key or certificate is kept anywhere. The station
-# of the rig downloads and verifies nothing. The first argument is how many seconds ahead the
-# retrieve date is, the second the same for the install date (none: no install date). The body is
-# a subshell, so the temporary folder goes when it ends.
-update_firmware() (
+# Runs openssl and keeps what it says, to show when it fails. Keys and signatures go to files
+# (-keyout, -out), so none of them is in that output.
+quiet_openssl() {
+  openssl "$@" 2>"$work/openssl.log" || {
+    echo "citrineos.sh: openssl could not run $1:" >&2
+    tail -n 5 "$work/openssl.log" >&2
+    return 1
+  }
+}
+
+# A self-signed certificate and its key in a new folder, made for this one request, so no key or
+# certificate is kept anywhere. The argument is the common name. The caller is a subshell, so the
+# folder goes when it ends.
+throwaway_certificate() {
   command -v openssl >/dev/null 2>&1 || {
-    echo "citrineos.sh: openssl is not installed, and this hook needs it to sign" >&2
+    echo "citrineos.sh: openssl is not installed, and this hook needs it to make a certificate" >&2
     exit 1
   }
   work=$(mktemp -d)
@@ -42,15 +50,37 @@ update_firmware() (
   trap 'exit 129' HUP
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  quiet_openssl() {
-    openssl "$@" 2>"$work/openssl.log" || {
-      echo "citrineos.sh: openssl could not run $1:" >&2
-      tail -n 5 "$work/openssl.log" >&2
-      return 1
-    }
-  }
   quiet_openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
-    -subj "/O=OpenOCPPTest/CN=OCPP test signing" -keyout "$work/key" -out "$work/cert"
+    -subj "/O=OpenOCPPTest/CN=$1" -keyout "$work/key" -out "$work/cert"
+}
+
+# An InstallCertificate request that carries a throwaway root as the type in the argument.
+install_certificate() (
+  throwaway_certificate "OCPP test root"
+  python3 -I - "$1" "$work/cert" <<'PY'
+import json, sys
+
+kind, cert = sys.argv[1:3]
+print(json.dumps({"certificateType": kind, "certificate": open(cert).read()}))
+PY
+)
+
+# A CustomerInformation request. The arguments are the report flag, the clear flag and the JSON
+# member that names the customer.
+customer_information() {
+  printf '{"requestId":%s,"report":%s,"clear":%s,%s}' "$(date +%s)" "$1" "$2" "$3"
+}
+
+token_reference() {
+  printf '"idToken":{"idToken":"%s","type":"ISO14443"}' "${OCPP_ID_TOKEN:?no id token}"
+}
+
+# An UpdateFirmware request. The signature is made over a stand-in image with the key of a
+# throwaway certificate. The station of the rig downloads and verifies nothing. The first
+# argument is how many seconds ahead the retrieve date is, the second the same for the install
+# date (none: no install date).
+update_firmware() (
+  throwaway_certificate "OCPP test signing"
   printf 'stand-in firmware image\n' >"$work/image"
   quiet_openssl dgst -sha256 -sigopt rsa_padding_mode:pss -sign "$work/key" \
     -out "$work/signature" "$work/image"
@@ -200,6 +230,45 @@ case "$hook" in
   update_firmware_download_later)
     path=configuration/updateFirmware
     body=$(update_firmware 600) ;;
+  install_csms_root)
+    path=certificates/installCertificate
+    body=$(install_certificate CSMSRootCertificate) ;;
+  install_manufacturer_root)
+    path=certificates/installCertificate
+    body=$(install_certificate ManufacturerRootCertificate) ;;
+  list_csms_root)
+    path=certificates/getInstalledCertificateIds
+    body='{"certificateType":["CSMSRootCertificate"]}' ;;
+  list_manufacturer_root)
+    path=certificates/getInstalledCertificateIds
+    body='{"certificateType":["ManufacturerRootCertificate"]}' ;;
+  list_two_certificate_types)
+    path=certificates/getInstalledCertificateIds
+    body='{"certificateType":["CSMSRootCertificate","ManufacturerRootCertificate"]}' ;;
+  list_all_certificates)
+    path=certificates/getInstalledCertificateIds
+    body='{}' ;;
+  delete_certificate)
+    # The first of the two certificates the station reports (docs/profile.md).
+    path=certificates/deleteCertificate
+    name_hash=$(printf '12345678%.0s' 1 2 3 4 5 6 7 8 9 10 11 12)
+    key_hash=$(printf '98765432%.0s' 1 2 3 4 5 6 7 8 9 10 11 12)
+    body=$(printf '{"certificateHashData":{"hashAlgorithm":"SHA384","issuerNameHash":"%s","issuerKeyHash":"%s","serialNumber":"1001"}}' "$name_hash" "$key_hash") ;;
+  report_customer)
+    path=reporting/customerInformation
+    reference=$(token_reference)
+    body=$(customer_information true false "$reference") ;;
+  clear_customer)
+    path=reporting/customerInformation
+    reference=$(token_reference)
+    body=$(customer_information false true "$reference") ;;
+  clear_and_report_customer)
+    path=reporting/customerInformation
+    reference=$(token_reference)
+    body=$(customer_information true true "$reference") ;;
+  clear_and_report_customer_id)
+    path=reporting/customerInformation
+    body=$(customer_information true true '"customerIdentifier":"OTS-CUSTOMER-0001"') ;;
   *)
     echo "citrineos.sh: unknown hook '$hook'" >&2
     exit 2 ;;

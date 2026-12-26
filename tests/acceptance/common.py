@@ -104,6 +104,17 @@ HOOKS = {
         "update_firmware": ("UpdateFirmware", ""),
         "update_firmware_install_later": ("UpdateFirmware", "install-later"),
         "update_firmware_download_later": ("UpdateFirmware", "download-later"),
+        "install_csms_root": ("InstallCertificate", "csms-root"),
+        "install_manufacturer_root": ("InstallCertificate", "manufacturer-root"),
+        "list_csms_root": ("GetInstalledCertificateIds", "csms-root"),
+        "list_manufacturer_root": ("GetInstalledCertificateIds", "manufacturer-root"),
+        "list_two_certificate_types": ("GetInstalledCertificateIds", "two-types"),
+        "list_all_certificates": ("GetInstalledCertificateIds", "every-type"),
+        "delete_certificate": ("DeleteCertificate", "1001"),
+        "report_customer": ("CustomerInformation", "report"),
+        "clear_customer": ("CustomerInformation", "clear"),
+        "clear_and_report_customer": ("CustomerInformation", "clear-report"),
+        "clear_and_report_customer_id": ("CustomerInformation", "clear-report-id"),
     },
 }
 
@@ -111,7 +122,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 115, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 132, "v21": 35}
 
 
 @dataclass

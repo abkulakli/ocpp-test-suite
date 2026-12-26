@@ -203,3 +203,24 @@ hooks:
     curl -fsS -X POST "https://csms.example.com/admin/transaction-status?cp=$OCPP_CP_ID&tx=$OCPP_TRANSACTION_ID"
   get_transaction_status_all: >-
     curl -fsS -X POST "https://csms.example.com/admin/transaction-status?cp=$OCPP_CP_ID"
+  # install_manufacturer_root and delete_certificate are also OCPP 1.6 hooks, listed once above.
+  # For 2.0.1 delete_certificate names hash data the station reports (docs/profile.md).
+  install_csms_root: >-
+    curl -fsS -X POST "https://csms.example.com/admin/install-root?cp=$OCPP_CP_ID&type=CSMSRootCertificate"
+  list_csms_root: >-
+    curl -fsS -X POST "https://csms.example.com/admin/installed-certificates?cp=$OCPP_CP_ID&type=CSMSRootCertificate"
+  list_manufacturer_root: >-
+    curl -fsS -X POST "https://csms.example.com/admin/installed-certificates?cp=$OCPP_CP_ID&type=ManufacturerRootCertificate"
+  list_two_certificate_types: >-
+    curl -fsS -X POST "https://csms.example.com/admin/installed-certificates?cp=$OCPP_CP_ID&type=CSMSRootCertificate&type=ManufacturerRootCertificate"
+  list_all_certificates: >-
+    curl -fsS -X POST "https://csms.example.com/admin/installed-certificates?cp=$OCPP_CP_ID"
+  # Customer data: use a test token. The identifier below is invented.
+  report_customer: >-
+    curl -fsS -X POST "https://csms.example.com/admin/customer-information?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN&report=true&clear=false"
+  clear_customer: >-
+    curl -fsS -X POST "https://csms.example.com/admin/customer-information?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN&report=false&clear=true"
+  clear_and_report_customer: >-
+    curl -fsS -X POST "https://csms.example.com/admin/customer-information?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN&report=true&clear=true"
+  clear_and_report_customer_id: >-
+    curl -fsS -X POST "https://csms.example.com/admin/customer-information?cp=$OCPP_CP_ID&customer=OTS-CUSTOMER-0001&report=true&clear=true"

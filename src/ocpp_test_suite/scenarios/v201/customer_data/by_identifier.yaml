@@ -1,0 +1,32 @@
+id: v201.customer_data.by_identifier
+title: The central system names a customer by identifier
+ocpp: "2.0.1"
+spec_refs: [N10, N10.FR.08]
+summary: The CSMS asks to report and clear the data of a customer identifier, with no token or certificate, and answers the report.
+tags: [remote, diagnostics]
+requires: [hooks.clear_and_report_customer_id]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: CustomerInformation
+    reply:
+      status: Accepted
+  - trigger: clear_and_report_customer_id
+  - await: CustomerInformation
+    within: 30s
+    match:
+      report: true
+      clear: true
+      customerIdentifier: OTS-CUSTOMER-0001
+      idToken:
+        $empty: true
+      customerCertificate:
+        $empty: true
+  - capture:
+      request_id: $.requestId
+  - send: NotifyCustomerInformation
+    payload:
+      requestId: "{{request_id}}"
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      data: "Invented data for a test."

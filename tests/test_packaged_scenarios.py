@@ -464,7 +464,28 @@ V201_FIRMWARE_BATCH = [
     "v201.firmware.waits_for_transaction",
 ]
 
+V201_CUSTOMER_BATCH = [
+    "v201.certificates.install_csms_root",
+    "v201.certificates.install_manufacturer_root",
+    "v201.certificates.install_failed",
+    "v201.certificates.list_csms_root",
+    "v201.certificates.list_manufacturer_root",
+    "v201.certificates.list_two_types",
+    "v201.certificates.list_all",
+    "v201.certificates.list_none_found",
+    "v201.certificates.delete",
+    "v201.certificates.delete_failed",
+    "v201.customer_data.reported",
+    "v201.customer_data.nothing_to_report",
+    "v201.customer_data.refused",
+    "v201.customer_data.cleared_and_reported",
+    "v201.customer_data.nothing_to_clear",
+    "v201.customer_data.cleared_silently",
+    "v201.customer_data.by_identifier",
+]
+
 V201_IDS = {
+    *V201_CUSTOMER_BATCH,
     *V201_FIRMWARE_BATCH,
     *V201_STATUS_BATCH,
     *V201_SETTINGS_BATCH,
@@ -554,6 +575,17 @@ V201_ONLY_HOOKS = {
     "update_firmware",
     "update_firmware_install_later",
     "update_firmware_download_later",
+    "install_csms_root",
+    "install_manufacturer_root",
+    "list_csms_root",
+    "list_manufacturer_root",
+    "list_two_certificate_types",
+    "list_all_certificates",
+    "delete_certificate",
+    "report_customer",
+    "clear_customer",
+    "clear_and_report_customer",
+    "clear_and_report_customer_id",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -572,6 +604,7 @@ ONLY_IN_V201: set[str] = {
     *V201_SETTINGS_BATCH,
     *V201_STATUS_BATCH,
     *V201_FIRMWARE_BATCH,
+    *V201_CUSTOMER_BATCH,
 }
 
 
@@ -695,7 +728,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 115
+    assert len(ids) == len(set(ids)) == 132
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
