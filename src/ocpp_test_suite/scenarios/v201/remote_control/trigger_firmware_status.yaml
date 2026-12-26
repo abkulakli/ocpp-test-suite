@@ -1,0 +1,20 @@
+id: v201.remote_control.trigger_firmware_status
+title: The firmware state asked for while no update runs
+ocpp: "2.0.1"
+spec_refs: [F06, F06.FR.01]
+summary: The CSMS sends TriggerMessage for FirmwareStatusNotification and answers the Idle report about its firmware state.
+tags: [remote_control, diagnostics]
+requires: [hooks.trigger_firmware_status]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: TriggerMessage
+    reply:
+      status: Accepted
+  - trigger: trigger_firmware_status
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: FirmwareStatusNotification
+  - send: FirmwareStatusNotification
+    payload:
+      status: Idle

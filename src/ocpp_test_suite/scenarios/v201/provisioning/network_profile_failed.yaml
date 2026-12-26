@@ -1,0 +1,20 @@
+id: v201.provisioning.network_profile_failed
+title: A station that cannot store a network profile stays served
+ocpp: "2.0.1"
+spec_refs: [B09]
+summary: The CSMS sends SetNetworkProfile for an OCPP 2.0 connection over JSON, and keeps serving the station after it answers Failed.
+tags: [provisioning, remote]
+requires: [hooks.set_network_profile]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: SetNetworkProfile
+    reply:
+      status: Failed
+  - trigger: set_network_profile
+  - await: SetNetworkProfile
+    within: 30s
+    match:
+      connectionData:
+        ocppVersion: OCPP20
+        ocppTransport: JSON
+  - send: Heartbeat

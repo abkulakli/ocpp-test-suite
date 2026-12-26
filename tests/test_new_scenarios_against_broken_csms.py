@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 import yaml
 from click.testing import CliRunner
-from fake_adapter import CsmsBehavior, FakeAdapter
+from fake_adapter import CsmsBehavior, FakeAdapter, _csms_call
 from test_packaged_scenarios import ONLY_IN_V201, V201_TRANSACTION_FLOWS
 
 from ocpp_test_suite import adapters
@@ -1296,6 +1296,319 @@ V201_HOOK_CASES = [
 ]
 
 
+def without(payload, field: str):
+    return {k: v for k, v in payload.items() if k != field}
+
+
+def first_item_only(action: str, field: str):
+    return call_changed(action, lambda p: {**p, field: p[field][:1]})
+
+
+def no_answer_after_a_result(action: str = "Heartbeat"):
+    """No answer to ``action`` once the station has answered a variables request."""
+
+    async def script(station):
+        correct = station.default_reply
+
+        def reply_for(called, payload):
+            answered = any(
+                direction == "to_csms" and "attributeStatus" in text
+                for direction, text in station.emitted
+            )
+            return None if called == action and answered else correct(called, payload)
+
+        station.reply_for = reply_for
+
+    return script
+
+
+def report_base(value: str):
+    return call_changed("GetBaseReport", lambda p: {**p, "reportBase": value})
+
+
+def no_answer_to_part(number: int):
+    return broken("NotifyReport", lambda r: None, lambda p: p["seqNo"] == number)
+
+
+def connection_data(**changes):
+    return call_changed(
+        "SetNetworkProfile",
+        lambda p: {**p, "connectionData": {**p["connectionData"], **changes}},
+    )
+
+
+V201_HOOK_CASES += [
+    (f"v201.provisioning.{name}", case)
+    for name, case in (
+        ("get_variables_many", first_item_only("GetVariables", "getVariableData")),
+        ("get_variables_many", no_answer_after_a_result()),
+        ("set_variables_many", first_item_only("SetVariables", "setVariableData")),
+        ("set_variables_many", no_answer_after_a_result()),
+        ("report_configuration", report_base("FullInventory")),
+        ("report_configuration", no_answer_to_part(1)),
+        ("report_full", report_base("ConfigurationInventory")),
+        ("report_full", no_answer_to_part(2)),
+        ("report_summary", report_base("FullInventory")),
+        ("report_summary", no_answer_to_part(1)),
+        ("reset_evse", call_changed("Reset", lambda p: without(p, "evseId"))),
+        (
+            "reset_evse",
+            after_answer(
+                "status",
+                "Accepted",
+                "StatusNotification",
+                lambda r: None,
+                lambda p: p["connectorStatus"] == "Unavailable",
+            ),
+        ),
+        ("reset_evse_waits", call_changed("Reset", lambda p: without(p, "evseId"))),
+        ("reset_evse_waits", call_changed("Reset", lambda p: {**p, "type": "Immediate"})),
+        ("reset_evse_waits", no_answer_after("status", "Scheduled", "TransactionEvent")),
+        ("reset_evse_immediate", call_changed("Reset", lambda p: without(p, "evseId"))),
+        ("reset_evse_immediate", call_changed("Reset", lambda p: {**p, "type": "OnIdle"})),
+        (
+            "reset_evse_immediate",
+            broken(
+                "TransactionEvent", lambda r: None, lambda p: p["triggerReason"] == "ResetCommand"
+            ),
+        ),
+        ("network_profile", connection_data(ocppTransport="SOAP")),
+        ("network_profile", connection_data(ocppVersion="OCPP16")),
+        ("network_profile", no_answer_after("status", "Accepted")),
+        ("network_profile_failed", connection_data(ocppTransport="SOAP")),
+        ("network_profile_failed", no_answer_after("status", "Failed")),
+    )
+]
+V201_HOOK_CASES += [
+    (
+        "v201.diagnostics.security_log",
+        call_changed("GetLog", lambda p: {**p, "logType": "DiagnosticsLog"}),
+    ),
+    (
+        "v201.diagnostics.security_log",
+        broken("LogStatusNotification", lambda r: None, lambda p: p["status"] == "Uploaded"),
+    ),
+]
+
+
+def trigger_changed(change):
+    return call_changed("TriggerMessage", change)
+
+
+def on_an_evse(payload):
+    return {**payload, "evse": {"id": 1}}
+
+
+def asks_for_heartbeat(payload):
+    return {**payload, "requestedMessage": "Heartbeat"}
+
+
+def availability_changed(change):
+    return call_changed("ChangeAvailability", change)
+
+
+def whole_evse(payload):
+    return {**payload, "evse": without(payload["evse"], "connectorId")}
+
+
+def other_transaction(payload):
+    return {**payload, "transactionId": "some-other-transaction"}
+
+
+def status_request(change):
+    return call_changed("GetTransactionStatus", change)
+
+
+def with_a_transaction(payload):
+    return {**payload, "transactionId": "some-other-transaction"}
+
+
+def silent_on(action: str, when=lambda payload: True):
+    return broken(action, lambda r: None, when)
+
+
+V201_HOOK_CASES += [
+    (f"v201.remote_control.{name}", case)
+    for name, case in (
+        ("trigger_meter_values", trigger_changed(lambda p: without(p, "evse"))),
+        ("trigger_meter_values", silent_on("MeterValues")),
+        ("trigger_meter_values_all", trigger_changed(on_an_evse)),
+        ("trigger_meter_values_all", silent_on("MeterValues", lambda p: p["evseId"] == 0)),
+        ("trigger_transaction_event", trigger_changed(lambda p: without(p, "evse"))),
+        (
+            "trigger_transaction_event",
+            silent_on("TransactionEvent", event(triggerReason="Trigger")),
+        ),
+        ("trigger_transaction_event_all", trigger_changed(on_an_evse)),
+        (
+            "trigger_transaction_event_all",
+            silent_on("TransactionEvent", event(triggerReason="Trigger")),
+        ),
+        ("trigger_log_status", trigger_changed(asks_for_heartbeat)),
+        ("trigger_log_status", silent_on("LogStatusNotification")),
+        ("trigger_firmware_status", trigger_changed(asks_for_heartbeat)),
+        ("trigger_firmware_status", silent_on("FirmwareStatusNotification")),
+    )
+]
+V201_HOOK_CASES += [
+    (f"v201.availability.{name}", case)
+    for name, case in (
+        ("connector_cycle", availability_changed(whole_evse)),
+        (
+            "connector_cycle",
+            silent_on("StatusNotification", lambda p: p["connectorStatus"] == "Unavailable"),
+        ),
+        ("station_cycle", availability_changed(on_an_evse)),
+        (
+            "station_cycle",
+            silent_on("StatusNotification", lambda p: p["connectorStatus"] == "Unavailable"),
+        ),
+        ("connector_busy", availability_changed(whole_evse)),
+        ("connector_busy", no_answer_after("status", "Scheduled", "TransactionEvent")),
+        ("connector_busy", broken("TransactionEvent", lambda r: {}, event(eventType="Ended"))),
+        ("station_busy", availability_changed(on_an_evse)),
+        ("station_busy", no_answer_after("status", "Scheduled", "TransactionEvent")),
+        ("station_busy", broken("TransactionEvent", lambda r: {}, event(eventType="Ended"))),
+    )
+]
+V201_HOOK_CASES += [
+    (f"v201.transactions.{name}", case)
+    for name, case in (
+        ("status_ongoing_queued", status_request(other_transaction)),
+        ("status_ongoing_queued", silent_on("TransactionEvent", event(offline=True))),
+        ("status_ongoing", status_request(other_transaction)),
+        ("status_ongoing", no_answer_after("messagesInQueue", False, "TransactionEvent")),
+        ("status_ended_queued", status_request(other_transaction)),
+        ("status_ended_queued", silent_on("TransactionEvent", event(offline=True))),
+        (
+            "status_ended_queued",
+            broken("TransactionEvent", lambda r: INVALID_ANSWER, event(eventType="Ended")),
+        ),
+        ("status_station_queued", status_request(with_a_transaction)),
+        ("status_station_queued", silent_on("TransactionEvent", event(offline=True))),
+        (
+            "status_station_queued",
+            broken("TransactionEvent", lambda r: INVALID_ANSWER, event(eventType="Started")),
+        ),
+        ("status_station", status_request(with_a_transaction)),
+        ("status_station", no_answer_after("messagesInQueue", False)),
+    )
+]
+
+
+async def test_a_csms_that_stops_serving_after_accepted_fails_at_the_heartbeat(tmp_path):
+    scenario = SCENARIOS["2.0.1"]["v201.provisioning.network_profile"]
+    csms = no_answer_after("status", "Accepted")
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail", result.reason
+    assert result.reason.startswith("Heartbeat was answered with CallError"), result.reason
+
+
+#: Only the request for Operative is wrong: the connector one loses the connector, the station one
+#: names an EVSE.
+OPERATIVE_FAULTS = [
+    (f"v201.availability.{name}", change, reason)
+    for name, change, reason in (
+        ("connector_cycle", whole_evse, "evse.connectorId: missing"),
+        ("connector_busy", whole_evse, "evse.connectorId: missing"),
+        ("station_cycle", on_an_evse, "evse: expected nothing"),
+        ("station_busy", on_an_evse, "evse: expected nothing"),
+    )
+]
+
+
+@pytest.mark.parametrize(("scenario_id", "change", "reason"), OPERATIVE_FAULTS)
+async def test_a_wrong_operative_request_fails_at_that_call(scenario_id, change, reason, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][scenario_id], within=3)
+    csms = availability_changed(
+        lambda p: change(p) if p["operationalStatus"] == "Operative" else p
+    )
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail", result.reason
+    assert result.reason.startswith("1 call(s) of ChangeAvailability arrived, none matched")
+    assert reason in result.reason, result.reason
+    # Both requests were made, so the run got past the Inoperative one.
+    assert adapter.calls("ChangeAvailability", "from_csms") == 2
+
+
+def own_call(action: str, hook: str, version: str = "v201") -> dict:
+    """The payload the fake CSMS would send for ``hook``, for a call it makes by itself."""
+    from acceptance.common import HOOKS
+
+    command = {"action": action, "param": HOOKS[version][hook][1]}
+    return _csms_call(version, command, None)[1]
+
+
+V201_OWN_CALLS = [
+    (f"v201.provisioning.{name}", action, hook)
+    for name, action, hook in (
+        ("get_variables_many", "GetVariables", "get_variables_many"),
+        ("set_variables_many", "SetVariables", "set_variables_many"),
+        ("report_configuration", "GetBaseReport", "get_report_configuration"),
+        ("report_full", "GetBaseReport", "get_report_full"),
+        ("report_summary", "GetBaseReport", "get_base_report"),
+        ("reset_evse", "Reset", "reset_evse_on_idle"),
+        ("reset_evse_waits", "Reset", "reset_evse_on_idle"),
+        ("reset_evse_immediate", "Reset", "reset_evse_immediate"),
+        ("network_profile", "SetNetworkProfile", "set_network_profile"),
+        ("network_profile_failed", "SetNetworkProfile", "set_network_profile"),
+    )
+] + [("v201.diagnostics.security_log", "GetLog", "get_security_log")]
+V201_OWN_CALLS += [
+    (f"v201.{name}", action, hook)
+    for name, action, hook in (
+        ("remote_control.trigger_meter_values", "TriggerMessage", "trigger_meter_values"),
+        ("remote_control.trigger_meter_values_all", "TriggerMessage", "trigger_meter_values_all"),
+        ("remote_control.trigger_transaction_event", "TriggerMessage", "trigger_transaction_event"),
+        (
+            "remote_control.trigger_transaction_event_all",
+            "TriggerMessage",
+            "trigger_transaction_event_all",
+        ),
+        ("remote_control.trigger_log_status", "TriggerMessage", "trigger_log_status"),
+        ("remote_control.trigger_firmware_status", "TriggerMessage", "trigger_firmware_status"),
+        ("availability.connector_cycle", "ChangeAvailability", "change_connector_inoperative"),
+        ("availability.station_cycle", "ChangeAvailability", "change_station_inoperative"),
+        ("availability.connector_busy", "ChangeAvailability", "change_connector_inoperative"),
+        ("availability.station_busy", "ChangeAvailability", "change_station_inoperative"),
+        ("transactions.status_ongoing_queued", "GetTransactionStatus", "get_transaction_status"),
+        ("transactions.status_ongoing", "GetTransactionStatus", "get_transaction_status"),
+        ("transactions.status_ended_queued", "GetTransactionStatus", "get_transaction_status"),
+        (
+            "transactions.status_station_queued",
+            "GetTransactionStatus",
+            "get_transaction_status_all",
+        ),
+        ("transactions.status_station", "GetTransactionStatus", "get_transaction_status_all"),
+    )
+]
+
+
+@pytest.mark.parametrize(("scenario_id", "action", "hook"), V201_OWN_CALLS)
+async def test_a_call_the_csms_makes_at_connect_does_not_count_for_a_2_0_1_hook(
+    scenario_id, action, hook
+):
+    scenario = shrunk(SCENARIOS["2.0.1"][scenario_id])
+    payload = own_call(action, hook)
+
+    async def calls_at_connect(station):
+        station._csms_calls(action, payload)
+
+    adapter = FakeAdapter(calls_at_connect)
+    hooks = {s.hook: "true" for s in scenario.steps if type(s).__name__ == "Trigger"}
+    assert hook in hooks
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    assert adapter.calls(action, "from_csms") == 1
+    assert result.status == "fail", result.reason
+    assert f"did not call {action}" in result.reason
+
+
 @pytest.mark.parametrize("status", ["Accepted", "Invalid", "Expired", "Unknown"])
 async def test_a_csms_may_let_the_token_lapse_with_a_remote_start_no_cable_followed(
     status, tmp_path
@@ -1416,6 +1729,21 @@ OTHER_PARAM = {
     "CentralSystemRootCertificate": "ManufacturerRootCertificate",
     "1001": "9999",
     "SecurityLog": "DiagnosticsLog",
+    "many": "",
+    "JSON": "SOAP",
+    "ConfigurationInventory": "FullInventory",
+    "FullInventory": "ConfigurationInventory",
+    "SummaryInventory": "FullInventory",
+    "evse-OnIdle": "evse-Immediate",
+    "evse-Immediate": "evse-OnIdle",
+    "all-MeterValues": "MeterValues",
+    "all-TransactionEvent": "TransactionEvent",
+    "TransactionEvent": "Heartbeat",
+    "LogStatusNotification": "Heartbeat",
+    "station-Inoperative": "station-Operative",
+    "station-Operative": "station-Inoperative",
+    "of-transaction": "no-transaction",
+    "no-transaction": "of-transaction",
 }
 
 

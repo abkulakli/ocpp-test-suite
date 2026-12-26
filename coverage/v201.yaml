@@ -187,7 +187,7 @@ requirements:
   "B08.FR.23": {status: planned}
   "B08.FR.24": {status: planned}
   "B08.FR.25": {status: planned}
-  "B09": {status: planned}
+  "B09": {}
   "B09.FR.01": {status: planned}
   "B09.FR.02": {status: planned}
   "B09.FR.03": {status: planned}
@@ -521,7 +521,7 @@ requirements:
   "E10.FR.05": {status: planned}
   "E10.FR.06": {status: planned}
   "E10.FR.07": {status: planned}
-  "E11": {status: planned}
+  "E11": {}
   "E11.FR.01": {status: planned}
   "E11.FR.02": {status: planned}
   "E11.FR.03": {status: planned}
@@ -530,7 +530,7 @@ requirements:
   "E11.FR.06": {status: planned}
   "E11.FR.07": {status: planned}
   "E11.FR.08": {status: planned}
-  "E12": {status: planned}
+  "E12": {}
   "E12.FR.01": {status: planned}
   "E12.FR.02": {status: planned}
   "E12.FR.03": {status: planned}
@@ -546,7 +546,7 @@ requirements:
   "E13.FR.02": {status: planned}
   "E13.FR.03": {status: planned}
   "E13.FR.04": {status: planned}
-  "E14": {status: planned}
+  "E14": {}
   "E14.FR.01": {status: planned}
   "E14.FR.02": {status: planned}
   "E14.FR.03": {status: planned}
@@ -682,7 +682,7 @@ requirements:
   "G02.FR.05": {status: planned}
   "G02.FR.06": {status: planned}
   "G02.FR.07": {status: planned}
-  "G03": {status: planned}
+  "G03": {}
   "G03.FR.01": {status: planned}
   "G03.FR.02": {status: planned}
   "G03.FR.03": {status: planned}
@@ -692,7 +692,7 @@ requirements:
   "G03.FR.07": {status: planned}
   "G03.FR.08": {status: planned}
   "G03.FR.09": {status: planned}
-  "G04": {status: planned}
+  "G04": {}
   "G04.FR.01": {status: planned}
   "G04.FR.02": {status: planned}
   "G04.FR.03": {status: planned}

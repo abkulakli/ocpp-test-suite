@@ -1,0 +1,50 @@
+id: v201.provisioning.report_configuration
+title: The central system takes a configuration report sent in two parts
+ocpp: "2.0.1"
+spec_refs: [B07]
+summary: The CSMS asks for the ConfigurationInventory and answers both parts of the report the station sends.
+tags: [provisioning, remote]
+requires: [hooks.get_report_configuration]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetBaseReport
+    reply:
+      status: Accepted
+  - trigger: get_report_configuration
+  - await: GetBaseReport
+    within: 30s
+    match:
+      reportBase: ConfigurationInventory
+  - capture:
+      report_request: $.requestId
+  - send: NotifyReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: true
+      reportData:
+        - component: {name: OCPPCommCtrlr}
+          variable: {name: HeartbeatInterval}
+          variableAttribute: [{type: Actual, value: "300", mutability: ReadWrite}]
+          variableCharacteristics: {dataType: integer, supportsMonitoring: false, unit: s}
+        - component: {name: OCPPCommCtrlr}
+          variable: {name: WebSocketPingInterval}
+          variableAttribute: [{type: Actual, value: "60", mutability: ReadWrite}]
+          variableCharacteristics: {dataType: integer, supportsMonitoring: false, unit: s}
+  - send: NotifyReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 1
+      tbc: false
+      reportData:
+        - component: {name: SampledDataCtrlr}
+          variable: {name: TxUpdatedInterval}
+          variableAttribute: [{type: Actual, value: "60", mutability: ReadWrite}]
+          variableCharacteristics: {dataType: integer, supportsMonitoring: false, unit: s}
+        - component: {name: AuthCtrlr}
+          variable: {name: AuthorizeRemoteStart}
+          variableAttribute: [{type: Actual, value: "true", mutability: ReadWrite}]
+          variableCharacteristics: {dataType: boolean, supportsMonitoring: false}
+  - send: Heartbeat

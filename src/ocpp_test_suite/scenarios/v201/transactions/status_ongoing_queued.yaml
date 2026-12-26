@@ -1,0 +1,106 @@
+id: v201.transactions.status_ongoing_queued
+title: A running transaction with events still to be delivered
+ocpp: "2.0.1"
+spec_refs: [E14, E11]
+summary: The CSMS asks about a running transaction after an outage, is told that events are waiting, and answers them when they arrive.
+tags: [transaction, remote, offline]
+requires: [id_token.valid, hooks.get_transaction_status]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - disconnect: true
+  - capture:
+      first_reading_at: "{{now}}"
+  - sleep: 1s
+  - capture:
+      second_reading_at: "{{now}}"
+  - sleep: 1s
+  - reconnect: true
+  - send: Heartbeat
+  - set_reply: GetTransactionStatus
+    reply:
+      ongoingIndicator: true
+      messagesInQueue: true
+  - trigger: get_transaction_status
+  - await: GetTransactionStatus
+    within: 30s
+    match:
+      transactionId: "{{transaction_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{first_reading_at}}"
+      triggerReason: MeterValuePeriodic
+      seqNo: 1
+      offline: true
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      meterValue:
+        - timestamp: "{{first_reading_at}}"
+          sampledValue:
+            - value: 400
+              context: Sample.Periodic
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{second_reading_at}}"
+      triggerReason: MeterValuePeriodic
+      seqNo: 2
+      offline: true
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      meterValue:
+        - timestamp: "{{second_reading_at}}"
+          sampledValue:
+            - value: 800
+              context: Sample.Periodic
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  # The driver takes the cable out.
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}

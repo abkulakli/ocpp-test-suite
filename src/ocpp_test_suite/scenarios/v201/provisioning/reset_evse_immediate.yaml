@@ -1,0 +1,71 @@
+# Station setup assumed: it can reset one EVSE without restarting as a whole, and waits for the
+# cable to leave before it does.
+id: v201.provisioning.reset_evse_immediate
+title: The central system can reset one EVSE at once while it charges
+ocpp: "2.0.1"
+spec_refs: [B12]
+summary: With a transaction running, the CSMS sends an Immediate Reset that names the EVSE, takes the end of the transaction and serves the EVSE once it has restarted.
+tags: [provisioning, remote, transaction]
+requires: [id_token.valid, hooks.reset_evse_immediate]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - set_reply: Reset
+    reply:
+      status: Accepted
+  - trigger: reset_evse_immediate
+  - await: Reset
+    within: 30s
+    match:
+      type: Immediate
+      evseId: "{{profile.evse_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: ResetCommand
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: ImmediateReset
+  # The station waits for the driver to take the cable out, then resets the free EVSE.
+  - sleep: 500ms
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Unavailable, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - sleep: 500ms
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat

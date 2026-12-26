@@ -1,0 +1,20 @@
+id: v201.remote_control.trigger_log_status
+title: The upload state asked for while no log is uploading
+ocpp: "2.0.1"
+spec_refs: [F06, F06.FR.01]
+summary: The CSMS sends TriggerMessage for LogStatusNotification and answers the Idle report about its log upload state.
+tags: [remote_control, diagnostics]
+requires: [hooks.trigger_log_status]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: TriggerMessage
+    reply:
+      status: Accepted
+  - trigger: trigger_log_status
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: LogStatusNotification
+  - send: LogStatusNotification
+    payload:
+      status: Idle

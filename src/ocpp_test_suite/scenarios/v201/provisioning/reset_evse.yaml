@@ -1,0 +1,26 @@
+# Station setup assumed: it can reset one EVSE without restarting as a whole.
+id: v201.provisioning.reset_evse
+title: The central system can reset one EVSE that has no transaction
+ocpp: "2.0.1"
+spec_refs: [B11]
+summary: With no transaction running, the CSMS sends a Reset that names the EVSE and serves the station while that EVSE restarts and comes back.
+tags: [provisioning, remote]
+requires: [hooks.reset_evse_on_idle]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: Reset
+    reply:
+      status: Accepted
+  # An idle station may take either type: nothing has to end first.
+  - trigger: reset_evse_on_idle
+  - await: Reset
+    within: 30s
+    match:
+      type: {$any_of: [OnIdle, Immediate]}
+      evseId: "{{profile.evse_id}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Unavailable, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - sleep: 500ms
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat

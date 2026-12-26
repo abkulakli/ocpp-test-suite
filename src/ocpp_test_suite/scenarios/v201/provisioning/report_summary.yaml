@@ -1,0 +1,42 @@
+id: v201.provisioning.report_summary
+title: The central system takes a summary report sent in two parts
+ocpp: "2.0.1"
+spec_refs: [B07]
+summary: The CSMS asks for the SummaryInventory and answers both parts of a report on the availability of the station and its EVSE.
+tags: [provisioning, remote]
+requires: [hooks.get_base_report]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetBaseReport
+    reply:
+      status: Accepted
+  - trigger: get_base_report
+  - await: GetBaseReport
+    within: 30s
+    match:
+      reportBase: SummaryInventory
+  - capture:
+      report_request: $.requestId
+  - send: NotifyReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: true
+      reportData:
+        - component: {name: ChargingStation}
+          variable: {name: AvailabilityState}
+          variableAttribute: [{type: Actual, value: "Available", mutability: ReadOnly}]
+          variableCharacteristics: {dataType: OptionList, supportsMonitoring: false, valuesList: "Available,Occupied,Reserved,Unavailable,Faulted"}
+  - send: NotifyReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 1
+      tbc: false
+      reportData:
+        - component: {name: EVSE, evse: {id: "{{profile.evse_id}}"}}
+          variable: {name: AvailabilityState}
+          variableAttribute: [{type: Actual, value: "Available", mutability: ReadOnly}]
+          variableCharacteristics: {dataType: OptionList, supportsMonitoring: false, valuesList: "Available,Occupied,Reserved,Unavailable,Faulted"}
+  - send: Heartbeat

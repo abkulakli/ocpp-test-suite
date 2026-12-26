@@ -1,0 +1,30 @@
+id: v201.remote_control.trigger_meter_values
+title: A meter reading asked for one EVSE
+ocpp: "2.0.1"
+spec_refs: [F06, F06.FR.01]
+summary: The CSMS names the EVSE in a TriggerMessage for MeterValues and answers the reading the station then sends.
+tags: [remote_control, metering]
+requires: [hooks.trigger_meter_values]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: TriggerMessage
+    reply:
+      status: Accepted
+  - trigger: trigger_meter_values
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: MeterValues
+      evse:
+        id: "{{profile.evse_id}}"
+  - send: MeterValues
+    payload:
+      evseId: "{{profile.evse_id}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 1500
+              context: Trigger
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh

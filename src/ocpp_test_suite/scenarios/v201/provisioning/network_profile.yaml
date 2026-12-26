@@ -1,0 +1,21 @@
+# The station only stores the profile: it keeps its connection, so the run goes on.
+id: v201.provisioning.network_profile
+title: The central system can store a network profile on the station
+ocpp: "2.0.1"
+spec_refs: [B09]
+summary: The CSMS sends SetNetworkProfile for an OCPP 2.0 connection over JSON, and keeps serving the station after it answers Accepted.
+tags: [provisioning, remote]
+requires: [hooks.set_network_profile]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: SetNetworkProfile
+    reply:
+      status: Accepted
+  - trigger: set_network_profile
+  - await: SetNetworkProfile
+    within: 30s
+    match:
+      connectionData:
+        ocppVersion: OCPP20
+        ocppTransport: JSON
+  - send: Heartbeat

@@ -78,9 +78,29 @@ HOOKS = {
         "unlock_connector": ("UnlockConnector", ""),
         "data_transfer": ("DataTransfer", ""),
         "get_local_list_version": ("GetLocalListVersion", ""),
-        "get_base_report": ("GetBaseReport", ""),
+        "get_base_report": ("GetBaseReport", "SummaryInventory"),
         "get_composite_schedule": ("GetCompositeSchedule", ""),
         "get_log": ("GetLog", ""),
+        "get_variables_many": ("GetVariables", "many"),
+        "set_variables_many": ("SetVariables", "many"),
+        "get_report_configuration": ("GetBaseReport", "ConfigurationInventory"),
+        "get_report_full": ("GetBaseReport", "FullInventory"),
+        "reset_evse_on_idle": ("Reset", "evse-OnIdle"),
+        "reset_evse_immediate": ("Reset", "evse-Immediate"),
+        "set_network_profile": ("SetNetworkProfile", "JSON"),
+        "get_security_log": ("GetLog", "SecurityLog"),
+        "trigger_meter_values": ("TriggerMessage", "MeterValues"),
+        "trigger_meter_values_all": ("TriggerMessage", "all-MeterValues"),
+        "trigger_transaction_event": ("TriggerMessage", "TransactionEvent"),
+        "trigger_transaction_event_all": ("TriggerMessage", "all-TransactionEvent"),
+        "trigger_log_status": ("TriggerMessage", "LogStatusNotification"),
+        "trigger_firmware_status": ("TriggerMessage", "FirmwareStatusNotification"),
+        "change_connector_inoperative": ("ChangeAvailability", "Inoperative"),
+        "change_connector_operative": ("ChangeAvailability", "Operative"),
+        "change_station_inoperative": ("ChangeAvailability", "station-Inoperative"),
+        "change_station_operative": ("ChangeAvailability", "station-Operative"),
+        "get_transaction_status": ("GetTransactionStatus", "of-transaction"),
+        "get_transaction_status_all": ("GetTransactionStatus", "no-transaction"),
     },
 }
 
@@ -88,7 +108,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 77, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 103, "v21": 35}
 
 
 @dataclass

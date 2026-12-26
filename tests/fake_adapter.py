@@ -129,6 +129,8 @@ def encode_error(uid: str, code: str, description: str = "", details: dict | Non
 _COMPONENT = {"name": "OCPPCommCtrlr"}
 _DATA_TRANSFER_CALL = {"vendorId": "org.example.ocpp-test-suite", "messageId": "Ping", "data": "x"}
 _VARIABLE = {"name": "HeartbeatInterval"}
+_SECOND_GET = {"component": {"name": "AuthCtrlr"}, "variable": {"name": "Enabled"}}
+_SECOND_SET = {"component": {"name": "SampledDataCtrlr"}, "variable": {"name": "TxUpdatedInterval"}}
 
 #: Station-initiated actions the fake CSMS knows, per OCPP version key.
 _KNOWN_STATION_ACTIONS = {
@@ -307,36 +309,57 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
             },
         }
     else:
+        # "many" asks for two variables; "evse-<type>" resets one EVSE.
+        variables = [{"component": _COMPONENT, "variable": _VARIABLE}]
+        settings = [{"attributeValue": "30", **variables[0]}]
+        if param == "many" and action == "GetVariables":
+            variables = [*variables, _SECOND_GET]
+        if param == "many" and action == "SetVariables":
+            settings = [*settings, {"attributeValue": "60", **_SECOND_SET}]
+        reset = {"type": param.removeprefix("evse-") or "OnIdle"}
+        if param.startswith("evse-"):
+            reset["evseId"] = evse
+        # "all-<message>" triggers without an EVSE; "station-<status>" changes the whole station.
+        where = {"id": evse, "connectorId": connector}
+        trigger = {"requestedMessage": param or "StatusNotification", "evse": where}
+        if param.startswith("all-"):
+            trigger = {"requestedMessage": param.removeprefix("all-")}
+        availability = {"operationalStatus": param or "Operative", "evse": where}
+        if param.startswith("station-"):
+            availability = {"operationalStatus": param.removeprefix("station-")}
+        status_of = {} if param == "no-transaction" else {"transactionId": str(tx or "tx-unknown")}
         payloads = {
+            "GetTransactionStatus": status_of,
             "RequestStartTransaction": {
                 "idToken": {"idToken": token, "type": "ISO14443"},
                 "remoteStartId": 1,
                 "evseId": evse,
             },
             "RequestStopTransaction": {"transactionId": str(tx or "tx-unknown")},
-            "Reset": {"type": param or "OnIdle"},
-            "GetVariables": {"getVariableData": [{"component": _COMPONENT, "variable": _VARIABLE}]},
-            "SetVariables": {
-                "setVariableData": [
-                    {"attributeValue": "30", "component": _COMPONENT, "variable": _VARIABLE}
-                ]
+            "Reset": reset,
+            "GetVariables": {"getVariableData": variables},
+            "SetVariables": {"setVariableData": settings},
+            "SetNetworkProfile": {
+                "configurationSlot": 1,
+                "connectionData": {
+                    "ocppVersion": "OCPP20",
+                    "ocppTransport": param or "JSON",
+                    "ocppCsmsUrl": "wss://csms.example.invalid/ocpp",
+                    "messageTimeout": 30,
+                    "securityProfile": 2,
+                    "ocppInterface": "Wired0",
+                },
             },
-            "TriggerMessage": {
-                "requestedMessage": param or "StatusNotification",
-                "evse": {"id": evse, "connectorId": connector},
-            },
-            "ChangeAvailability": {
-                "operationalStatus": param or "Operative",
-                "evse": {"id": evse, "connectorId": connector},
-            },
+            "TriggerMessage": trigger,
+            "ChangeAvailability": availability,
             "ClearCache": {},
             "UnlockConnector": {"evseId": evse, "connectorId": connector},
             "DataTransfer": _DATA_TRANSFER_CALL,
             "GetLocalListVersion": {},
-            "GetBaseReport": {"requestId": 1, "reportBase": "SummaryInventory"},
+            "GetBaseReport": {"requestId": 1, "reportBase": param or "SummaryInventory"},
             "GetCompositeSchedule": {"duration": 3600, "evseId": evse},
             "GetLog": {
-                "logType": "DiagnosticsLog",
+                "logType": param or "DiagnosticsLog",
                 "requestId": 1,
                 "log": {"remoteLocation": "ftp://upload.example.invalid/logs"},
             },

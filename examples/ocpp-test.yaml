@@ -96,7 +96,7 @@ hooks:
     curl -fsS -X POST https://csms.example.com/admin/update-firmware
     -d "cp=$OCPP_CP_ID" -d "location=ftp://download.example.invalid/firmware.bin"
   trigger_meter_values: >-
-    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=MeterValues&connector=$OCPP_CONNECTOR_ID"
+    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=MeterValues&evse=$OCPP_EVSE_ID&connector=$OCPP_CONNECTOR_ID"
   trigger_diagnostics_status: >-
     curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=DiagnosticsStatusNotification"
   trigger_firmware_status: >-
@@ -153,5 +153,47 @@ hooks:
   set_variables: >-
     curl -fsS -X POST https://csms.example.com/admin/set-variables
     -d "cp=$OCPP_CP_ID" -d "component=OCPPCommCtrlr" -d "variable=HeartbeatInterval" -d "value=300"
-  get_base_report: curl -fsS -X POST "https://csms.example.com/admin/base-report?cp=$OCPP_CP_ID"
+  # The summary report scenario needs SummaryInventory.
+  get_base_report: >-
+    curl -fsS -X POST "https://csms.example.com/admin/base-report?cp=$OCPP_CP_ID&report=SummaryInventory"
   get_log: curl -fsS -X POST "https://csms.example.com/admin/get-log?cp=$OCPP_CP_ID"
+
+  # OCPP 2.0.1 only. get_security_log is also a 2.0.1 hook: it is listed once, under the OCPP 1.6
+  # security extension above. If your CSMS needs another command for 2.0.1, keep a profile per
+  # version (docs/profile.md).
+  get_variables_many: >-
+    curl -fsS "https://csms.example.com/admin/get-variables?cp=$OCPP_CP_ID&variable=OCPPCommCtrlr.HeartbeatInterval&variable=AuthCtrlr.Enabled"
+  set_variables_many: >-
+    curl -fsS -X POST "https://csms.example.com/admin/set-variables?cp=$OCPP_CP_ID&OCPPCommCtrlr.HeartbeatInterval=300&SampledDataCtrlr.TxUpdatedInterval=60"
+  get_report_configuration: >-
+    curl -fsS -X POST "https://csms.example.com/admin/base-report?cp=$OCPP_CP_ID&report=ConfigurationInventory"
+  get_report_full: >-
+    curl -fsS -X POST "https://csms.example.com/admin/base-report?cp=$OCPP_CP_ID&report=FullInventory"
+  reset_evse_on_idle: >-
+    curl -fsS -X POST "https://csms.example.com/admin/reset?cp=$OCPP_CP_ID&type=OnIdle&evse=$OCPP_EVSE_ID"
+  reset_evse_immediate: >-
+    curl -fsS -X POST "https://csms.example.com/admin/reset?cp=$OCPP_CP_ID&type=Immediate&evse=$OCPP_EVSE_ID"
+  set_network_profile: >-
+    curl -fsS -X POST "https://csms.example.com/admin/network-profile?cp=$OCPP_CP_ID&slot=1&version=OCPP20&transport=JSON&url=wss://csms.example.invalid/ocpp"
+  # trigger_meter_values and trigger_firmware_status are also OCPP 1.6 hooks: each name is listed
+  # once, under the 1.6 hooks above, and 2.0.1 needs TriggerMessage in its own form (docs/profile.md).
+  trigger_meter_values_all: >-
+    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=MeterValues"
+  trigger_transaction_event: >-
+    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=TransactionEvent&evse=$OCPP_EVSE_ID"
+  trigger_transaction_event_all: >-
+    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=TransactionEvent"
+  trigger_log_status: >-
+    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=LogStatusNotification"
+  change_connector_inoperative: >-
+    curl -fsS -X POST "https://csms.example.com/admin/availability?cp=$OCPP_CP_ID&type=Inoperative&evse=$OCPP_EVSE_ID&connector=$OCPP_CONNECTOR_ID"
+  change_connector_operative: >-
+    curl -fsS -X POST "https://csms.example.com/admin/availability?cp=$OCPP_CP_ID&type=Operative&evse=$OCPP_EVSE_ID&connector=$OCPP_CONNECTOR_ID"
+  change_station_inoperative: >-
+    curl -fsS -X POST "https://csms.example.com/admin/availability?cp=$OCPP_CP_ID&type=Inoperative"
+  change_station_operative: >-
+    curl -fsS -X POST "https://csms.example.com/admin/availability?cp=$OCPP_CP_ID&type=Operative"
+  get_transaction_status: >-
+    curl -fsS -X POST "https://csms.example.com/admin/transaction-status?cp=$OCPP_CP_ID&tx=$OCPP_TRANSACTION_ID"
+  get_transaction_status_all: >-
+    curl -fsS -X POST "https://csms.example.com/admin/transaction-status?cp=$OCPP_CP_ID"
