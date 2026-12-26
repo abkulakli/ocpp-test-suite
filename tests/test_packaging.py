@@ -21,6 +21,7 @@ PROJECT = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
 RELEASE = yaml.safe_load((REPO / ".github" / "workflows" / "release.yml").read_text())
 README = (REPO / "README.md").read_text(encoding="utf-8")
 SOURCE_URL = "https://github.com/abkulakli/ocpp-test-suite"
+OWNER = "Ali Burak KULAKLI"
 
 
 # -- metadata the package index shows ----
@@ -38,6 +39,14 @@ def test_the_project_has_urls_keywords_and_classifiers():
     for minor in ("3.11", "3.12", "3.13"):
         assert f"Programming Language :: Python :: {minor}" in classifiers
     assert not any(c.startswith("License ::") for c in classifiers), "the licence is an SPDX field"
+
+
+def test_every_file_that_names_the_owner_names_the_same_person():
+    notice = (REPO / "NOTICE").read_text(encoding="utf-8").splitlines()
+    action = yaml.safe_load((REPO / "action.yml").read_text(encoding="utf-8"))
+    assert PROJECT["project"]["authors"] == [{"name": OWNER}]
+    assert notice[1] == f"Copyright 2026 {OWNER}"
+    assert action["author"] == OWNER
 
 
 def test_readme_links_work_on_the_package_index_page():
