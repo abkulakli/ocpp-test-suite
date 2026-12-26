@@ -4,7 +4,7 @@ id: v201.firmware.install_scheduled
 title: A firmware update that is installed at a later time
 ocpp: "2.0.1"
 spec_refs: [L01, L01.FR.11]
-summary: The CSMS sends UpdateFirmware with an install date in the future and answers the reports up to InstallScheduled.
+summary: The CSMS sends a signed UpdateFirmware with an install date in the future and answers the reports up to InstallScheduled.
 tags: [remote, firmware]
 requires: [hooks.update_firmware_install_later]
 steps:

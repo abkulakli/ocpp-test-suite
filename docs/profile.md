@@ -255,11 +255,13 @@ Ask for the manufacturer roots only in `get_installed_certificates`. A request f
 
 ### Firmware updates in OCPP 2.0.1
 
-The `v201.firmware.` scenarios follow the signed update of use case L01. The simulator does no cryptography: it reads no certificate, verifies no signature and downloads nothing. The certificate and the signature your CSMS sends can be made for the test, over any stand-in file. Every scenario that has the station judge one of them checks that both fields are filled in, so a CSMS that only sends unsigned updates fails them. `firmware.download_failed` and `firmware.download_scheduled` check neither.
+The `v201.firmware.` scenarios follow the signed update of use case L01. The simulator does no cryptography: it reads no certificate, verifies no signature and downloads nothing. The certificate and the signature your CSMS sends can be made for the test, over any stand-in file. Every scenario that has the station judge the signature checks that both fields are filled in. `firmware.certificate_revoked` and `firmware.certificate_invalid` check the certificate only, because the station refuses the request before it looks at a signature. A CSMS that only sends unsigned updates fails all of these. `firmware.download_failed` and `firmware.download_scheduled` check neither.
 
-A date "in the future" is compared with the clock of the machine that runs the suite. Give it a few minutes, so that a difference between the two clocks does not matter. The two scenarios with a later date end once the station has reported that it waits.
+A date "in the future" is compared with the clock of the machine that runs the suite. Give it a few minutes, so that a difference between the two clocks does not matter. The two scenarios with a later date end once the station has reported that it waits. They leave an update open on the CSMS, so a CSMS that refuses a new update while one is pending can fail later firmware scenarios for that station.
 
 `firmware.replaced` and `firmware.not_replaced` run `update_firmware` twice, a little over a second apart, and need a CSMS that sends a second UpdateFirmware while the first is still running. Give the two requests different `requestId`s.
+
+`firmware.waits_for_transaction` needs a CSMS that sends UpdateFirmware while a transaction is running.
 
 ### Certificates in OCPP 2.0.1
 

@@ -1,5 +1,6 @@
-# Station setup assumed: it cannot install while a transaction runs. It downloads, waits for
-# the driver to stop and takes the free connector out of use until the firmware is in.
+# Station setup assumed: it cannot install while a transaction runs. It downloads and waits.
+# Once the driver has stopped, unplugged and left, it takes the free connector out of use until
+# the firmware is in.
 # The suite checks that these fields are filled in; it verifies no signature.
 id: v201.firmware.waits_for_transaction
 title: A firmware update that waits for the running transaction

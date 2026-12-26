@@ -2426,3 +2426,13 @@ def test_a_profile_without_expired_and_blocked_tokens_skips_those_scenarios(tmp_
         assert f"SKIP  {scenario_id}" in result.output
     needs = result.output.split("Skipped scenarios need: ")[1].splitlines()[0]
     assert "id_token.expired" in needs and "id_token.blocked" in needs
+
+
+@pytest.mark.parametrize("name", ["certificate_revoked", "certificate_invalid"])
+async def test_a_refused_certificate_needs_no_signature_from_the_csms(name, tmp_path):
+    """The station refuses at the certificate, before it would look at a signature."""
+    scenario = SCENARIOS["2.0.1"][f"v201.firmware.{name}"]
+    adapter = FakeAdapter(update_changed(signature=""), queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason

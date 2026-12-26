@@ -1,5 +1,5 @@
 # Station setup assumed: it cannot validate the signing certificate.
-# The suite checks that these fields are filled in; it verifies no signature.
+# The suite checks that these fields are filled in; it reads no certificate.
 id: v201.firmware.certificate_invalid
 title: A firmware update refused for an invalid certificate
 ocpp: "2.0.1"
@@ -20,8 +20,6 @@ steps:
         location:
           $not_empty: true
         signingCertificate:
-          $not_empty: true
-        signature:
           $not_empty: true
   - capture:
       request_id: $.requestId

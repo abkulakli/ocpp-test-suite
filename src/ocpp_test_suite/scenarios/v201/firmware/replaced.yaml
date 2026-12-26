@@ -4,7 +4,7 @@ id: v201.firmware.replaced
 title: A second firmware update replaces the running one
 ocpp: "2.0.1"
 spec_refs: [L01, L01.FR.11, A04, A04.FR.03]
-summary: The CSMS sends a second UpdateFirmware while the first downloads, and answers the reports for the cancelled update and for the new one.
+summary: The CSMS sends a second, signed UpdateFirmware while the first downloads, and answers the reports for the cancelled update and for the new one.
 tags: [remote, firmware]
 requires: [hooks.update_firmware]
 steps:
