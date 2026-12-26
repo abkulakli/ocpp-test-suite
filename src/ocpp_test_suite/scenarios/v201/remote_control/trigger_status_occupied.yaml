@@ -1,0 +1,27 @@
+id: v201.remote_control.trigger_status_occupied
+title: A status report asked for one connector in use
+ocpp: "2.0.1"
+spec_refs: [F06, F06.FR.13]
+summary: The CSMS names the EVSE and connector in its TriggerMessage for a StatusNotification and answers the Occupied status the station then reports.
+tags: [remote_control]
+requires: [hooks.trigger_status_notification]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - set_reply: TriggerMessage
+    reply:
+      status: Accepted
+  - trigger: trigger_status_notification
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: StatusNotification
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  # The cable is taken out again.
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}

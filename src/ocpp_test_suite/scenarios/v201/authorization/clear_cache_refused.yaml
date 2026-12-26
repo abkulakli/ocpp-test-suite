@@ -1,0 +1,17 @@
+# Station setup assumed: its authorization cache is switched off, so it refuses to clear it.
+id: v201.authorization.clear_cache_refused
+title: A refused request to clear the authorization cache
+ocpp: "2.0.1"
+spec_refs: [C11]
+summary: The CSMS sends ClearCache and, after the station answers Rejected, still answers a Heartbeat.
+tags: [authorization, remote]
+requires: [hooks.clear_cache]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ClearCache
+    reply:
+      status: Rejected
+  - trigger: clear_cache
+  - await: ClearCache
+    within: 30s
+  - send: Heartbeat

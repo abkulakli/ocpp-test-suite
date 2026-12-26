@@ -2,7 +2,7 @@ id: v21.diagnostics.get_log
 title: The central system can ask the station to upload its log
 ocpp: "2.1"
 spec_refs: [N01]
-summary: After the trigger hook runs, the central system sends GetLog with an upload location and the station's answer is checked against the schema.
+summary: The CSMS sends GetLog with an upload location and answers the Uploading and Uploaded reports of that upload.
 tags: [diagnostics, remote]
 requires: [hooks.get_log]
 steps:
@@ -14,3 +14,13 @@ steps:
   - trigger: get_log
   - await: GetLog
     within: 30s
+  - capture:
+      log_request: $.requestId
+  - send: LogStatusNotification
+    payload:
+      status: Uploading
+      requestId: "{{log_request}}"
+  - send: LogStatusNotification
+    payload:
+      status: Uploaded
+      requestId: "{{log_request}}"

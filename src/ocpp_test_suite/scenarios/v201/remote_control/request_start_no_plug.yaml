@@ -1,0 +1,58 @@
+# Station setup assumed: TxStartPoint is Authorized and AuthorizeRemoteStart is false. The
+# station's EVConnectionTimeOut is not waited for; the event is sent straight away.
+id: v201.remote_control.request_start_no_plug
+title: A remote start that no cable follows
+ocpp: "2.0.1"
+spec_refs: [F02, F02.FR.12, E03.FR.02, C01, C01.FR.07]
+summary: The CSMS answers the end event of a remotely started transaction that no cable followed, and no longer treats its token as being in use.
+tags: [remote_control, authorization, transaction]
+requires: [hooks.request_start]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - set_reply: RequestStartTransaction
+    reply:
+      status: Accepted
+  - trigger: request_start
+  - await: RequestStartTransaction
+    within: 30s
+  - capture:
+      remote_start_id: $.remoteStartId
+      remote_token: $.idToken
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: RemoteStart
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Idle
+        remoteStartId: "{{remote_start_id}}"
+      idToken: "{{remote_token}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: EVConnectTimeout
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Idle
+        stoppedReason: Timeout
+  # The CSMS may let a token lapse after one attempt, so only ConcurrentTx is wrong: no
+  # transaction is left that the token could be part of.
+  - send: Authorize
+    payload:
+      idToken: "{{remote_token}}"
+    expect:
+      match:
+        idTokenInfo:
+          status:
+            $any_of: [Accepted, Blocked, Expired, Invalid, NoCredit, NotAllowedTypeEVSE, NotAtThisLocation, NotAtThisTime, Unknown]

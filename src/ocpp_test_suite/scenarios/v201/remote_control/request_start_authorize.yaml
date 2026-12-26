@@ -1,0 +1,69 @@
+# Station setup assumed: AuthorizeRemoteStart is true, TxStartPoint is PowerPathClosed and
+# the cable is already in. The token the CSMS sends is of a type the station authorizes
+# (not Central and not NoAuthorization).
+id: v201.remote_control.request_start_authorize
+title: A remote start whose token the station authorizes first
+ocpp: "2.0.1"
+spec_refs: [F01, F01.FR.04, C01, C01.FR.07, E02.FR.02]
+summary: The CSMS accepts the token it sent in RequestStartTransaction when the station authorizes it and when the transaction then starts with it.
+tags: [remote_control, authorization, transaction]
+requires: [hooks.request_start]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - set_reply: RequestStartTransaction
+    reply:
+      status: Accepted
+  - trigger: request_start
+  - await: RequestStartTransaction
+    within: 30s
+  - capture:
+      remote_start_id: $.remoteStartId
+      remote_token: $.idToken
+  - send: Authorize
+    payload:
+      idToken: "{{remote_token}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: RemoteStart
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+        remoteStartId: "{{remote_start_id}}"
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken: "{{remote_token}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken: "{{remote_token}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  # The driver takes the cable out.
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}

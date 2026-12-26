@@ -1,0 +1,107 @@
+# Assumed station behaviour: a change asked for during charging stays pending until the
+# session is over and the cable is out.
+id: v201.availability.evse_busy
+title: A running session outlasts a request to make its EVSE Inoperative
+ocpp: "2.0.1"
+spec_refs: [G03]
+summary: A ChangeAvailability naming the EVSE arrives during charging, and the CSMS goes on answering that session's events after the Scheduled reply and answers the out-of-service report sent once the driver has left.
+tags: [availability, remote, transaction]
+requires: [id_token.valid, hooks.change_availability_inoperative, hooks.change_availability_operative]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - set_reply: ChangeAvailability
+    reply:
+      status: Scheduled
+  - trigger: change_availability_inoperative
+  - await: ChangeAvailability
+    within: 30s
+    match:
+      operationalStatus: Inoperative
+      evse:
+        id: "{{profile.evse_id}}"
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: MeterValuePeriodic
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - value: 1200
+              context: Sample.Periodic
+              measurand: Energy.Active.Import.Register
+              unitOfMeasure:
+                unit: Wh
+  - sleep: 200ms
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  # The driver takes the cable out. The connector was waiting to go out of service, so it
+  # is reported as Unavailable and not as Available.
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Unavailable, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  # Ask for Operative again; otherwise the CSMS's record would keep this EVSE unusable.
+  - set_reply: ChangeAvailability
+    reply:
+      status: Accepted
+  - trigger: change_availability_operative
+  - await: ChangeAvailability
+    within: 30s
+    match:
+      operationalStatus: Operative
+      evse:
+        id: "{{profile.evse_id}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}

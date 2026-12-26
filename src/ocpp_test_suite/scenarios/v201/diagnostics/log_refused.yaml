@@ -1,0 +1,17 @@
+# Station setup assumed: the log that is asked for is not available.
+id: v201.diagnostics.log_refused
+title: A refused request for a log upload
+ocpp: "2.0.1"
+spec_refs: [N01]
+summary: The CSMS sends GetLog and, after the station answers Rejected, still answers a Heartbeat.
+tags: [diagnostics, remote]
+requires: [hooks.get_log]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetLog
+    reply:
+      status: Rejected
+  - trigger: get_log
+  - await: GetLog
+    within: 30s
+  - send: Heartbeat

@@ -1,0 +1,46 @@
+# Station setup assumed: a new request cancels the upload that is running.
+id: v201.diagnostics.log_replaced
+title: A second log request replaces the running upload
+ocpp: "2.0.1"
+spec_refs: [N01]
+summary: The CSMS sends a second GetLog while an upload runs, and answers the reports for the cancelled upload and for the new one.
+tags: [diagnostics, remote]
+requires: [hooks.get_log]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetLog
+    reply:
+      status: Accepted
+      filename: first.log
+  - trigger: get_log
+  - await: GetLog
+    within: 30s
+  - capture:
+      first_request: $.requestId
+  - send: LogStatusNotification
+    payload:
+      status: Uploading
+      requestId: "{{first_request}}"
+  # A hook that numbers its requests by the clock gets a new number after a second.
+  - sleep: 1100ms
+  - set_reply: GetLog
+    reply:
+      status: AcceptedCanceled
+      filename: second.log
+  - trigger: get_log
+  - await: GetLog
+    within: 30s
+  - capture:
+      second_request: $.requestId
+  - send: LogStatusNotification
+    payload:
+      status: AcceptedCanceled
+      requestId: "{{first_request}}"
+  - send: LogStatusNotification
+    payload:
+      status: Uploading
+      requestId: "{{second_request}}"
+  - send: LogStatusNotification
+    payload:
+      status: Uploaded
+      requestId: "{{second_request}}"

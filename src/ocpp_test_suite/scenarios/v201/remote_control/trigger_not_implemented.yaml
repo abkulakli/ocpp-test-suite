@@ -1,0 +1,18 @@
+id: v201.remote_control.trigger_not_implemented
+title: A trigger the station has not implemented
+ocpp: "2.0.1"
+spec_refs: [F06]
+summary: The CSMS sends TriggerMessage and, after the station answers NotImplemented, still answers a Heartbeat.
+tags: [remote_control]
+requires: [hooks.trigger_heartbeat]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: TriggerMessage
+    reply:
+      status: NotImplemented
+  - trigger: trigger_heartbeat
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: Heartbeat
+  - send: Heartbeat

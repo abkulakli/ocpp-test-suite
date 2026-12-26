@@ -121,7 +121,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-66 of 67 pass with each adapter and 1 is a deviation. Run on 2026-12-25 with the `ocpp-cp-simulator` and the `simitnow` adapter. The `ocpp-cp-simulator` run used one charge point id and took 86.2 seconds. The `simitnow` run was split into three parts under three charge point ids; the longest part took 69.2 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
+76 of 77 pass with each adapter and 1 is a deviation. Run on 2026-12-25 with the `ocpp-cp-simulator` and the `simitnow` adapter. The `ocpp-cp-simulator` run used one charge point id and took 126.2 seconds. The `simitnow` run was split into three parts under three charge point ids; the longest part took 93.5 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -130,11 +130,13 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.authorization.authorize_invalid` | - | pass |  |
 | `v201.authorization.authorize_valid` | - | pass |  |
 | `v201.authorization.clear_cache` | clear_cache | pass |  |
+| `v201.authorization.clear_cache_refused` | clear_cache | pass |  |
 | `v201.authorization.get_local_list_version` | get_local_list_version | pass |  |
 | `v201.authorization.group_token_stops` | - | pass |  |
 | `v201.authorization.master_stops_all` | - | pass |  |
 | `v201.authorization.master_stops_one` | - | pass |  |
 | `v201.authorization.start_without_authorize` | - | pass |  |
+| `v201.availability.evse_busy` | change_availability_inoperative, change_availability_operative | pass |  |
 | `v201.availability.heartbeat` | - | pass |  |
 | `v201.availability.lock_failure` | - | pass |  |
 | `v201.availability.meter_values_outside_transaction` | - | pass |  |
@@ -143,6 +145,8 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.connection.reconnect_reboot` | - | pass |  |
 | `v201.diagnostics.firmware_status_notification` | - | pass |  |
 | `v201.diagnostics.get_log` | get_log | pass |  |
+| `v201.diagnostics.log_refused` | get_log | pass |  |
+| `v201.diagnostics.log_replaced` | get_log | pass |  |
 | `v201.diagnostics.log_status_notification` | - | pass |  |
 | `v201.metering.clock_at_end` | - | pass |  |
 | `v201.metering.clock_during_transaction` | - | pass |  |
@@ -158,12 +162,18 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.provisioning.get_composite_schedule` | get_composite_schedule | pass |  |
 | `v201.provisioning.get_variables` | get_variables | pass |  |
 | `v201.provisioning.reset_on_idle` | reset_on_idle | pass |  |
+| `v201.provisioning.reset_waits_for_transaction` | reset_on_idle | pass |  |
 | `v201.provisioning.reset_with_transaction` | reset_with_transaction | pass |  |
 | `v201.provisioning.set_variables` | set_variables | pass |  |
 | `v201.remote_control.request_start` | request_start | pass |  |
+| `v201.remote_control.request_start_authorize` | request_start | pass |  |
+| `v201.remote_control.request_start_no_plug` | request_start | pass |  |
+| `v201.remote_control.request_start_unplugged` | request_start | pass |  |
 | `v201.remote_control.request_stop` | request_stop | pass |  |
 | `v201.remote_control.trigger_heartbeat` | trigger_heartbeat | pass |  |
+| `v201.remote_control.trigger_not_implemented` | trigger_heartbeat | pass |  |
 | `v201.remote_control.trigger_status_notification` | trigger_status_notification | pass |  |
+| `v201.remote_control.trigger_status_occupied` | trigger_status_notification | pass |  |
 | `v201.remote_control.unlock_connector` | unlock_connector | pass |  |
 | `v201.rpc.custom_data` | - | pass |  |
 | `v201.rpc.malformed_frame` | - | deviation | CitrineOS answers the truncated frame with an InternalError CallError. The scenario accepts the format and protocol error codes (OCPP-J 4.2.3). Recorded in [known_deviations.yaml](../nightly/known_deviations.yaml). |
