@@ -521,7 +521,7 @@ requirements:
   "E10.FR.05": {status: planned}
   "E10.FR.06": {status: planned}
   "E10.FR.07": {status: planned}
-  "E11": {status: planned}
+  "E11": {}
   "E11.FR.01": {status: planned}
   "E11.FR.02": {status: planned}
   "E11.FR.03": {status: planned}

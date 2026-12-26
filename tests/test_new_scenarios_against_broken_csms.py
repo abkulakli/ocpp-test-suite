@@ -1486,6 +1486,10 @@ V201_HOOK_CASES += [
         ),
         ("status_station_queued", status_request(with_a_transaction)),
         ("status_station_queued", silent_on("TransactionEvent", event(offline=True))),
+        (
+            "status_station_queued",
+            broken("TransactionEvent", lambda r: INVALID_ANSWER, event(eventType="Started")),
+        ),
         ("status_station", status_request(with_a_transaction)),
         ("status_station", no_answer_after("messagesInQueue", False)),
     )

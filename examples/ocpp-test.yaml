@@ -96,7 +96,7 @@ hooks:
     curl -fsS -X POST https://csms.example.com/admin/update-firmware
     -d "cp=$OCPP_CP_ID" -d "location=ftp://download.example.invalid/firmware.bin"
   trigger_meter_values: >-
-    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=MeterValues&connector=$OCPP_CONNECTOR_ID"
+    curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=MeterValues&evse=$OCPP_EVSE_ID&connector=$OCPP_CONNECTOR_ID"
   trigger_diagnostics_status: >-
     curl -fsS -X POST "https://csms.example.com/admin/trigger?cp=$OCPP_CP_ID&message=DiagnosticsStatusNotification"
   trigger_firmware_status: >-

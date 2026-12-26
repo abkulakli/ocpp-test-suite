@@ -172,7 +172,7 @@ A requirement counts as covered only when a scenario checks the CSMS's behavior 
 | B Provisioning | 8 | 147 | 5% | 0 |
 | C Authorization | 12 | 136 | 9% | 0 |
 | D Local Authorization List Management | 1 | 21 | 5% | 0 |
-| E Transactions | 14 | 176 | 8% | 0 |
+| E Transactions | 15 | 176 | 9% | 0 |
 | F Remote Control | 10 | 98 | 10% | 0 |
 | G Availability | 7 | 43 | 16% | 0 |
 | H Reservation | 0 | 41 | 0% | 0 |
@@ -186,7 +186,7 @@ A requirement counts as covered only when a scenario checks the CSMS's behavior 
 | P Data Transfer | 2 | 17 | 12% | 0 |
 | Generic requirements | 1 | 5 | 20% | 0 |
 | OCPP-J | 6 | 39 | 15% | 0 |
-| **Total** | 68 | 1351 | 5% | 0 |
+| **Total** | 69 | 1351 | 5% | 0 |
 
 #### OCPP 2.1
 

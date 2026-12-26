@@ -1,7 +1,7 @@
 id: v201.transactions.status_ended_queued
 title: A transaction that stopped while the station was offline
 ocpp: "2.0.1"
-spec_refs: [E14, E12]
+spec_refs: [E14, E11]
 summary: The CSMS asks about a transaction by its id, is told that it has stopped with a message waiting, and answers the late stop.
 tags: [transaction, remote, offline]
 requires: [id_token.valid, hooks.get_transaction_status]
