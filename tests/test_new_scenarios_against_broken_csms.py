@@ -1506,6 +1506,35 @@ async def test_a_csms_that_stops_serving_after_accepted_fails_at_the_heartbeat(t
     assert result.reason.startswith("Heartbeat was answered with CallError"), result.reason
 
 
+#: Only the request for Operative is wrong: the connector one loses the connector, the station one
+#: names an EVSE.
+OPERATIVE_FAULTS = [
+    (f"v201.availability.{name}", change, reason)
+    for name, change, reason in (
+        ("connector_cycle", whole_evse, "evse.connectorId: missing"),
+        ("connector_busy", whole_evse, "evse.connectorId: missing"),
+        ("station_cycle", on_an_evse, "evse: expected nothing"),
+        ("station_busy", on_an_evse, "evse: expected nothing"),
+    )
+]
+
+
+@pytest.mark.parametrize(("scenario_id", "change", "reason"), OPERATIVE_FAULTS)
+async def test_a_wrong_operative_request_fails_at_that_call(scenario_id, change, reason, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][scenario_id], within=3)
+    csms = availability_changed(
+        lambda p: change(p) if p["operationalStatus"] == "Operative" else p
+    )
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail", result.reason
+    assert result.reason.startswith("1 call(s) of ChangeAvailability arrived, none matched")
+    assert reason in result.reason, result.reason
+    # Both requests were made, so the run got past the Inoperative one.
+    assert adapter.calls("ChangeAvailability", "from_csms") == 2
+
+
 def own_call(action: str, hook: str, version: str = "v201") -> dict:
     """The payload the fake CSMS would send for ``hook``, for a call it makes by itself."""
     from acceptance.common import HOOKS

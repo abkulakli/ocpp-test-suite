@@ -185,20 +185,20 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 
 | Hook | The CSMS should then send | Needed by (`v201.`) |
 | --- | --- | --- |
-| `get_variables_many` | One GetVariables for exactly these two variables and no others: `HeartbeatInterval` of `OCPPCommCtrlr` and `Enabled` of `AuthCtrlr`. The suite compares names and capitalisation exactly, so write them as shown | `provisioning.get_variables_many` |
-| `set_variables_many` | One SetVariables for exactly these two variables and no others: `HeartbeatInterval` of `OCPPCommCtrlr` and `TxUpdatedInterval` of `SampledDataCtrlr`. The suite compares names and capitalisation exactly, so write them as shown | `provisioning.set_variables_many` |
+| `get_variables_many` | One GetVariables that asks for both `HeartbeatInterval` of `OCPPCommCtrlr` and `Enabled` of `AuthCtrlr`, names and capitalisation as shown. Ask for no others: the simulated station answers for these two only | `provisioning.get_variables_many` |
+| `set_variables_many` | One SetVariables that sets both `HeartbeatInterval` of `OCPPCommCtrlr` and `TxUpdatedInterval` of `SampledDataCtrlr`, names and capitalisation as shown. Set no others: the simulated station answers for these two only | `provisioning.set_variables_many` |
 | `get_report_configuration` | GetBaseReport with `reportBase` `ConfigurationInventory` | `provisioning.report_configuration` |
 | `get_report_full` | GetBaseReport with `reportBase` `FullInventory` | `provisioning.report_full` |
 | `reset_evse_on_idle` | Reset of type `OnIdle` with `evseId` set to `OCPP_EVSE_ID` (`provisioning.reset_evse` also takes `Immediate`) | `provisioning.reset_evse`, `provisioning.reset_evse_waits` |
 | `reset_evse_immediate` | Reset of type `Immediate` with `evseId` set to `OCPP_EVSE_ID`, while a transaction runs | `provisioning.reset_evse_immediate` |
 | `set_network_profile` | SetNetworkProfile with `ocppVersion` `OCPP20` and `ocppTransport` `JSON` | `provisioning.network_profile`, `provisioning.network_profile_failed` |
-| `get_security_log` | GetLog with `logType` `SecurityLog` and an upload location | `diagnostics.security_log` |
-| `trigger_meter_values` | TriggerMessage with `requestedMessage` `MeterValues` and `evse.id` set to `OCPP_EVSE_ID` | `remote_control.trigger_meter_values` |
+| `get_security_log` (name also used by OCPP 1.6) | GetLog with `logType` `SecurityLog` and an upload location | `diagnostics.security_log` |
+| `trigger_meter_values` (name also used by OCPP 1.6) | TriggerMessage with `requestedMessage` `MeterValues` and `evse.id` set to `OCPP_EVSE_ID` | `remote_control.trigger_meter_values` |
 | `trigger_meter_values_all` | TriggerMessage with `requestedMessage` `MeterValues` and no `evse` | `remote_control.trigger_meter_values_all` |
 | `trigger_transaction_event` | TriggerMessage with `requestedMessage` `TransactionEvent` and `evse.id` set to `OCPP_EVSE_ID` | `remote_control.trigger_transaction_event` |
 | `trigger_transaction_event_all` | TriggerMessage with `requestedMessage` `TransactionEvent` and no `evse` | `remote_control.trigger_transaction_event_all` |
 | `trigger_log_status` | TriggerMessage with `requestedMessage` `LogStatusNotification` | `remote_control.trigger_log_status` |
-| `trigger_firmware_status` | TriggerMessage with `requestedMessage` `FirmwareStatusNotification` | `remote_control.trigger_firmware_status` |
+| `trigger_firmware_status` (name also used by OCPP 1.6) | TriggerMessage with `requestedMessage` `FirmwareStatusNotification` | `remote_control.trigger_firmware_status` |
 | `change_connector_inoperative` | ChangeAvailability with `operationalStatus` `Inoperative`, `evse.id` set to `OCPP_EVSE_ID` and `evse.connectorId` set to `OCPP_CONNECTOR_ID` | `availability.connector_cycle`, `availability.connector_busy` |
 | `change_connector_operative` | The same ChangeAvailability with `operationalStatus` `Operative` | `availability.connector_cycle`, `availability.connector_busy` |
 | `change_station_inoperative` | ChangeAvailability with `operationalStatus` `Inoperative` and no `evse` | `availability.station_cycle`, `availability.station_busy` |
@@ -208,7 +208,7 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
-Some hook names, `get_security_log` and `clear_cache` among them, are used for OCPP 1.6 and for OCPP 2.0.1, and your CSMS may need a different command for each. The suite does not tell a hook which version it runs. If one profile serves both versions, the command has to find the version out itself, for example by asking your CSMS about the station. Otherwise keep one profile for each version.
+Some hook names are used for OCPP 1.6 and for OCPP 2.0.1, `clear_cache` among them, and your CSMS may need a different command for each. `get_security_log`, `trigger_meter_values` and `trigger_firmware_status` were OCPP 1.6 names that 2.0.1 scenarios did not use before. Now they do, so a profile that sets them for 1.6 also runs the 2.0.1 scenarios that need them. The suite does not tell a hook which version it runs. If one profile serves both versions, the command has to find the version out itself, for example by asking your CSMS about the station. Otherwise keep one profile for each version.
 
 The OCPP 2.0.1 and 2.1 `reset_with_transaction` hook may send either reset type. `reset_on_idle` may too for `v201.provisioning.reset_on_idle` and its 2.1 twin, but `v201.provisioning.reset_waits_for_transaction` needs the hook to send `OnIdle`, so make it send that, and without an `evseId`, because the station restarts as a whole. The OCPP 1.6 reset hooks send the type their name says.
 

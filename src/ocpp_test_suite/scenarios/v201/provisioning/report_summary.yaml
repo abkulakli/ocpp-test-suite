@@ -2,7 +2,7 @@ id: v201.provisioning.report_summary
 title: The central system takes a summary report sent in two parts
 ocpp: "2.0.1"
 spec_refs: [B07]
-summary: The CSMS asks for the SummaryInventory and answers both parts of a report on the availability of the station, its EVSE and its connector.
+summary: The CSMS asks for the SummaryInventory and answers both parts of a report on the availability of the station and its EVSE.
 tags: [provisioning, remote]
 requires: [hooks.get_base_report]
 steps:
@@ -36,10 +36,6 @@ steps:
       tbc: false
       reportData:
         - component: {name: EVSE, evse: {id: "{{profile.evse_id}}"}}
-          variable: {name: AvailabilityState}
-          variableAttribute: [{type: Actual, value: "Available", mutability: ReadOnly}]
-          variableCharacteristics: {dataType: OptionList, supportsMonitoring: false, valuesList: "Available,Occupied,Reserved,Unavailable,Faulted"}
-        - component: {name: Connector, evse: {id: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}}
           variable: {name: AvailabilityState}
           variableAttribute: [{type: Actual, value: "Available", mutability: ReadOnly}]
           variableCharacteristics: {dataType: OptionList, supportsMonitoring: false, valuesList: "Available,Occupied,Reserved,Unavailable,Faulted"}
