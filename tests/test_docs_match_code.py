@@ -82,34 +82,50 @@ def test_the_readme_points_to_the_tunnel_flag():
 
 def test_the_pip_quickstart_names_the_real_flags_and_a_known_version():
     pip_block = README.split("### pip")[1].split("### Docker")[0]
-    run = next(c for c in _bash_commands(pip_block) if c[:2] == ["ocpp-test", "run"])
-    flags = {a for a in run if a.startswith("--")}
-    assert flags == {"--csms-url", "--cp-id", "--ocpp"}
-    assert run[run.index("--ocpp") + 1] in ("1.6", "2.0.1", "2.1")
+    runs = [c for c in _bash_commands(pip_block) if c[:2] == ["ocpp-test", "run"]]
+    assert len(runs) == 2, "one per simulator"
+    for run in runs:
+        flags = {a for a in run if a.startswith("--")}
+        assert flags == {"--simulator", "--csms-url", "--cp-id", "--ocpp"}
+        assert run[run.index("--ocpp") + 1] in ("1.6", "2.0.1", "2.1")
 
 
 def test_the_docker_quickstart_mounts_the_images_working_directory():
     docker_block = README.split("### Docker")[1].split("### GitHub Action")[0]
-    command = next(c for c in _bash_commands(docker_block) if c[:2] == ["docker", "run"])
-    image_index = next(i for i, a in enumerate(command) if a.startswith("ghcr.io/"))
-    assert command[image_index].startswith("ghcr.io/abkulakli/ocpp-test-suite:")
-    mount = command[command.index("-v") + 1]
+    image = "ghcr.io/abkulakli/ocpp-test-suite:"
+    commands = [c for c in _bash_commands(docker_block) if any(a.startswith(image) for a in c)]
+    needs = {"ocpp-cp-simulator": "OCPP_CP_SIMULATOR_URL", "simitnow": "SIMITNOW_API_KEY"}
+    assert len(commands) == len(needs)
     dockerfile = (REPO / "Dockerfile").read_text(encoding="utf-8")
     final_stage = dockerfile.split("FROM base AS cli")[1]
     workdir = re.search(r"^WORKDIR (\S+)", final_stage, flags=re.M).group(1)
-    assert mount == f"$PWD:{workdir}"
-    assert "SIMITNOW_API_KEY" in command, "the key is passed through from the environment"
-    _accepts(command[image_index + 1 :])  # what follows the image is an ocpp-test command line
+    for command, (simulator, variable) in zip(commands, needs.items(), strict=True):
+        image_index = next(i for i, a in enumerate(command) if a.startswith(image))
+        assert command[command.index("-v") + 1] == f"$PWD:{workdir}"
+        assert command[command.index("-e") + 1].split("=")[0] == variable
+        args = command[image_index + 1 :]
+        assert args[args.index("--simulator") + 1] == simulator
+        _accepts(args)  # what follows the image is an ocpp-test command line
 
 
-def test_the_readme_action_snippet_uses_only_real_inputs():
-    action_block = README.split("### GitHub Action")[1].split("```yaml\n")[1].split("```")[0]
-    step = yaml.safe_load(action_block)[0]
-    assert step["uses"].startswith("abkulakli/ocpp-test-suite@v")
-    assert set(step["with"]) <= set(ACTION["inputs"])
+def test_the_readme_action_snippets_use_only_real_inputs():
+    section = README.split("### GitHub Action")[1].split("\n## ")[0]
+    jobs = [
+        next(iter(yaml.safe_load(block)["jobs"].values()))
+        for block in re.findall(r"```yaml\n(.*?)```", section, flags=re.S)
+    ]
     required = {name for name, spec in ACTION["inputs"].items() if spec.get("required")}
-    assert required <= set(step["with"])
-    assert "SIMITNOW_API_KEY" in step["env"]
+    steps = {}
+    for job in jobs:
+        (step,) = job["steps"]
+        assert step["uses"].startswith("abkulakli/ocpp-test-suite@v")
+        assert required <= set(step["with"]) <= set(ACTION["inputs"])
+        steps[step["with"]["simulator"]] = (job, step)
+    assert set(steps) == {"ocpp-cp-simulator", "simitnow"}
+    assert "SIMITNOW_API_KEY" in steps["simitnow"][1]["env"]
+    job, step = steps["ocpp-cp-simulator"]
+    (service,) = job["services"]
+    assert step["env"]["OCPP_CP_SIMULATOR_URL"] == f"http://{service}:9700"
 
 
 # -- docs/profile.md defaults ---------------------------------------------------------------------

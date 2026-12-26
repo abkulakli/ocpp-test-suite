@@ -23,10 +23,11 @@ simulators can be plugged in through the `ocpp_test_suite.adapters` entry-point 
 - **No OCPP connections from the suite.** No module opens a WebSocket (or any other OCPP
   connection) to a central system. All OCPP traffic goes through an adapter.
 - **The suite is simulator-neutral; two adapters ship today (SimItNow, hosted; ocpp-cp-simulator, local).** The
-  README presents the suite as working with any simulator that has an adapter. It names
-  SimItNow only where setup needs it: once in the intro as the adapter that ships, in the
-  Quickstart (sign up, set `SIMITNOW_API_KEY`) and in "Reaching your CSMS" (it runs in the
-  cloud). No prose file calls it "the default simulator" or carries a tracked (`utm_`) link,
+  README presents the suite as working with any simulator that has an adapter. The
+  two that ship an adapter are equals: each is named once in the intro and has one row in the
+  Quickstart table, and every Quickstart route has one example per simulator, each with an
+  explicit `--simulator`. Outside the Quickstart and "Reaching your CSMS" the README does not
+  name SimItNow. No prose file calls it "the default simulator" or carries a tracked (`utm_`) link,
   and the README has no marketing section; `tests/test_distribution.py` pins this (only
   `docs/reviews-phase1.md` is exempt, because it quotes an old link as a record). Elsewhere SimItNow appears only as the shipped adapter
   (its code, the entry point, the CLI and Action default), as `SIMITNOW_API_KEY` in setup
