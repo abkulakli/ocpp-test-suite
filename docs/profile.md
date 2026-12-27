@@ -61,10 +61,12 @@ features: [ev_schedules, total_cost]
 
 - `external_limits`: the CSMS takes NotifyChargingLimit and ClearedChargingLimit from the station.
 - `ev_schedules`: the CSMS answers NotifyEVChargingNeeds by sending a SetChargingProfile, and takes NotifyEVChargingSchedule.
-- `contract_tokens`: the CSMS checks contract certificates that are sent with Authorize. `v201.authorization.contract_refused` sends an invented eMAID, `DE-ABC-C12345678-8`, with invented certificate hash data whose responder addresses end in `.invalid`. A CSMS may try to reach them. It has 30 seconds to answer with a token status other than `Accepted`.
+- `contract_tokens`: the CSMS checks contract certificates that are sent with Authorize. `v201.authorization.contract_refused` sends an invented eMAID, `DE-ABC-C12345678-8`, with invented certificate hash data whose responder host names end in `.invalid`. A CSMS may try to reach them. It has 30 seconds to answer with a token status other than `Accepted`.
 - `total_cost`: the CSMS returns `totalCost` in its answer to the event that ends a transaction.
 
-A name that is not on this list is a setup error.
+Of these four, the packaged scenarios use only `contract_tokens` today. The other three are accepted, but no packaged scenario uses them yet.
+
+A name that is not on this list is a setup error. The same holds for an unknown `features.<name>` in the `requires` list of a scenario.
 
 ## Registration status
 
@@ -281,7 +283,7 @@ A hook gets only `id_tokens.valid`, in `OCPP_ID_TOKEN`. `send_local_list_group`,
 
 `send_local_list_blocked` must send an entry for `id_tokens.blocked` with a status other than `Accepted`. A CSMS may otherwise leave refused tokens out of its list. Leave the hook out for such a CSMS.
 
-The CSMS chooses the `versionNumber`. It should be above 0, and higher than the last one for a `Differential` update, but the scenarios do not check the number. The station says its list is at version 1 when asked.
+The CSMS chooses the `versionNumber`. It MUST be above 0 (D01.FR.18), and higher than the last one for a `Differential` update, but the scenarios do not check the number. The station says its list is at version 1 when asked.
 
 A reservation hook uses `OCPP_RESERVATION_ID` when it is set, and a new id when it is empty. `reservation.expired` waits 60 seconds in real time. It also fails when the clock of your CSMS is more than about 50 seconds behind that of the machine that runs the suite, because the expiry date then does not lie in the future. A failed reservation scenario can leave a reservation open on your CSMS, as in 1.6 ([reservations](#reservations-and-charging-profiles)). Leave out `reserve_now_station` or `reserve_now_connector_type` if your CSMS does not send such a reservation.
 

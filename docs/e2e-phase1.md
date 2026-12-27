@@ -121,7 +121,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-152 of 153 pass with `ocpp-cp-simulator` and 1 is a deviation. The full run of 146 was on 2026-12-27, under one charge point id, and took 316.3 seconds; seven contract, certificate and customer scenarios added after it ran on their own the same day. Those seven and the 14 local list and reservation scenarios have only run with `ocpp-cp-simulator`. The other 132 also ran on 2026-12-26 with the `simitnow` adapter, with 131 passes and the same deviation; that run was split into three parts under three charge point ids, and the longest part took 187.7 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
+152 of 153 pass with each adapter and 1 is a deviation. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 153 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 351.6 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 258.1 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |

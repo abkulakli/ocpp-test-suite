@@ -654,3 +654,27 @@ harness does not record by name.
 | 124 | `isinstance(value, list)` | - | test_profile::test_only_the_named_features_are_set | both values |
 | 124 | `all(item in FEATURES for item in value)` | test_profile::test_bad_features_are_a_setup_error_that_lists_the_allowed_names[[ev_schedule]] | test_profile::test_only_the_named_features_are_set | both values |
 | 161 | `key == "features"` | test_profile::test_loads_every_key | test_profile::test_only_the_named_features_are_set | both values |
+
+### Unknown features in requires and the after_send timeout message
+
+```
+pinning rule 4 of 4 conditions (100%)
+both values  4 of 4 conditions (100%)
+```
+
+Measured on commit 9e37f14 with `tools/mcdc_pin.py run --only loader.py:285 executor.py:275 --tests
+tests/test_loader.py tests/test_executor.py tests/test_cli_run.py`.
+
+#### executor.py
+
+| Line | Condition | Red when pinned True | Red when pinned False | Status |
+| --- | --- | --- | --- | --- |
+| 275 | `step.after_send` | test_executor::test_a_plain_await_timeout_keeps_its_message | test_executor::test_an_await_after_send_timeout_says_no_call_came_after_the_last_send | both values |
+
+#### loader.py
+
+| Line | Condition | Red when pinned True | Red when pinned False | Status |
+| --- | --- | --- | --- | --- |
+| 285 | `head == "features"` | test_loader::test_requires_accepts_every_known_feature_and_any_other_name | test_loader::test_requires_rejects_an_unknown_feature_and_lists_the_known_ones[features.ev_schedule] | both values |
+| 285 | `dot` | test_loader::test_requires_accepts_every_known_feature_and_any_other_name | test_loader::test_requires_rejects_an_unknown_feature_and_lists_the_known_ones[features.ev_schedule] | both values |
+| 285 | `feature not in FEATURES` | test_loader::test_requires_accepts_every_known_feature_and_any_other_name | test_loader::test_requires_rejects_an_unknown_feature_and_lists_the_known_ones[features.ev_schedule] | both values |
