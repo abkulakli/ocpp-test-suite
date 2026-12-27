@@ -1,6 +1,6 @@
 # Station setup assumed: it is a local controller. It publishes the file, and no charging
 # station is downloading it when the CSMS asks to unpublish it.
-# UnpublishFirmware has to carry the checksum of PublishFirmware, written the same way.
+# UnpublishFirmware has to carry the checksum of PublishFirmware. Its case does not matter.
 # The suite does not check that the checksum is an MD5 value, and nothing is downloaded.
 id: v201.firmware.unpublished
 title: The CSMS stops a local controller from publishing a firmware file
@@ -52,5 +52,6 @@ steps:
   - await: UnpublishFirmware
     within: 30s
     match:
-      checksum: "{{checksum}}"
+      checksum:
+        $ignore_case: "{{checksum}}"
   - send: Heartbeat

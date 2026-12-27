@@ -2,7 +2,7 @@
 # request to unpublish it, a charging station is fetching the file, so it stays published.
 # By the second request the file is gone from the local controller, which then publishes
 # nothing. No publish status follows either answer: the answer is the whole exchange.
-# UnpublishFirmware has to carry the checksum of PublishFirmware, written the same way.
+# UnpublishFirmware has to carry the checksum of PublishFirmware. Its case does not matter.
 # The suite does not check that the checksum is an MD5 value, and nothing is downloaded.
 id: v201.firmware.unpublish_refused
 title: A local controller does not unpublish a firmware file
@@ -54,7 +54,8 @@ steps:
   - await: UnpublishFirmware
     within: 30s
     match:
-      checksum: "{{checksum}}"
+      checksum:
+        $ignore_case: "{{checksum}}"
   - send: Heartbeat
   - set_reply: UnpublishFirmware
     reply:
@@ -63,5 +64,6 @@ steps:
   - await: UnpublishFirmware
     within: 30s
     match:
-      checksum: "{{checksum}}"
+      checksum:
+        $ignore_case: "{{checksum}}"
   - send: Heartbeat

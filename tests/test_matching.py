@@ -104,3 +104,40 @@ def test_a_time_that_is_exactly_now_is_not_in_the_future(monkeypatch):
     assert mismatch({"$future": True}, "not a time") is not None
     assert mismatch({"$future": True}, "1970-01-01T00:16:40Z") is not None
     assert mismatch({"$future": True}, "1970-01-01T00:16:41Z") is None
+
+
+@pytest.mark.parametrize(
+    ("want", "actual", "ok"),
+    [
+        ({"k": {"$ignore_case": "a1B2"}}, {"k": "a1B2"}, True),
+        ({"k": {"$ignore_case": "a1b2"}}, {"k": "A1B2"}, True),
+        ({"k": {"$ignore_case": "A1B2"}}, {"k": "a1b2"}, True),
+        ({"k": {"$ignore_case": "a1b2"}}, {"k": "a1b3"}, False),
+        ({"k": {"$ignore_case": "a1b2"}}, {"k": ""}, False),
+        ({"k": {"$ignore_case": "5"}}, {"k": 5}, False),
+        ({"k": {"$ignore_case": "none"}}, {"k": None}, False),
+        # A placeholder can put something other than a string here.
+        ({"k": {"$ignore_case": 5}}, {"k": "5"}, False),
+        ({"k": {"$ignore_case": 5}}, {"k": 5}, False),
+        ({"k": {"$ignore_case": "a"}}, {}, False),
+        ({"k": {"$any_of": [{"$ignore_case": "ab"}, "x"]}}, {"k": "AB"}, True),
+        ({"k": {"$any_of": [{"$ignore_case": "ab"}, "x"]}}, {"k": "X"}, False),
+        ({"l": [{"$ignore_case": "ab"}]}, {"l": ["x", "Ab"]}, True),
+        # Without the operator, case counts.
+        ({"k": "a1b2"}, {"k": "A1B2"}, False),
+    ],
+)
+def test_the_ignore_case_operator(want, actual, ok):
+    assert (mismatch(want, actual) is None) is ok
+
+
+@pytest.mark.parametrize(
+    ("actual", "message"),
+    [
+        ({"k": "cd"}, "k: expected 'ab' in any case, got 'cd'"),
+        ({"k": 5}, "k: expected 'ab' in any case, got 5"),
+        ({}, "k: missing"),
+    ],
+)
+def test_an_ignore_case_mismatch_says_what_was_expected(actual, message):
+    assert mismatch({"k": {"$ignore_case": "ab"}}, actual) == message

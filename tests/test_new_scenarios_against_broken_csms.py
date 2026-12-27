@@ -2003,6 +2003,25 @@ async def test_a_csms_that_unpublishes_only_what_it_had_published_passes(name, t
     assert published
 
 
+@pytest.mark.parametrize("action", ["PublishFirmware", "UnpublishFirmware"])
+@pytest.mark.parametrize("name", UNPUBLISHING)
+async def test_a_csms_that_writes_the_checksum_in_another_case_passes(name, action, tmp_path):
+    """A checksum is an identifierString, so its case carries nothing."""
+    scenario = SCENARIOS["2.0.1"][f"v201.firmware.{name}"]
+    csms = call_changed(action, lambda p: {**p, "checksum": p["checksum"].upper()})
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason
+    sent = {
+        json.loads(text)[3]["checksum"]
+        for station in adapter.stations.values()
+        for direction, text in station.emitted
+        if direction == "from_csms" and '"checksum"' in text
+    }
+    assert len(sent) == 2 and len({c.lower() for c in sent}) == 1, sent
+
+
 @pytest.mark.parametrize("name", UNPUBLISHING)
 async def test_an_unpublish_made_at_connect_does_not_count(name, tmp_path):
     scenario = shrunk(SCENARIOS["2.0.1"][f"v201.firmware.{name}"])

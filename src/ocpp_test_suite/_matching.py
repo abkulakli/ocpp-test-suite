@@ -13,6 +13,8 @@ ANY_OF = "$any_of"
 EMPTY = "$empty"
 NOT_EMPTY = "$not_empty"
 FUTURE = "$future"
+#: The single key of an operator object whose value is a string: ``{"$ignore_case": "a1"}``.
+IGNORE_CASE = "$ignore_case"
 
 
 def _same_scalar(expected: Any, actual: Any) -> bool:
@@ -34,6 +36,8 @@ def mismatch(expected: Any, actual: Any, path: str = "$") -> str | None:
     ``{"$empty": true}`` wants nothing: an absent key, ``null``, or an empty string, list or
     object. ``{"$not_empty": true}`` wants a present value that is none of those.
     ``{"$future": true}`` wants a timestamp later than now; one without a zone is read as UTC.
+    ``{"$ignore_case": "text"}`` wants that text, written in any case (for a case-insensitive
+    type such as identifierString).
     """
     operator = _operator(expected)
     if operator == EMPTY:
@@ -48,6 +52,11 @@ def mismatch(expected: Any, actual: Any, path: str = "$") -> str | None:
         if _is_future(actual):
             return None
         return f"{_name(path)}: expected a time in the future, got {_short(actual)}"
+    if operator == IGNORE_CASE:
+        wanted = expected[IGNORE_CASE]
+        if _same_text(wanted, actual):
+            return None
+        return f"{_name(path)}: expected {_short(wanted)} in any case, got {_short(actual)}"
     options = expected.get(ANY_OF) if isinstance(expected, dict) and len(expected) == 1 else None
     if isinstance(options, list):
         problems = [mismatch(option, actual, path) for option in options]
@@ -84,6 +93,9 @@ def _operator(expected: Any) -> str | None:
         key, value = next(iter(expected.items()))
         if key in (EMPTY, NOT_EMPTY, FUTURE) and value is True:
             return key
+        # Whatever a placeholder left here, the object stays an operator, never a value.
+        if key == IGNORE_CASE:
+            return key
     return None
 
 
@@ -94,6 +106,14 @@ def _accepts_absent(expected: Any) -> bool:
         options = expected.get(ANY_OF)
         return isinstance(options, list) and any(_accepts_absent(option) for option in options)
     return False
+
+
+def _same_text(wanted: Any, actual: Any) -> bool:
+    return (
+        isinstance(wanted, str)
+        and isinstance(actual, str)
+        and wanted.casefold() == actual.casefold()
+    )
 
 
 def _is_empty(value: Any) -> bool:

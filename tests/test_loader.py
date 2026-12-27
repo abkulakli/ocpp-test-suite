@@ -600,3 +600,29 @@ def test_requires_accepts_every_known_feature_and_any_other_name(tmp_path):
     write(tmp_path, "v16/a.yaml", scenario_yaml(extra=f"requires: [{listed}]"))
     (scenario,) = load_scenarios(tmp_path, "v16")
     assert scenario.requires == tuple(names)
+
+
+def test_the_ignore_case_operator_loads_with_a_string_or_a_placeholder(tmp_path):
+    match = '{a: {$ignore_case: abc}, b: {$any_of: [{$ignore_case: "{{x}}"}, y]}}'
+    steps = f"  - send: Heartbeat\n    expect:\n      match: {match}"
+    (send,) = load_one(tmp_path, steps)[0].steps
+    assert send.expect.match["a"] == {"$ignore_case": "abc"}
+    assert send.expect.match["b"]["$any_of"][0] == {"$ignore_case": "{{x}}"}
+
+
+@pytest.mark.parametrize(
+    ("value", "needle"),
+    [
+        ("{$ignore_case: true}", "must be a string"),
+        ("{$ignore_case: 5}", "must be a string"),
+        ("{$ignore_case: [a]}", "must be a string"),
+        ("{$ignore_case: a, x: 1}", "no other keys"),
+        ("{$any_of: [{$ignore_case: 5}]}", "must be a string"),
+    ],
+)
+def test_a_bad_ignore_case_is_a_scenario_error_naming_it(tmp_path, value, needle):
+    steps = f"  - send: Heartbeat\n    expect:\n      match:\n        s: {value}"
+    with pytest.raises(ScenarioFileError) as info:
+        load_one(tmp_path, steps)
+    assert "steps[0]" in info.value.message
+    assert "$ignore_case" in info.value.message and needle in info.value.message
