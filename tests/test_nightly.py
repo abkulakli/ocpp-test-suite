@@ -724,7 +724,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 273
+    assert len(results) == 274
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]
@@ -888,6 +888,7 @@ def test_citrineos_certificate_hooks_send_the_documented_request(fake_curl, hook
         ("clear_customer", False, True, "token"),
         ("clear_and_report_customer", True, True, "token"),
         ("clear_and_report_customer_id", True, True, "identifier"),
+        ("clear_and_report_customer_certificate", True, True, "certificate"),
     ],
 )
 def test_citrineos_customer_hooks_name_one_customer(fake_curl, hook, report, clear, reference):
@@ -896,11 +897,18 @@ def test_citrineos_customer_hooks_name_one_customer(fake_curl, hook, report, cle
     assert "/ocpp/2.0.1/reporting/customerInformation?" in _url(args)
     body = _body(args)
     assert isinstance(body.pop("requestId"), int)
-    named = (
-        {"idToken": {"idToken": "A1B2C3D4", "type": "ISO14443"}}
-        if reference == "token"
-        else {"customerIdentifier": "OTS-CUSTOMER-0001"}
-    )
+    named = {
+        "token": {"idToken": {"idToken": "A1B2C3D4", "type": "ISO14443"}},
+        "identifier": {"customerIdentifier": "OTS-CUSTOMER-0001"},
+        "certificate": {
+            "customerCertificate": {
+                "hashAlgorithm": "SHA256",
+                "issuerNameHash": "24683579" * 8,
+                "issuerKeyHash": "97531864" * 8,
+                "serialNumber": "7001",
+            }
+        },
+    }[reference]
     assert body == {"report": report, "clear": clear, **named}
 
 

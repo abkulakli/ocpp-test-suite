@@ -1,0 +1,37 @@
+id: v201.customer_data.by_certificate
+title: A customer known only by a certificate has their data reported and erased
+ocpp: "2.0.1"
+spec_refs: [N10, N10.FR.08]
+summary: The CSMS asks to report and clear the data behind one certificate's hash data, with no token or identifier, and answers the report.
+tags: [remote, diagnostics]
+requires: [hooks.clear_and_report_customer_certificate]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: CustomerInformation
+    reply:
+      status: Accepted
+  - trigger: clear_and_report_customer_certificate
+  # The invented certificate the hook names (docs/profile.md).
+  - await: CustomerInformation
+    within: 30s
+    match:
+      report: true
+      clear: true
+      customerCertificate:
+        hashAlgorithm: SHA256
+        issuerNameHash: "2468357924683579246835792468357924683579246835792468357924683579"
+        issuerKeyHash: "9753186497531864975318649753186497531864975318649753186497531864"
+        serialNumber: "7001"
+      idToken:
+        $empty: true
+      customerIdentifier:
+        $empty: true
+  - capture:
+      request_id: $.requestId
+  - send: NotifyCustomerInformation
+    payload:
+      requestId: "{{request_id}}"
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      data: "Invented data for a test."

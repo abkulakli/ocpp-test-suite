@@ -49,7 +49,7 @@ Four more names are optional. A scenario that requires one of them is skipped wh
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 146 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 147 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
 
 ## Optional features
 
@@ -240,6 +240,7 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `clear_and_report_customer` | CustomerInformation with `report` `true`, `clear` `true`, the token in `OCPP_ID_TOKEN` as `idToken`, and no `customerIdentifier` or `customerCertificate` | `customer_data.cleared_and_reported`, `customer_data.nothing_to_clear` |
 | `clear_customer` | CustomerInformation with `report` `false`, `clear` `true`, the token in `OCPP_ID_TOKEN` as `idToken`, and no `customerIdentifier` or `customerCertificate` | `customer_data.cleared_silently` |
 | `clear_and_report_customer_id` | CustomerInformation with `report` `true`, `clear` `true`, `customerIdentifier` `OTS-CUSTOMER-0001`, and no `idToken` or `customerCertificate` | `customer_data.by_identifier` |
+| `clear_and_report_customer_certificate` | CustomerInformation with `report` `true`, `clear` `true`, the [invented certificate](#customer-data-in-ocpp-201) as `customerCertificate`, and no `idToken` or `customerIdentifier` | `customer_data.by_certificate` |
 | `send_local_list_full` (name also used by OCPP 1.6) | SendLocalList with `updateType` `Full` whose list holds the token in `OCPP_ID_TOKEN` with `idTokenInfo` `status` `Accepted` | `authorization.local_list_full` |
 | `send_local_list_differential` (name also used by OCPP 1.6) | SendLocalList with `updateType` `Differential` that adds or changes the token in `OCPP_ID_TOKEN`, with `status` `Accepted` | `authorization.local_list_update` |
 | `send_local_list_remove` | SendLocalList with `updateType` `Differential` that names the token in `OCPP_ID_TOKEN` with no `idTokenInfo` | `authorization.local_list_remove` |
@@ -336,8 +337,20 @@ The `v201.customer_data.` scenarios follow use cases N09 and N10. A CustomerInfo
 | --- | --- |
 | `report_customer`, `clear_and_report_customer`, `clear_customer` | `idToken` with `id_tokens.valid` (`OCPP_ID_TOKEN`) and any token type, such as the profile's `id_token_type` |
 | `clear_and_report_customer_id` | `customerIdentifier` `OTS-CUSTOMER-0001`, an invented customer |
+| `clear_and_report_customer_certificate` | `customerCertificate` with the hash data below, which belongs to no real certificate |
 
-No scenario names a customer certificate. The `requestId` is yours to choose. The data the station reports is invented. A CSMS may act on a clear request, for example by removing the token from its own records, so use a test CSMS and a test token.
+The hook `clear_and_report_customer_certificate` sends these four fields:
+
+| Field | Value |
+| --- | --- |
+| `hashAlgorithm` | `SHA256` |
+| `issuerNameHash` | `24683579`, eight times in a row |
+| `issuerKeyHash` | `97531864`, eight times in a row |
+| `serialNumber` | `7001` |
+
+A CSMS that sends CustomerInformation only for certificates it already holds will not name this one: leave the hook out for it, and the scenario is skipped.
+
+The `requestId` is yours to choose. The data the station reports is invented. A CSMS may act on a clear request, for example by removing the token from its own records, so use a test CSMS and a test token.
 
 `clear_customer` and `clear_and_report_customer` name `id_tokens.valid`, which most other scenarios use too. A CSMS that drops the token on a clear request can then fail every later scenario that needs it. To avoid that, leave these two hooks out, so that the scenarios that need them are skipped. Or put them in a profile of their own, run `--select v201.customer_data.` with it on its own and restore the token in your CSMS afterwards.
 

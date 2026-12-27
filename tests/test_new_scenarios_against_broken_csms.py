@@ -1682,6 +1682,22 @@ CUSTOMER_HASH = {
     "serialNumber": "1",
 }
 
+#: The invented customer certificate of the hook clear_and_report_customer_certificate.
+NAMED_CERTIFICATE = {
+    "hashAlgorithm": "SHA256",
+    "issuerNameHash": "24683579" * 8,
+    "issuerKeyHash": "97531864" * 8,
+    "serialNumber": "7001",
+}
+
+
+def certificate_of_customer(**changes):
+    return call_changed(
+        "CustomerInformation",
+        lambda p: {**p, "customerCertificate": {**p["customerCertificate"], **changes}},
+    )
+
+
 DELETE_FAULTS = (
     certificate_changed(serialNumber="9999"),
     # The serial number of one reported certificate with the hashes of the other.
@@ -1771,6 +1787,17 @@ V201_HOOK_CASES += [
             customer(customerIdentifier="OTS-CUSTOMER-9999"),
             customer(idToken=OTHER_TOKEN),
             customer(customerCertificate=CUSTOMER_HASH),
+            silent_on_part(),
+        )),
+        ("by_certificate", (
+            customer(clear=False), customer(report=False),
+            customer_without("customerCertificate"),
+            certificate_of_customer(hashAlgorithm="SHA384"),
+            certificate_of_customer(issuerNameHash="97531864" * 8),
+            certificate_of_customer(issuerKeyHash="24683579" * 8),
+            certificate_of_customer(serialNumber="7002"),
+            customer(idToken=OTHER_TOKEN),
+            customer(customerIdentifier="OTS-CUSTOMER-0001"),
             silent_on_part(),
         )),
     )
@@ -1919,6 +1946,11 @@ V201_OWN_CALLS += [
     ("v201.customer_data.nothing_to_clear", "CustomerInformation", "clear_and_report_customer"),
     ("v201.customer_data.cleared_silently", "CustomerInformation", "clear_customer"),
     ("v201.customer_data.by_identifier", "CustomerInformation", "clear_and_report_customer_id"),
+    (
+        "v201.customer_data.by_certificate",
+        "CustomerInformation",
+        "clear_and_report_customer_certificate",
+    ),
 ]
 
 
@@ -2321,6 +2353,7 @@ OTHER_PARAM = {
     "clear": "report",
     "clear-report": "report",
     "clear-report-id": "clear-report",
+    "clear-report-certificate": "clear-report",
     "of-transaction": "no-transaction",
     "no-transaction": "of-transaction",
 }

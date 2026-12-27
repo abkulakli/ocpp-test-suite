@@ -115,6 +115,10 @@ HOOKS = {
         "clear_customer": ("CustomerInformation", "clear"),
         "clear_and_report_customer": ("CustomerInformation", "clear-report"),
         "clear_and_report_customer_id": ("CustomerInformation", "clear-report-id"),
+        "clear_and_report_customer_certificate": (
+            "CustomerInformation",
+            "clear-report-certificate",
+        ),
         "send_local_list_full": ("SendLocalList", "Full"),
         "send_local_list_differential": ("SendLocalList", "Differential"),
         "send_local_list_remove": ("SendLocalList", "remove"),
@@ -134,7 +138,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 146, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 147, "v21": 35}
 
 
 @dataclass

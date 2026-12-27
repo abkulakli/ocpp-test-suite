@@ -257,10 +257,21 @@ def _v201_delete(serial: str, token: str) -> dict:
     }
 
 
+#: The invented customer certificate of the hook clear_and_report_customer_certificate.
+_V201_CUSTOMER_CERTIFICATE = {
+    "hashAlgorithm": "SHA256",
+    "issuerNameHash": "24683579" * 8,
+    "issuerKeyHash": "97531864" * 8,
+    "serialNumber": "7001",
+}
+
+
 def _v201_customer(param: str, token: str) -> dict:
     payload = {"requestId": 44, "report": "report" in param, "clear": "clear" in param}
     if param.endswith("-id"):
         return {**payload, "customerIdentifier": "OTS-CUSTOMER-0001"}
+    if param.endswith("-certificate"):
+        return {**payload, "customerCertificate": dict(_V201_CUSTOMER_CERTIFICATE)}
     return {**payload, "idToken": {"idToken": token, "type": "ISO14443"}}
 
 

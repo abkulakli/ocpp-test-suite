@@ -359,6 +359,13 @@ case "$hook" in
   clear_and_report_customer_id)
     path=reporting/customerInformation
     body=$(customer_information true true '"customerIdentifier":"OTS-CUSTOMER-0001"') ;;
+  clear_and_report_customer_certificate)
+    # The invented certificate docs/profile.md gives.
+    path=reporting/customerInformation
+    name_hash=$(printf '24683579%.0s' 1 2 3 4 5 6 7 8)
+    key_hash=$(printf '97531864%.0s' 1 2 3 4 5 6 7 8)
+    reference=$(printf '"customerCertificate":{"hashAlgorithm":"SHA256","issuerNameHash":"%s","issuerKeyHash":"%s","serialNumber":"7001"}' "$name_hash" "$key_hash")
+    body=$(customer_information true true "$reference") ;;
   *)
     echo "citrineos.sh: unknown hook '$hook'" >&2
     exit 2 ;;

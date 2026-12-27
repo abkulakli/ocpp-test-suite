@@ -121,7 +121,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-145 of 146 pass with `ocpp-cp-simulator` and 1 is a deviation. That full run was on 2026-12-27, under one charge point id, and took 316.3 seconds. The 14 local list and reservation scenarios have only run with `ocpp-cp-simulator`. The other 132 also ran on 2026-12-26 with the `simitnow` adapter, with 131 passes and the same deviation; that run was split into three parts under three charge point ids, and the longest part took 187.7 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
+146 of 147 pass with `ocpp-cp-simulator` and 1 is a deviation. The full run of 146 was on 2026-12-27, under one charge point id, and took 316.3 seconds; the customer certificate scenario ran on its own the same day. It and the 14 local list and reservation scenarios have only run with `ocpp-cp-simulator`. The other 132 also ran on 2026-12-26 with the `simitnow` adapter, with 131 passes and the same deviation; that run was split into three parts under three charge point ids, and the longest part took 187.7 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -163,6 +163,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.certificates.list_none_found` | list_csms_root | pass |  |
 | `v201.certificates.list_two_types` | list_two_certificate_types | pass |  |
 | `v201.connection.reconnect_reboot` | - | pass |  |
+| `v201.customer_data.by_certificate` | clear_and_report_customer_certificate | pass |  |
 | `v201.customer_data.by_identifier` | clear_and_report_customer_id | pass |  |
 | `v201.customer_data.cleared_and_reported` | clear_and_report_customer | pass |  |
 | `v201.customer_data.cleared_silently` | clear_customer | pass |  |

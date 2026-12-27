@@ -80,6 +80,7 @@ hooks:
   clear_customer: nightly/hooks/citrineos.sh clear_customer
   clear_and_report_customer: nightly/hooks/citrineos.sh clear_and_report_customer
   clear_and_report_customer_id: nightly/hooks/citrineos.sh clear_and_report_customer_id
+  clear_and_report_customer_certificate: nightly/hooks/citrineos.sh clear_and_report_customer_certificate
   send_local_list_full: nightly/hooks/citrineos.sh send_local_list_full
   send_local_list_differential: nightly/hooks/citrineos.sh send_local_list_differential
   send_local_list_remove: nightly/hooks/citrineos.sh send_local_list_remove
