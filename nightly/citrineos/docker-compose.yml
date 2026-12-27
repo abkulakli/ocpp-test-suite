@@ -30,6 +30,13 @@ services:
       CITRINEOS_INTEGRATIONS_V2GCA: "{}"
       CITRINEOS_INTEGRATIONS_CHARGINGSTATIONCA: "{}"
       CITRINEOS_AUTH_MODE: localBypass
+    # CitrineOS passes some certificate messages on to outside test services. The rig has to stay
+    # on this machine, so these names point back into the container and the requests go nowhere.
+    extra_hosts:
+      - "open.plugncharge-test.hubject.com:127.0.0.1"
+      - "hubject.stoplight.io:127.0.0.1"
+      - "acme-v02.api.letsencrypt.org:127.0.0.1"
+      - "acme-staging-v02.api.letsencrypt.org:127.0.0.1"
     depends_on:
       ocpp-db:
         condition: service_healthy

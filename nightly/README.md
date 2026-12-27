@@ -84,6 +84,8 @@ The first start downloads the images. After that, SteVe takes about two minutes 
 
 ## Run: CitrineOS, OCPP 2.0.1
 
+The CitrineOS profile turns on every name of `features` (docs/profile.md). CitrineOS passes some certificate messages on to outside test services. The rig has to stay on this machine, so the compose file points those host names at `127.0.0.1` with `extra_hosts`. A container that already runs keeps its old hosts until `docker compose ... up -d` recreates it.
+
 1. Start CitrineOS and wait until it reports healthy:
 
    ```bash

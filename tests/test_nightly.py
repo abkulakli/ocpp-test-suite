@@ -19,7 +19,7 @@ from test_distribution import BANNED
 from test_packaged_scenarios import V201_ONLY_HOOKS
 
 from ocpp_test_suite.model import Trigger
-from ocpp_test_suite.profile import load_profile
+from ocpp_test_suite.profile import FEATURES, load_profile
 from ocpp_test_suite.runner import collect_scenarios
 
 REPO = Path(__file__).resolve().parents[1]
@@ -154,6 +154,21 @@ def test_the_two_citrineos_profiles_differ_only_in_the_hook_prefix_and_the_stati
     # Hooks no 2.1 scenario uses are in the 2.0.1 profile alone.
     shared = {k: v for k, v in one.hooks.items() if k not in V201_ONLY_HOOKS}
     assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in two.hooks.items()} == shared
+
+
+def test_the_citrineos_profile_turns_on_every_optional_feature():
+    assert load_profile(NIGHTLY / "profiles" / "citrineos.yaml").features == FEATURES
+
+
+def test_the_citrineos_rig_cannot_reach_the_outside_certificate_services():
+    compose = yaml.safe_load((NIGHTLY / "citrineos" / "docker-compose.yml").read_text("utf-8"))
+    hosts = compose["services"]["citrine"]["extra_hosts"]
+    assert sorted(hosts) == [
+        "acme-staging-v02.api.letsencrypt.org:127.0.0.1",
+        "acme-v02.api.letsencrypt.org:127.0.0.1",
+        "hubject.stoplight.io:127.0.0.1",
+        "open.plugncharge-test.hubject.com:127.0.0.1",
+    ]
 
 
 # -- hook scripts, with curl replaced by a recorder -----------------------------------------
