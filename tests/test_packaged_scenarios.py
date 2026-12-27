@@ -1285,3 +1285,24 @@ def test_the_list_version_the_station_reports_says_that_a_list_exists(version):
     scenario = by_id(scenarios, f"{version}.authorization.get_local_list_version")
     reply = first_step(scenario, SetReply, "GetLocalListVersion").reply
     assert reply["versionNumber"] > 0
+
+
+def test_the_reported_monitors_are_not_the_ones_the_set_hooks_ask_for(v201):
+    """A CSMS that stores a report must still be able to set its monitors as new ones."""
+    asked = {
+        (entry["type"], entry["severity"])
+        for s in v201
+        for step in s.steps
+        if isinstance(step, Await) and step.action == "SetVariableMonitoring"
+        for entry in step.match["setMonitoringData"]
+    }
+    reported = {
+        (monitor["type"], monitor["severity"])
+        for s in v201
+        for step in s.steps
+        if isinstance(step, Send) and step.action == "NotifyMonitoringReport"
+        for part in step.payload.get("monitor", [])
+        for monitor in part["variableMonitoring"]
+    }
+    assert asked == {("UpperThreshold", 4), ("Periodic", 8)}
+    assert reported and not reported & asked, reported & asked
