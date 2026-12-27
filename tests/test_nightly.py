@@ -434,6 +434,198 @@ def test_citrineos_list_and_reservation_hooks_send_the_documented_request(
     assert body == expected
 
 
+def _profile(purpose, kind, limit, **members):
+    """The charging profile a hook sends, without its ids."""
+    return {
+        "stackLevel": 0,
+        "chargingProfilePurpose": purpose,
+        "chargingProfileKind": kind,
+        **members,
+        "chargingSchedule": [
+            {
+                "chargingRateUnit": "A",
+                "chargingSchedulePeriod": [{"startPeriod": 0, "limit": limit}],
+            }
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("hook", "evse", "expected"),
+    [
+        ("set_default_profile", 2, _profile("TxDefaultProfile", "Relative", 16)),
+        ("set_default_profile_all", 0, _profile("TxDefaultProfile", "Relative", 16, stackLevel=1)),
+        ("set_station_max_profile", 0, _profile("ChargingStationMaxProfile", "Absolute", 32)),
+        (
+            "set_recurring_profile",
+            2,
+            _profile("TxDefaultProfile", "Recurring", 10, recurrencyKind="Daily"),
+        ),
+        ("set_transaction_profile", 2, _profile("TxProfile", "Relative", 12, transactionId="tx-1")),
+    ],
+)
+def test_citrineos_charging_profile_hooks_send_the_documented_request(
+    fake_curl, hook, evse, expected
+):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        "http://127.0.0.1:18080/ocpp/2.0.1/smartcharging/setChargingProfile"
+        "?identifier=CP1&tenantId=1"
+    )
+    body = _body(args)
+    profile = body["chargingProfile"]
+    (schedule,) = profile["chargingSchedule"]
+    for number in (profile.pop("id"), schedule.pop("id")):
+        assert type(number) is int and 0 < number < 2**31
+    if expected["chargingProfileKind"] == "Relative":
+        assert "startSchedule" not in schedule
+    else:
+        assert abs(_seconds_ahead(schedule.pop("startSchedule"))) < 60
+    assert body == {"evseId": evse, "chargingProfile": expected}
+
+
+def test_citrineos_charging_profile_hooks_keep_one_id_for_each_evse_and_purpose(fake_curl):
+    def ids(hook, env=CIT_ENV):
+        done, args = fake_curl(CSMS["citrineos"][1], hook, env)
+        assert done.returncode == 0, done.stderr
+        profile = _body(args)["chargingProfile"]
+        return profile["id"], profile["chargingSchedule"][0]["id"]
+
+    default, again = ids("set_default_profile"), ids("set_default_profile")
+    # A second send takes the place of the first; its schedule is new.
+    assert default[0] == again[0] and default[1] != again[1]
+    assert ids("set_recurring_profile")[0] == default[0]
+    others = [
+        ids("set_default_profile_all")[0],
+        ids("set_station_max_profile")[0],
+        ids("set_transaction_profile")[0],
+        ids("set_default_profile", {**CIT_ENV, "OCPP_EVSE_ID": "1"})[0],
+    ]
+    assert len({default[0], *others}) == 5
+    assert all(0 < number < 2**31 for number in (default[0], *others))
+    given = {**CIT_ENV, "OCPP_CHARGING_PROFILE_ID": "55"}
+    for hook in ("set_default_profile", "replace_default_profile"):
+        assert ids(hook, given)[0] == 55
+
+
+def test_citrineos_replace_hook_sends_the_default_profile_under_the_given_id(fake_curl):
+    env = {**CIT_ENV, "OCPP_CHARGING_PROFILE_ID": "55"}
+    done, args = fake_curl(CSMS["citrineos"][1], "replace_default_profile", env)
+    assert done.returncode == 0, done.stderr
+    assert _url(args).split("?")[0].endswith("/smartcharging/setChargingProfile")
+    body = _body(args)
+    profile = body["chargingProfile"]
+    (schedule,) = profile["chargingSchedule"]
+    assert profile.pop("id") == 55 and 0 < schedule.pop("id") < 2**31
+    assert body == {"evseId": 2, "chargingProfile": _profile("TxDefaultProfile", "Relative", 16)}
+
+
+def test_citrineos_replace_hook_sends_nothing_without_an_id(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "replace_default_profile", CIT_ENV)
+    assert done.returncode != 0 and args is None
+
+
+@pytest.mark.parametrize(
+    ("hook", "expected"),
+    [
+        (
+            "get_charging_profiles_station",
+            {
+                "evseId": 0,
+                "chargingProfile": {"chargingProfilePurpose": "ChargingStationMaxProfile"},
+            },
+        ),
+        (
+            "get_charging_profiles_evse",
+            {"evseId": 2, "chargingProfile": {"chargingProfilePurpose": "TxDefaultProfile"}},
+        ),
+        (
+            "get_charging_profiles_evse_level",
+            {
+                "evseId": 2,
+                "chargingProfile": {"chargingProfilePurpose": "TxDefaultProfile", "stackLevel": 0},
+            },
+        ),
+        ("get_charging_profiles_by_id", {"chargingProfile": {"chargingProfileId": [1002]}}),
+        ("get_charging_profiles_by_source", {"chargingProfile": {"chargingLimitSource": ["EMS"]}}),
+    ],
+)
+def test_citrineos_get_charging_profiles_hooks_send_the_documented_request(
+    fake_curl, hook, expected
+):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        "http://127.0.0.1:18080/ocpp/2.0.1/smartcharging/getChargingProfiles"
+        "?identifier=CP1&tenantId=1"
+    )
+    body = _body(args)
+    assert type(body["requestId"]) is int and 0 < body.pop("requestId") < 2**31
+    assert body == expected
+
+
+def test_citrineos_composite_schedule_hook_for_the_station_names_evse_0(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "get_composite_schedule_station", CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args).split("?")[0].endswith("/smartcharging/getCompositeSchedule")
+    assert _body(args) == {"duration": 3600, "evseId": 0}
+
+
+def test_citrineos_start_with_profile_hook_sends_the_documented_request(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "request_start_with_profile", CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args).split("?")[0].endswith("/evdriver/requestStartTransaction")
+    body = _body(args)
+    assert type(body.pop("remoteStartId")) is int
+    profile = body["chargingProfile"]
+    (schedule,) = profile["chargingSchedule"]
+    for number in (profile.pop("id"), schedule.pop("id")):
+        assert type(number) is int and 0 < number < 2**31
+    assert body == {
+        "evseId": 2,
+        "idToken": {"idToken": CIT_ENV["OCPP_ID_TOKEN"], "type": "ISO14443"},
+        "chargingProfile": _profile("TxProfile", "Relative", 12),
+    }
+
+
+@pytest.mark.parametrize(
+    ("hook", "expected"),
+    [
+        ("clear_charging_profile", {"chargingProfileId": 55}),
+        (
+            "clear_charging_profile_criteria",
+            {
+                "chargingProfileCriteria": {
+                    "chargingProfilePurpose": "TxDefaultProfile",
+                    "stackLevel": 0,
+                }
+            },
+        ),
+    ],
+)
+def test_citrineos_clear_profile_hooks_send_the_documented_request(fake_curl, hook, expected):
+    env = {**CIT_ENV, "OCPP_CHARGING_PROFILE_ID": "55"}
+    done, args = fake_curl(CSMS["citrineos"][1], hook, env)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        "http://127.0.0.1:18080/ocpp/2.0.1/smartcharging/clearChargingProfile"
+        "?identifier=CP1&tenantId=1"
+    )
+    assert _body(args) == expected
+
+
+def test_citrineos_clear_profile_hook_sends_nothing_without_an_id(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "clear_charging_profile", CIT_ENV)
+    assert done.returncode != 0 and args is None
+
+
+def test_citrineos_transaction_profile_hook_sends_nothing_without_a_transaction(fake_curl):
+    env = {**CIT_ENV, "OCPP_TRANSACTION_ID": ""}
+    done, args = fake_curl(CSMS["citrineos"][1], "set_transaction_profile", env)
+    assert done.returncode != 0 and args is None
+
+
 @pytest.mark.parametrize(
     ("hook", "path", "key", "value"),
     [
@@ -546,6 +738,38 @@ def test_citrineos_reservation_hooks_send_nothing_without_an_expiry_date(fake_cu
     path = f"{bin_dir}:{tmp_path / 'bin'}:{os.environ['PATH']}"
     done, args = fake_curl(CSMS["citrineos"][1], hook, {**CIT_ENV, "PATH": path})
     assert done.returncode != 0 and args is None, args
+
+
+@pytest.mark.parametrize("broken", ["timedelta", "secrets"])
+@pytest.mark.parametrize(
+    "hook",
+    [
+        "set_station_max_profile", "set_default_profile", "replace_default_profile",
+        "set_default_profile_all", "set_recurring_profile", "set_transaction_profile",
+        "request_start_with_profile",
+    ],
+)  # fmt: skip
+def test_citrineos_profile_hooks_send_nothing_without_a_start_or_a_schedule_id(
+    fake_curl, tmp_path, hook, broken
+):
+    bin_dir = tmp_path / "no-python"
+    bin_dir.mkdir()
+    # Fails for one computation only: the recorder that stands in for curl uses python3 too.
+    python = bin_dir / "python3"
+    python.write_text(
+        f'#!/bin/sh\ncase "$*" in *{broken}*) exit 1 ;; esac\n'
+        f'exec {shlex.quote(sys.executable)} "$@"\n'
+    )
+    python.chmod(0o755)
+    path = f"{bin_dir}:{tmp_path / 'bin'}:{os.environ['PATH']}"
+    env = {**CIT_ENV, "PATH": path, "OCPP_CHARGING_PROFILE_ID": "55"}
+    done, args = fake_curl(CSMS["citrineos"][1], hook, env)
+    # A Relative schedule has no start date, so only the schedule id can stop those hooks.
+    relative = hook not in ("set_station_max_profile", "set_recurring_profile")
+    if broken == "timedelta" and relative:
+        assert done.returncode == 0 and args is not None, done.stderr
+    else:
+        assert done.returncode != 0 and args is None, args
 
 
 #: In two pieces, so that the guard against committed certificates does not match this file.
@@ -808,6 +1032,7 @@ def test_known_deviations_entries_have_the_documented_shape():
     entries = yaml.safe_load((NIGHTLY / "known_deviations.yaml").read_text(encoding="utf-8"))
     assert [(e["scenario"], e["csms"]) for e in entries] == [
         ("v201.rpc.malformed_frame", "CitrineOS 2.1.0"),
+        ("v201.smart_charging.csms_renegotiates_needs", "CitrineOS 2.1.0"),
         ("v21.rpc.malformed_frame", "CitrineOS 2.1.0"),
     ]
     known = {s.id for ocpp in ("1.6", "2.0.1", "2.1") for s in collect_scenarios(ocpp)}
@@ -830,7 +1055,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 280
+    assert len(results) == 306
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]

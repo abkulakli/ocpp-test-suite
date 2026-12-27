@@ -6,7 +6,7 @@
 #   nightly/hooks/citrineos.sh <hook name>
 #
 # Inputs from ocpp-test: OCPP_CP_ID, OCPP_EVSE_ID, OCPP_CONNECTOR_ID, OCPP_ID_TOKEN,
-# OCPP_TRANSACTION_ID, OCPP_RESERVATION_ID. Optional input from you: CITRINEOS_API (default
+# OCPP_TRANSACTION_ID, OCPP_RESERVATION_ID, OCPP_CHARGING_PROFILE_ID. Optional input from you: CITRINEOS_API (default
 # http://127.0.0.1:18080) and CITRINEOS_OCPP, the OCPP version whose REST routes are called: 2.0.1
 # (default) or 2.1. The 2.1 profile sets it on every hook.
 #
@@ -110,6 +110,48 @@ reserve() {
   expiry=$(seconds_ahead "$1") || return 1
   holder=$(id_token "$OCPP_ID_TOKEN") || return 1
   printf '{"id":%s,"expiryDateTime":"%s","idToken":%s%s}' "$number" "$expiry" "$holder" "${2:-}"
+}
+
+# A number for a new charging schedule. CitrineOS keeps the ones it has sent, so it is random.
+new_number() {
+  python3 -I -c 'import secrets; print(1 + secrets.randbelow(2**31 - 1))'
+}
+
+# A SetChargingProfile request. The arguments are the EVSE, the purpose, the kind, the limit in
+# amperes and further members of the profile, each with its leading comma. A Relative schedule
+# has no start; the others start now.
+# The profile keeps OCPP_CHARGING_PROFILE_ID when it is set. Else there is one id for each EVSE
+# and purpose, so a later send replaces the earlier profile instead of adding a second one at the
+# same stack level (K01.FR.05, K01.FR.06). The default for EVSE 0 takes another stack level than
+# the one for a single EVSE, which a station would refuse otherwise (K01.FR.52, K01.FR.53).
+charging_profile() {
+  number=${OCPP_CHARGING_PROFILE_ID:-}
+  if [ -z "$number" ]; then
+    case "$2" in
+      TxDefaultProfile) number=$((1000 + $1)) ;;
+      ChargingStationMaxProfile) number=$((2000 + $1)) ;;
+      *) number=$((3000 + $1)) ;;
+    esac
+  fi
+  level=0
+  if [ "$2" = TxDefaultProfile ] && [ "$1" = 0 ]; then
+    level=1
+  fi
+  schedule=$(new_number) || return 1
+  start=
+  if [ "$3" != Relative ]; then
+    begins=$(seconds_ahead 0) || return 1
+    start="\"startSchedule\":\"$begins\","
+  fi
+  printf '{"evseId":%s,"chargingProfile":{"id":%s,"stackLevel":%s,"chargingProfilePurpose":"%s","chargingProfileKind":"%s"%s,"chargingSchedule":[{"id":%s,%s"chargingRateUnit":"A","chargingSchedulePeriod":[{"startPeriod":0,"limit":%s}]}]}}' \
+    "$1" "$number" "$level" "$2" "$3" "${5:-}" "$schedule" "$start" "$4"
+}
+
+# A GetChargingProfiles request. The arguments are the criteria and further members, each with
+# its trailing comma.
+charging_profiles_request() {
+  asked=$(date +%s) || return 1
+  printf '{"requestId":%s,%s"chargingProfile":{%s}}' "$asked" "${2:-}" "$1"
 }
 
 # A CustomerInformation request. The arguments are the report flag, the clear flag and the JSON
@@ -359,6 +401,59 @@ case "$hook" in
   cancel_reservation)
     path=evdriver/cancelReservation
     body=$(printf '{"reservationId":%s}' "${OCPP_RESERVATION_ID:?no reservation id}") ;;
+  set_default_profile)
+    path=smartcharging/setChargingProfile
+    body=$(charging_profile "$evse" TxDefaultProfile Relative 16) ;;
+  replace_default_profile)
+    path=smartcharging/setChargingProfile
+    : "${OCPP_CHARGING_PROFILE_ID:?no charging profile id}"
+    body=$(charging_profile "$evse" TxDefaultProfile Relative 16) ;;
+  set_default_profile_all)
+    path=smartcharging/setChargingProfile
+    body=$(charging_profile 0 TxDefaultProfile Relative 16) ;;
+  set_station_max_profile)
+    path=smartcharging/setChargingProfile
+    body=$(charging_profile 0 ChargingStationMaxProfile Absolute 32) ;;
+  set_recurring_profile)
+    path=smartcharging/setChargingProfile
+    body=$(charging_profile "$evse" TxDefaultProfile Recurring 10 ',"recurrencyKind":"Daily"') ;;
+  set_transaction_profile)
+    path=smartcharging/setChargingProfile
+    running=${OCPP_TRANSACTION_ID:?no transaction is running}
+    body=$(charging_profile "$evse" TxProfile Relative 12 ",\"transactionId\":\"$running\"") ;;
+  clear_charging_profile)
+    path=smartcharging/clearChargingProfile
+    body=$(printf '{"chargingProfileId":%s}' "${OCPP_CHARGING_PROFILE_ID:?no charging profile id}") ;;
+  clear_charging_profile_criteria)
+    path=smartcharging/clearChargingProfile
+    body='{"chargingProfileCriteria":{"chargingProfilePurpose":"TxDefaultProfile","stackLevel":0}}' ;;
+  get_charging_profiles_station)
+    path=smartcharging/getChargingProfiles
+    body=$(charging_profiles_request '"chargingProfilePurpose":"ChargingStationMaxProfile"' '"evseId":0,') ;;
+  get_charging_profiles_evse)
+    path=smartcharging/getChargingProfiles
+    body=$(charging_profiles_request '"chargingProfilePurpose":"TxDefaultProfile"' "\"evseId\":$evse,") ;;
+  get_charging_profiles_evse_level)
+    path=smartcharging/getChargingProfiles
+    body=$(charging_profiles_request '"chargingProfilePurpose":"TxDefaultProfile","stackLevel":0' "\"evseId\":$evse,") ;;
+  get_charging_profiles_by_id)
+    path=smartcharging/getChargingProfiles
+    # The id set_default_profile uses for this EVSE.
+    number=${OCPP_CHARGING_PROFILE_ID:-$((1000 + evse))}
+    body=$(charging_profiles_request "\"chargingProfileId\":[$number]") ;;
+  get_charging_profiles_by_source)
+    path=smartcharging/getChargingProfiles
+    body=$(charging_profiles_request '"chargingLimitSource":["EMS"]') ;;
+  request_start_with_profile)
+    path=evdriver/requestStartTransaction
+    holder=$(id_token "${OCPP_ID_TOKEN:?no id token}")
+    started=$(date +%s)
+    profile=$(charging_profile "$evse" TxProfile Relative 12)
+    # The profile builder's object, with the start request's members put in front.
+    body=$(printf '{"remoteStartId":%s,"idToken":%s,%s' "$started" "$holder" "${profile#?}") ;;
+  get_composite_schedule_station)
+    path=smartcharging/getCompositeSchedule
+    body='{"duration":3600,"evseId":0}' ;;
   report_customer)
     path=reporting/customerInformation
     reference=$(token_reference)

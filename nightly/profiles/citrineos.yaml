@@ -98,3 +98,18 @@ hooks:
   reserve_now_connector_type: nightly/hooks/citrineos.sh reserve_now_connector_type
   reserve_now_parent: nightly/hooks/citrineos.sh reserve_now_parent
   cancel_reservation: nightly/hooks/citrineos.sh cancel_reservation
+  set_default_profile: nightly/hooks/citrineos.sh set_default_profile
+  set_default_profile_all: nightly/hooks/citrineos.sh set_default_profile_all
+  set_station_max_profile: nightly/hooks/citrineos.sh set_station_max_profile
+  set_recurring_profile: nightly/hooks/citrineos.sh set_recurring_profile
+  set_transaction_profile: nightly/hooks/citrineos.sh set_transaction_profile
+  clear_charging_profile: nightly/hooks/citrineos.sh clear_charging_profile
+  clear_charging_profile_criteria: nightly/hooks/citrineos.sh clear_charging_profile_criteria
+  replace_default_profile: nightly/hooks/citrineos.sh replace_default_profile
+  get_charging_profiles_station: nightly/hooks/citrineos.sh get_charging_profiles_station
+  get_charging_profiles_evse: nightly/hooks/citrineos.sh get_charging_profiles_evse
+  get_charging_profiles_evse_level: nightly/hooks/citrineos.sh get_charging_profiles_evse_level
+  get_charging_profiles_by_id: nightly/hooks/citrineos.sh get_charging_profiles_by_id
+  get_charging_profiles_by_source: nightly/hooks/citrineos.sh get_charging_profiles_by_source
+  request_start_with_profile: nightly/hooks/citrineos.sh request_start_with_profile
+  get_composite_schedule_station: nightly/hooks/citrineos.sh get_composite_schedule_station

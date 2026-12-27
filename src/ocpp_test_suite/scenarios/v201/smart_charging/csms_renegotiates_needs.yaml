@@ -1,0 +1,167 @@
+id: v201.smart_charging.csms_renegotiates_needs
+title: New needs arrive although the CSMS had just sent a new limit
+ocpp: "2.0.1"
+spec_refs: [K16, K16.FR.12]
+summary: After the CSMS has sent a new TxProfile, a NotifyEVChargingNeeds for the same transaction is answered and followed by another TxProfile.
+tags: [smart_charging, transaction]
+requires: [id_token.valid, features.ev_schedules, hooks.set_transaction_profile]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - capture:
+      transaction_id: "{{uuid}}"
+  # A CSMS may ask for, set or clear profiles at any point of the session.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: NotifyEVChargingNeeds
+    payload:
+      evseId: "{{profile.evse_id}}"
+      chargingNeeds:
+        requestedEnergyTransfer: AC_three_phase
+        acChargingParameters:
+          energyAmount: 22000
+          evMinCurrent: 6
+          evMaxCurrent: 32
+          evMaxVoltage: 400
+    expect:
+      match:
+        status:
+          $any_of: [Accepted, Processing]
+  - await: SetChargingProfile
+    within: 60s
+    after_send: true
+    match:
+      evseId: "{{profile.evse_id}}"
+      chargingProfile:
+        $any_of:
+          - chargingProfilePurpose: TxProfile
+            chargingProfileKind: Relative
+            transactionId: "{{transaction_id}}"
+            chargingSchedule:
+              - startSchedule: {$empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+          - chargingProfilePurpose: TxProfile
+            chargingProfileKind: {$any_of: [Absolute, Recurring]}
+            transactionId: "{{transaction_id}}"
+            chargingSchedule:
+              - startSchedule: {$not_empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+  # The profile the hook replaces.
+  - capture:
+      charging_profile_id: $.chargingProfile.id
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ChargingStateChanged
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - trigger: set_transaction_profile
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      evseId: "{{profile.evse_id}}"
+      chargingProfile:
+        $any_of:
+          - chargingProfilePurpose: TxProfile
+            chargingProfileKind: Relative
+            transactionId: "{{transaction_id}}"
+            chargingSchedule:
+              - startSchedule: {$empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+          - chargingProfilePurpose: TxProfile
+            chargingProfileKind: {$any_of: [Absolute, Recurring]}
+            transactionId: "{{transaction_id}}"
+            chargingSchedule:
+              - startSchedule: {$not_empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+  - send: NotifyEVChargingNeeds
+    payload:
+      evseId: "{{profile.evse_id}}"
+      chargingNeeds:
+        requestedEnergyTransfer: AC_three_phase
+        acChargingParameters:
+          # The first needs again; the car has charged a little since.
+          energyAmount: 20000
+          evMinCurrent: 6
+          evMaxCurrent: 32
+          evMaxVoltage: 400
+    expect:
+      match:
+        # K16.FR.12 asks for a new profile and says nothing about the status.
+        status:
+          $any_of: [Accepted, Rejected, Processing]
+  - await: SetChargingProfile
+    within: 60s
+    after_send: true
+    match:
+      evseId: "{{profile.evse_id}}"
+      chargingProfile:
+        $any_of:
+          - chargingProfilePurpose: TxProfile
+            chargingProfileKind: Relative
+            transactionId: "{{transaction_id}}"
+            chargingSchedule:
+              - startSchedule: {$empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+          - chargingProfilePurpose: TxProfile
+            chargingProfileKind: {$any_of: [Absolute, Recurring]}
+            transactionId: "{{transaction_id}}"
+            chargingSchedule:
+              - startSchedule: {$not_empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat

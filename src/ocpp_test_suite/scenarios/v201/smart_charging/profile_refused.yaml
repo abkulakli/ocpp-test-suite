@@ -1,0 +1,84 @@
+id: v201.smart_charging.profile_refused
+title: The station turns down a charging limit
+ocpp: "2.0.1"
+spec_refs: [K01, K01.FR.03]
+summary: After the station answers Rejected to a TxProfile, the CSMS still answers a Heartbeat and accepts the event that ends the transaction.
+tags: [remote, smart_charging, transaction]
+requires: [id_token.valid, hooks.set_transaction_profile]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  # A CSMS may ask for the installed profiles by itself afterwards.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  # A CSMS may drop an older profile before it sends the new one.
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Rejected
+  - trigger: set_transaction_profile
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      evseId: "{{profile.evse_id}}"
+      chargingProfile:
+        $any_of:
+          - chargingProfilePurpose: TxProfile
+            chargingProfileKind: Relative
+            transactionId: "{{transaction_id}}"
+            chargingSchedule:
+              - startSchedule: {$empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+          - chargingProfilePurpose: TxProfile
+            chargingProfileKind: {$any_of: [Absolute, Recurring]}
+            transactionId: "{{transaction_id}}"
+            chargingSchedule:
+              - startSchedule: {$not_empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+  - send: Heartbeat
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}

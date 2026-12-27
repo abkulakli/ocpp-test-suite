@@ -1,0 +1,26 @@
+id: v201.smart_charging.composite_schedule
+title: The planned schedule of an EVSE is collected
+ocpp: "2.0.1"
+spec_refs: [K08]
+summary: The CSMS sends GetCompositeSchedule for the EVSE and answers a Heartbeat.
+tags: [remote, smart_charging]
+requires: [hooks.get_composite_schedule]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetCompositeSchedule
+    reply:
+      status: Accepted
+      schedule:
+        evseId: "{{profile.evse_id}}"
+        duration: 3600
+        scheduleStart: "{{now}}"
+        chargingRateUnit: A
+        chargingSchedulePeriod:
+          - startPeriod: 0
+            limit: 16
+  - trigger: get_composite_schedule
+  - await: GetCompositeSchedule
+    within: 30s
+    match:
+      evseId: "{{profile.evse_id}}"
+  - send: Heartbeat

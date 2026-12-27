@@ -10,6 +10,7 @@ never calls and the awaited action is named in the failure.
 from __future__ import annotations
 
 import asyncio
+import copy
 import dataclasses
 import json
 import shlex
@@ -66,7 +67,7 @@ def profile(**hooks: str) -> Profile:
             "master": MASTER,
         },
         second_evse_id=2,
-        features=("contract_tokens",),
+        features=("contract_tokens", "external_limits", "ev_schedules"),
         hooks=hooks,
         hooks_timeout=5,
         default_timeout=1,
@@ -157,7 +158,8 @@ def refuses_the_stop_after_a_reboot(action, payload, reply, seen):
 
 
 async def verdict(ocpp: str, scenario_id: str, behavior=None, prof: Profile | None = None):
-    scenario = SCENARIOS[ocpp][scenario_id]
+    # A call the CSMS never makes is noticed after a second, not after the scenario's own limit.
+    scenario = shrunk(SCENARIOS[ocpp][scenario_id], within=1)
     adapter = FakeAdapter(behavior or CsmsBehavior())
     return await run_scenario(scenario, adapter, spec(ocpp), prof or profile(), False, timing=FAST)
 
@@ -661,6 +663,135 @@ WIRE_CASES += [
     ("2.1", scenario_id.replace("v201.", "v21.", 1), csms, expected)
     for ocpp, scenario_id, csms, expected in WIRE_CASES
     if ocpp == "2.0.1" and scenario_id not in ONLY_IN_V201
+]
+
+WIRE_CASES += [
+    ("2.0.1", f"v201.smart_charging.{name}", csms, "fail")
+    for name, csms in (
+        ("external_limit", broken("NotifyChargingLimit", lambda r: None)),
+        ("external_limit", broken("ClearedChargingLimit", lambda r: None)),
+        ("external_limit_transaction", broken("NotifyChargingLimit", lambda r: None)),
+        ("external_limit_transaction", broken("ClearedChargingLimit", lambda r: None)),
+        (
+            "external_limit_transaction",
+            broken(
+                "TransactionEvent", lambda r: None,
+                lambda p: p["triggerReason"] == "ChargingRateChanged",
+            ),
+        ),
+        (
+            "external_limit_transaction",
+            broken(
+                "TransactionEvent", lambda r: {"idTokenInfo": {"status": "Invalid"}},
+                lambda p: p["eventType"] == "Started",
+            ),
+        ),
+    )
+]
+
+
+def vehicle_profiles(*answers: str):
+    """A CSMS that sends a profile only after the listed station messages, one entry for each
+    time it does: "NotifyEVChargingNeeds" alone means it ignores the second needs. "Started"
+    stands for the event that starts the transaction."""
+
+    async def script(station):
+        wanted = list(answers)
+
+        def after(action, payload):
+            if action == "TransactionEvent" and payload["eventType"] == "Started":
+                action = "Started"
+            if action in wanted:
+                wanted.remove(action)
+                station.send_vehicle_profile((payload.get("evse") or {}).get("id") or 1)
+
+        station.after_answer = after
+
+    return script
+
+
+def vehicle_profile(change, send: int = 1):
+    """A CSMS whose ``send``-th SetChargingProfile is changed in place by ``change``."""
+
+    async def script(station):
+        correct = station._csms_calls
+        sent = []
+
+        def calls(called, payload):
+            if called == "SetChargingProfile":
+                sent.append(called)
+                if len(sent) == send:
+                    payload = copy.deepcopy(payload)
+                    change(payload, payload["chargingProfile"])
+            correct(called, payload)
+
+        station._csms_calls = calls
+
+    return script
+
+
+def needs_answered(status: str, when=lambda p: True):
+    return broken("NotifyEVChargingNeeds", lambda r: {"status": status}, when)
+
+
+def second_needs(payload) -> bool:
+    """The later NotifyEVChargingNeeds of a session asks for less energy than the first."""
+    return payload["chargingNeeds"]["acChargingParameters"]["energyAmount"] < 22000
+
+
+def refuses_the_charging_report():
+    """A CSMS that cannot take the event with which the station says that it charges."""
+    return broken(
+        "TransactionEvent", lambda r: None, lambda p: p.get("eventType") == "Updated"
+    )
+
+
+def wrong_vehicle_profile(send: int = 1):
+    return (
+        vehicle_profile(lambda p, profile: p.update(evseId=2), send),
+        vehicle_profile(
+            lambda p, profile: profile.update(chargingProfilePurpose="TxDefaultProfile"), send
+        ),
+        vehicle_profile(lambda p, profile: profile.update(transactionId="tx-other"), send),
+        vehicle_profile(lambda p, profile: profile.pop("transactionId"), send),
+        vehicle_profile(lambda p, profile: profile.update(chargingProfileKind="Absolute"), send),
+        vehicle_profile(
+            lambda p, profile: profile["chargingSchedule"][0].update(
+                chargingSchedulePeriod=LATE_PERIOD
+            ),
+            send,
+        ),
+    )
+
+
+WIRE_CASES += [
+    ("2.0.1", f"v201.smart_charging.{name}", csms, "fail")
+    for name, cases in (
+        ("ev_schedule", (
+            vehicle_profiles(),
+            vehicle_profiles("Started"),
+            needs_answered("Rejected"),
+            broken("NotifyEVChargingNeeds", lambda r: None),
+            broken("NotifyEVChargingSchedule", lambda r: None),
+            refuses_the_charging_report(),
+            *wrong_vehicle_profile(),
+        )),
+        ("ev_schedule_over_limit", (
+            vehicle_profiles("Started", "NotifyEVChargingSchedule"),
+            vehicle_profiles("NotifyEVChargingNeeds"),
+            broken("NotifyEVChargingSchedule", lambda r: None),
+            refuses_the_charging_report(),
+            *wrong_vehicle_profile(send=2),
+        )),
+        ("ev_renegotiates", (
+            vehicle_profiles("Started"),
+            vehicle_profiles("NotifyEVChargingNeeds"),
+            needs_answered("Rejected", second_needs),
+            refuses_the_charging_report(),
+            *wrong_vehicle_profile(send=2),
+        )),
+    )
+    for csms in cases
 ]
 
 
@@ -2283,6 +2414,471 @@ V201_OWN_CALLS += [
 ]
 
 
+def set_profile(change, when=lambda p: True):
+    """A CSMS whose SetChargingProfile payload is changed: ``change(evse, profile)`` alters the
+    two in place."""
+
+    def apply(payload):
+        if not when(payload):
+            return payload
+        changed = copy.deepcopy(payload)
+        change(changed, changed["chargingProfile"])
+        return changed
+
+    return call_changed("SetChargingProfile", apply)
+
+
+def on_evse(evse: int, when=lambda p: True):
+    return set_profile(lambda p, profile: p.update(evseId=evse), when)
+
+
+def profile_value(when=lambda p: True, **changes):
+    return set_profile(lambda p, profile: profile.update(changes), when)
+
+
+def profile_missing(field: str, when=lambda p: True):
+    return set_profile(lambda p, profile: profile.pop(field), when)
+
+
+def schedule_value(when=lambda p: True, **changes):
+    return set_profile(lambda p, profile: profile["chargingSchedule"][0].update(changes), when)
+
+
+def schedule_missing(field: str, when=lambda p: True):
+    return set_profile(lambda p, profile: profile["chargingSchedule"][0].pop(field), when)
+
+
+def of_purpose(purpose: str):
+    return lambda p: p["chargingProfile"]["chargingProfilePurpose"] == purpose
+
+
+LATE_PERIOD = [{"startPeriod": 60, "limit": 16}]
+EARLY = "2020-01-01T00:00:00.000Z"
+
+
+def on_the_second_send(change):
+    """A CSMS whose second SetChargingProfile is changed; the first is as it should be."""
+
+    async def script(station):
+        correct = station._csms_calls
+        sent = []
+
+        def calls(called, payload):
+            if called == "SetChargingProfile":
+                sent.append(called)
+                if len(sent) == 2:
+                    payload = copy.deepcopy(payload)
+                    change(payload, payload["chargingProfile"])
+            correct(called, payload)
+
+        station._csms_calls = calls
+
+    return script
+
+
+def clears_before_it_sets(clears_when_asked: bool):
+    """Drops the older profile before each set; it may ignore the request to clear."""
+
+    async def script(station):
+        correct = station._csms_calls
+
+        def calls(called, payload):
+            if called == "ClearChargingProfile" and not clears_when_asked:
+                return
+            if called == "SetChargingProfile":
+                number = payload["chargingProfile"]["id"]
+                correct("ClearChargingProfile", {"chargingProfileId": number})
+            correct(called, payload)
+
+        station._csms_calls = calls
+
+    return script
+
+
+def wrong_default_profile():
+    return (
+        profile_value(chargingProfilePurpose="ChargingStationMaxProfile"),
+        profile_value(transactionId="tx-1"),
+        schedule_value(chargingSchedulePeriod=LATE_PERIOD),
+        schedule_value(startSchedule=EARLY),  # a relative profile has none
+        profile_value(chargingProfileKind="Absolute"),  # an absolute one needs one
+    )
+
+
+V201_HOOK_CASES += [
+    (f"v201.smart_charging.{name}", case)
+    for name, cases in (
+        ("default_profile", (*wrong_default_profile(), on_evse(2), on_evse(0))),
+        ("default_profile_all", (*wrong_default_profile(), on_evse(1))),
+        ("station_maximum", (
+            on_evse(1, of_purpose("ChargingStationMaxProfile")),
+            profile_value(of_purpose("ChargingStationMaxProfile"), chargingProfileKind="Relative"),
+            schedule_missing("startSchedule", of_purpose("ChargingStationMaxProfile")),
+            schedule_value(of_purpose("ChargingStationMaxProfile"),
+                           chargingSchedulePeriod=LATE_PERIOD),
+            profile_value(of_purpose("ChargingStationMaxProfile"), transactionId="tx-1"),
+            on_evse(2, of_purpose("TxDefaultProfile")),
+            profile_value(
+                of_purpose("TxDefaultProfile"), chargingProfilePurpose="ChargingStationMaxProfile"
+            ),
+        )),
+        ("recurring_profile", (
+            profile_value(chargingProfileKind="Absolute"), profile_missing("recurrencyKind"),
+            schedule_missing("startSchedule"), schedule_value(chargingSchedulePeriod=LATE_PERIOD),
+            profile_value(chargingProfilePurpose="ChargingStationMaxProfile"),
+            profile_value(transactionId="tx-1"), on_evse(2),
+        )),
+        ("transaction_profile", (
+            profile_value(transactionId="tx-other"), profile_missing("transactionId"),
+            profile_value(chargingProfilePurpose="TxDefaultProfile"), on_evse(0), on_evse(2),
+            schedule_value(chargingSchedulePeriod=LATE_PERIOD),
+            schedule_value(startSchedule=EARLY),
+            broken("TransactionEvent", lambda r: INVALID_ANSWER, lambda p: "idToken" in p),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("profile_refused", (
+            profile_value(transactionId="tx-other"), on_evse(0),
+            profile_value(chargingProfilePurpose="TxDefaultProfile"),
+            no_answer_after("status", "Rejected"),
+        )),
+        ("profile_replaced", (
+            set_profile(lambda p, profile: profile.update(id=profile["id"] + 1)),
+            on_evse(2), profile_value(chargingProfilePurpose="ChargingStationMaxProfile"),
+            no_answer_after("status", "Accepted"),
+            on_the_second_send(lambda p, profile: p.update(evseId=2)),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.smart_charging.{name}", "SetChargingProfile", hook)
+    for name, hook in (
+        ("default_profile", "set_default_profile"),
+        ("default_profile_all", "set_default_profile_all"),
+        ("station_maximum", "set_default_profile"),
+        ("recurring_profile", "set_recurring_profile"),
+        ("transaction_profile", "set_transaction_profile"),
+        ("profile_refused", "set_transaction_profile"),
+        ("profile_replaced", "set_default_profile"),
+    )
+]
+
+
+def clear_criteria(**changes):
+    """A CSMS whose ClearChargingProfile criteria differ; ``None`` leaves a field out."""
+
+    def change(payload):
+        criteria = {**payload["chargingProfileCriteria"], **changes}
+        kept = {k: v for k, v in criteria.items() if v is not None}
+        return {**payload, "chargingProfileCriteria": kept}
+
+    return call_changed("ClearChargingProfile", change)
+
+
+def wrong_criteria():
+    return (
+        clear_criteria(chargingProfilePurpose="ChargingStationMaxProfile"),
+        clear_criteria(chargingProfilePurpose=None),
+        clear_criteria(stackLevel=None),
+        call_changed("ClearChargingProfile", lambda p: {**p, "chargingProfileId": 1}),
+        call_changed("ClearChargingProfile", lambda p: {"chargingProfileId": 1}),
+    )
+
+
+V201_HOOK_CASES += [
+    (f"v201.smart_charging.{name}", case)
+    for name, cases in (
+        ("cleared_by_id", (
+            call_changed(
+                "ClearChargingProfile",
+                lambda p: {"chargingProfileId": p["chargingProfileId"] + 1},
+            ),
+            call_changed(
+                "ClearChargingProfile",
+                lambda p: {"chargingProfileCriteria": {"stackLevel": 0}},
+            ),
+            on_evse(2),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("cleared_by_criteria", (*wrong_criteria(), no_answer_after("status", "Accepted"))),
+        ("nothing_to_clear", (*wrong_criteria(), no_answer_after("status", "Unknown"))),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    ("v201.smart_charging.cleared_by_id", "SetChargingProfile", "set_default_profile"),
+    (
+        "v201.smart_charging.cleared_by_criteria",
+        "ClearChargingProfile",
+        "clear_charging_profile_criteria",
+    ),
+    (
+        "v201.smart_charging.nothing_to_clear",
+        "ClearChargingProfile",
+        "clear_charging_profile_criteria",
+    ),
+]
+
+
+def request_changed(action: str, **changes):
+    """``call_changed`` for top-level fields; ``None`` leaves a field out."""
+
+    def change(payload):
+        changed = {**payload, **changes}
+        return {k: v for k, v in changed.items() if v is not None}
+
+    return call_changed(action, change)
+
+
+def criteria_sent(**changes):
+    """A CSMS whose GetChargingProfiles criteria differ; ``None`` leaves a field out."""
+
+    def change(payload):
+        criteria = {**payload["chargingProfile"], **changes}
+        kept = {k: v for k, v in criteria.items() if v is not None}
+        return {**payload, "chargingProfile": kept}
+
+    return call_changed("GetChargingProfiles", change)
+
+
+def refuses_the_report(when=lambda p: True):
+    return broken("ReportChargingProfiles", lambda r: None, when)
+
+
+def start_profile(change):
+    """A CSMS whose RequestStartTransaction profile is changed in place by ``change``."""
+
+    def apply(payload):
+        changed = copy.deepcopy(payload)
+        change(changed["chargingProfile"])
+        return changed
+
+    return call_changed("RequestStartTransaction", apply)
+
+
+V201_HOOK_CASES += [
+    (f"v201.smart_charging.{name}", case)
+    for name, cases in (
+        ("profiles_of_station", (
+            request_changed("GetChargingProfiles", evseId=1),
+            request_changed("GetChargingProfiles", evseId=None),
+            criteria_sent(chargingProfilePurpose="TxDefaultProfile"),
+            criteria_sent(chargingProfileId=[1]),
+            refuses_the_report(),
+            no_heartbeat_once_answered("GetChargingProfiles"),
+        )),
+        ("profiles_of_evse", (
+            request_changed("GetChargingProfiles", evseId=0),
+            criteria_sent(chargingProfilePurpose="ChargingStationMaxProfile"),
+            criteria_sent(stackLevel=0),
+            criteria_sent(chargingLimitSource=["CSO"]),
+            refuses_the_report(lambda p: p.get("tbc") is True),
+            refuses_the_report(lambda p: p.get("tbc") is False),
+        )),
+        ("profiles_of_evse_level", (
+            criteria_sent(stackLevel=None),
+            criteria_sent(chargingProfilePurpose=None),
+            request_changed("GetChargingProfiles", evseId=2),
+            refuses_the_report(),
+        )),
+        ("profiles_by_id", (
+            criteria_sent(chargingProfileId=None, chargingProfilePurpose="TxDefaultProfile"),
+            request_changed("GetChargingProfiles", evseId=1),
+            criteria_sent(stackLevel=0),
+            criteria_sent(chargingProfilePurpose="TxDefaultProfile"),
+            criteria_sent(chargingLimitSource=["CSO"]),
+            refuses_the_report(),
+        )),
+        ("profiles_by_source", (
+            criteria_sent(chargingLimitSource=["CSO"]),
+            criteria_sent(chargingLimitSource=None, stackLevel=0),
+            criteria_sent(chargingProfileId=[1]),
+            criteria_sent(stackLevel=0),
+            criteria_sent(chargingProfilePurpose="TxDefaultProfile"),
+            request_changed("GetChargingProfiles", evseId=0),
+            refuses_the_report(),
+        )),
+        ("start_with_profile", (
+            start_profile(lambda p: p.update(chargingProfilePurpose="TxDefaultProfile")),
+            start_profile(lambda p: p.update(transactionId="tx-1")),
+            start_profile(lambda p: p.update(chargingProfileKind="Absolute")),
+            start_profile(
+                lambda p: p["chargingSchedule"][0].update(chargingSchedulePeriod=LATE_PERIOD)
+            ),
+            request_changed("RequestStartTransaction", chargingProfile=None),
+            request_changed("RequestStartTransaction", evseId=None),
+            broken("TransactionEvent", lambda r: INVALID_ANSWER, lambda p: p.get("seqNo") == 0),
+            broken("TransactionEvent", lambda r: None, lambda p: p.get("eventType") == "Ended"),
+        )),
+        ("composite_schedule", (
+            request_changed("GetCompositeSchedule", evseId=0),
+            no_heartbeat_once_answered("GetCompositeSchedule"),
+        )),
+        ("composite_schedule_station", (
+            request_changed("GetCompositeSchedule", evseId=1),
+            no_heartbeat_once_answered("GetCompositeSchedule"),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.smart_charging.{name}", action, hook)
+    for name, action, hook in (
+        ("profiles_of_station", "GetChargingProfiles", "get_charging_profiles_station"),
+        ("profiles_of_evse", "GetChargingProfiles", "get_charging_profiles_evse"),
+        ("profiles_of_evse_level", "GetChargingProfiles", "get_charging_profiles_evse_level"),
+        ("profiles_by_id", "GetChargingProfiles", "get_charging_profiles_by_id"),
+        ("profiles_by_source", "GetChargingProfiles", "get_charging_profiles_by_source"),
+        ("start_with_profile", "RequestStartTransaction", "request_start_with_profile"),
+        ("composite_schedule", "GetCompositeSchedule", "get_composite_schedule"),
+        ("composite_schedule_station", "GetCompositeSchedule", "get_composite_schedule_station"),
+    )
+]
+
+
+V201_HOOK_CASES += [
+    ("v201.smart_charging.external_limit_reported", case)
+    for case in (
+        broken("NotifyChargingLimit", lambda r: None),
+        broken("ClearedChargingLimit", lambda r: None),
+        criteria_sent(chargingLimitSource=["CSO"]),
+        criteria_sent(chargingProfileId=[1]),
+        criteria_sent(stackLevel=0),
+        criteria_sent(chargingProfilePurpose="TxDefaultProfile"),
+        request_changed("GetChargingProfiles", evseId=1),
+        refuses_the_report(),
+    )
+]
+
+
+V201_OWN_CALLS += [
+    (
+        "v201.smart_charging.external_limit_reported",
+        "GetChargingProfiles",
+        "get_charging_profiles_by_source",
+    )
+]
+
+
+V201_HOOK_CASES += [
+    (f"v201.smart_charging.{name}", case)
+    for name, cases in (
+        ("csms_renegotiates", (
+            broken("NotifyEVChargingSchedule", lambda r: None),
+            refuses_the_charging_report(),
+            *wrong_vehicle_profile(send=2),
+        )),
+        ("csms_renegotiates_needs", (
+            refuses_the_charging_report(),
+            *wrong_vehicle_profile(send=2),
+            *wrong_vehicle_profile(send=3),
+        )),
+    )
+    for case in cases
+]
+
+
+@pytest.mark.parametrize("sends", [(), ("Started",)])
+@pytest.mark.parametrize("name", ["csms_renegotiates", "csms_renegotiates_needs"])
+async def test_a_profile_only_at_the_start_does_not_answer_the_needs(name, sends, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][f"v201.smart_charging.{name}"], within=1)
+    hooks = fake_hooks(scenario, "v201", tmp_path)
+    adapter = FakeAdapter(vehicle_profiles(*sends), queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "fail"
+    assert "did not call SetChargingProfile" in result.reason
+
+
+async def renegotiates_needs(csms, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"]["v201.smart_charging.csms_renegotiates_needs"], within=1)
+    hooks = fake_hooks(scenario, "v201", tmp_path)
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    return await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+
+
+@pytest.mark.parametrize("status", ["Accepted", "Rejected"])
+async def test_the_profile_of_the_hook_does_not_answer_the_second_needs(status, tmp_path):
+    only_the_first = vehicle_profiles("NotifyEVChargingNeeds")
+    answers = needs_answered(status, second_needs)
+
+    async def csms(station):
+        await only_the_first(station)
+        await answers(station)
+
+    result = await renegotiates_needs(csms, tmp_path)
+    assert result.status == "fail"
+    assert "did not call SetChargingProfile after the last send" in result.reason
+
+
+@pytest.mark.parametrize("status", ["Accepted", "Rejected", "Processing"])
+async def test_a_csms_may_answer_the_second_needs_with_any_status(status, tmp_path):
+    result = await renegotiates_needs(needs_answered(status, second_needs), tmp_path)
+    assert result.status == "pass", result.reason
+
+
+@pytest.mark.parametrize("name", ["csms_renegotiates", "csms_renegotiates_needs"])
+async def test_the_vehicle_profile_does_not_count_for_the_csms_renegotiation(name, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][f"v201.smart_charging.{name}"], within=1)
+    prof = profile(set_transaction_profile="true")
+    adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail"
+    assert "did not call SetChargingProfile" in result.reason
+
+
+async def test_the_hook_of_a_csms_renegotiation_gets_the_id_of_the_vehicle_profile(tmp_path):
+    scenario = SCENARIOS["2.0.1"]["v201.smart_charging.csms_renegotiates"]
+    hooks = fake_hooks(scenario, "v201", tmp_path)
+    adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "pass", result.reason
+    queued = [json.loads(line) for line in (tmp_path / "CP1.jsonl").read_text().splitlines()]
+    sent = [
+        json.loads(text)[3]["chargingProfile"]["id"]
+        for station in adapter.stations.values()
+        for direction, text in station.emitted
+        if direction == "from_csms" and '"SetChargingProfile"' in text
+    ]
+    assert [int(queued[0]["charging_profile_id"]), sent[1]] == [sent[0], sent[0]]
+
+
+@pytest.mark.parametrize("status", ["Accepted", "Processing"])
+async def test_a_csms_may_send_the_vehicle_profile_before_it_answers(status):
+    async def script(station):
+        station.after_answer = lambda action, payload: None
+        correct = station.default_reply
+
+        def reply_for(called, payload):
+            if called != "NotifyEVChargingNeeds":
+                return correct(called, payload)
+            station.send_vehicle_profile(payload["evseId"])
+            return {"status": status}
+
+        station.reply_for = reply_for
+
+    result = await verdict("2.0.1", "v201.smart_charging.ev_renegotiates", script)
+    assert result.status == "pass", result.reason
+
+
+@pytest.mark.parametrize("name", ["ev_schedule", "ev_schedule_over_limit"])
+async def test_a_csms_may_reject_the_vehicle_schedule_it_has_read(name):
+    csms = broken("NotifyEVChargingSchedule", lambda r: {"status": "Rejected"})
+    result = await verdict("2.0.1", f"v201.smart_charging.{name}", csms)
+    assert result.status == "pass", result.reason
+
+
 def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:
     """Hook commands that make the fake CSMS send the call each trigger step is for."""
     from acceptance.common import HOOKS  # the hook name -> fake CSMS call table
@@ -2296,6 +2892,23 @@ def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:
                 f"{action} {param}"
             ).strip()
     return hooks
+
+
+@pytest.mark.parametrize("clears_when_asked", [True, False])
+async def test_a_clear_sent_before_the_profile_does_not_count_for_the_clear_hook(
+    clears_when_asked, tmp_path
+):
+    scenario = shrunk(SCENARIOS["2.0.1"]["v201.smart_charging.cleared_by_id"], within=3)
+    hooks = fake_hooks(scenario, "v201", tmp_path)
+    adapter = FakeAdapter(clears_before_it_sets(clears_when_asked), queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    if clears_when_asked:
+        assert result.status == "pass", result.reason
+    else:
+        assert result.status == "fail"
+        assert "did not call ClearChargingProfile" in result.reason
 
 
 @pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES + V201_HOOK_CASES)
@@ -2376,6 +2989,11 @@ OTHER_PARAM = {
     "all": "HeartbeatInterval",
     "HeartbeatInterval": "OtherSetting",
     "99": "1",
+    "all-TxDefaultProfile": "TxDefaultProfile",
+    "ChargingStationMaxProfile": "TxDefaultProfile",
+    "recurring": "TxDefaultProfile",
+    "by-id": "by-criteria",
+    "by-criteria": "by-id",
     "short": "",
     "station": "",
     "connector_type": "",
@@ -2423,6 +3041,10 @@ OTHER_PARAM = {
     "v2g-root": "mo-root",
     "mo-root": "v2g-root",
     "v2g-chain": "v2g-root",
+    "evse": "station",
+    "level": "evse",
+    "ids": "source",
+    "source": "ids",
     "of-transaction": "no-transaction",
     "no-transaction": "of-transaction",
 }

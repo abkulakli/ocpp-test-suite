@@ -1,0 +1,36 @@
+id: v201.smart_charging.external_limit
+title: A limit from an energy management system arrives and is lifted
+ocpp: "2.0.1"
+spec_refs: [K12, K13]
+summary: The CSMS answers NotifyChargingLimit for a limit set by an energy management system, then ClearedChargingLimit, and a Heartbeat.
+tags: [smart_charging]
+requires: [features.external_limits]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for, set or clear profiles when it hears of the limit.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - send: NotifyChargingLimit
+    payload:
+      evseId: "{{profile.evse_id}}"
+      chargingLimit:
+        chargingLimitSource: EMS
+        isGridCritical: false
+      chargingSchedule:
+        - id: 1
+          chargingRateUnit: A
+          chargingSchedulePeriod:
+            - startPeriod: 0
+              limit: 10
+  - send: ClearedChargingLimit
+    payload:
+      chargingLimitSource: EMS
+      evseId: "{{profile.evse_id}}"
+  - send: Heartbeat

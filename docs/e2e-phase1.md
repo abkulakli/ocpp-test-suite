@@ -121,7 +121,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-152 of 153 pass with each adapter and 1 is a deviation. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 153 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 351.6 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 258.1 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile. `v201.authorization.contract_refused` and `v201.authorization.group_token_stops` check more since those runs; both ran again with both adapters and pass.
+177 of 179 pass with each adapter and 2 are deviations. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 179 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 356.6 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 296.6 seconds. The two `csms_renegotiates` scenarios ran last, on their own, because one of them is a deviation that leaves its transaction open. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -252,6 +252,32 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.rpc.unknown_message_type` | - | pass |  |
 | `v201.rpc.unsolicited_call_result` | - | pass |  |
 | `v201.security.security_event_notification` | - | pass |  |
+| `v201.smart_charging.cleared_by_criteria` | clear_charging_profile_criteria | pass |  |
+| `v201.smart_charging.cleared_by_id` | set_default_profile, clear_charging_profile | pass |  |
+| `v201.smart_charging.composite_schedule` | get_composite_schedule | pass |  |
+| `v201.smart_charging.composite_schedule_station` | get_composite_schedule_station | pass |  |
+| `v201.smart_charging.csms_renegotiates` | set_transaction_profile | pass |  |
+| `v201.smart_charging.csms_renegotiates_needs` | set_transaction_profile | deviation | CitrineOS answers the second NotifyEVChargingNeeds with Rejected and sends no SetChargingProfile, because the 32 A the vehicle asks for is above the 12 A of the profile it had just sent. K16.FR.12 asks for a new profile. Recorded in [known_deviations.yaml](../nightly/known_deviations.yaml). |
+| `v201.smart_charging.default_profile` | set_default_profile | pass |  |
+| `v201.smart_charging.default_profile_all` | set_default_profile_all | pass |  |
+| `v201.smart_charging.ev_renegotiates` | - | pass |  |
+| `v201.smart_charging.ev_schedule` | - | pass |  |
+| `v201.smart_charging.ev_schedule_over_limit` | - | pass |  |
+| `v201.smart_charging.external_limit` | - | pass |  |
+| `v201.smart_charging.external_limit_reported` | get_charging_profiles_by_source | pass |  |
+| `v201.smart_charging.external_limit_transaction` | - | pass |  |
+| `v201.smart_charging.nothing_to_clear` | clear_charging_profile_criteria | pass |  |
+| `v201.smart_charging.profile_refused` | set_transaction_profile | pass |  |
+| `v201.smart_charging.profile_replaced` | set_default_profile, replace_default_profile | pass |  |
+| `v201.smart_charging.profiles_by_id` | get_charging_profiles_by_id | pass |  |
+| `v201.smart_charging.profiles_by_source` | get_charging_profiles_by_source | pass |  |
+| `v201.smart_charging.profiles_of_evse` | get_charging_profiles_evse | pass |  |
+| `v201.smart_charging.profiles_of_evse_level` | get_charging_profiles_evse_level | pass |  |
+| `v201.smart_charging.profiles_of_station` | get_charging_profiles_station | pass |  |
+| `v201.smart_charging.recurring_profile` | set_recurring_profile | pass |  |
+| `v201.smart_charging.start_with_profile` | request_start_with_profile | pass |  |
+| `v201.smart_charging.station_maximum` | set_default_profile, set_station_max_profile | pass |  |
+| `v201.smart_charging.transaction_profile` | set_transaction_profile | pass |  |
 | `v201.transactions.ev_not_ready` | - | pass |  |
 | `v201.transactions.sequence_restarts` | - | pass |  |
 | `v201.transactions.start_authorized` | - | pass |  |

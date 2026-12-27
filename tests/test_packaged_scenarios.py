@@ -511,7 +511,43 @@ V201_RESERVATION_BATCH = [
     "v201.reservation.refused",
 ]
 
+V201_CHARGING_PROFILE_BATCH = [
+    "v201.smart_charging.default_profile",
+    "v201.smart_charging.default_profile_all",
+    "v201.smart_charging.station_maximum",
+    "v201.smart_charging.recurring_profile",
+    "v201.smart_charging.transaction_profile",
+    "v201.smart_charging.profile_refused",
+    "v201.smart_charging.profile_replaced",
+    "v201.smart_charging.cleared_by_id",
+    "v201.smart_charging.cleared_by_criteria",
+    "v201.smart_charging.nothing_to_clear",
+]
+
+#: Reading profiles back, a remote start with a profile, composite schedules, external limits and
+#: schedules agreed with the vehicle.
+V201_SCHEDULE_BATCH = [
+    "v201.smart_charging.profiles_of_station",
+    "v201.smart_charging.profiles_of_evse",
+    "v201.smart_charging.profiles_of_evse_level",
+    "v201.smart_charging.profiles_by_id",
+    "v201.smart_charging.profiles_by_source",
+    "v201.smart_charging.start_with_profile",
+    "v201.smart_charging.composite_schedule",
+    "v201.smart_charging.composite_schedule_station",
+    "v201.smart_charging.external_limit",
+    "v201.smart_charging.external_limit_transaction",
+    "v201.smart_charging.external_limit_reported",
+    "v201.smart_charging.ev_schedule",
+    "v201.smart_charging.ev_schedule_over_limit",
+    "v201.smart_charging.ev_renegotiates",
+    "v201.smart_charging.csms_renegotiates",
+    "v201.smart_charging.csms_renegotiates_needs",
+]
+
 V201_IDS = {
+    *V201_SCHEDULE_BATCH,
+    *V201_CHARGING_PROFILE_BATCH,
     *V201_LOCAL_LIST_BATCH,
     *V201_RESERVATION_BATCH,
     *V201_CUSTOMER_BATCH,
@@ -633,6 +669,21 @@ V201_ONLY_HOOKS = {
     "reserve_now_connector_type",
     "reserve_now_parent",
     "cancel_reservation",
+    "set_default_profile",
+    "set_default_profile_all",
+    "set_station_max_profile",
+    "set_recurring_profile",
+    "set_transaction_profile",
+    "replace_default_profile",
+    "clear_charging_profile",
+    "clear_charging_profile_criteria",
+    "get_charging_profiles_station",
+    "get_charging_profiles_evse",
+    "get_charging_profiles_evse_level",
+    "get_charging_profiles_by_id",
+    "get_charging_profiles_by_source",
+    "request_start_with_profile",
+    "get_composite_schedule_station",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -640,7 +691,8 @@ ID_TOKENS_V201 = ("valid", "invalid", "expired", "blocked", "sibling", "master")
 PROFILE_KEYS_V201 = (
     {f"id_token.{name}" for name in ID_TOKENS_V201}
     | {f"hooks.{n}" for n in V201_HOOKS | V201_ONLY_HOOKS}
-    | {"second_evse_id", "features.contract_tokens"}
+    | {"second_evse_id", "features.contract_tokens", "features.external_limits"}
+    | {"features.ev_schedules"}
 )
 
 #: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
@@ -654,6 +706,8 @@ ONLY_IN_V201: set[str] = {
     *V201_CUSTOMER_BATCH,
     *V201_LOCAL_LIST_BATCH,
     *V201_RESERVATION_BATCH,
+    *V201_CHARGING_PROFILE_BATCH,
+    *V201_SCHEDULE_BATCH,
 }
 
 
@@ -777,7 +831,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 153
+    assert len(ids) == len(set(ids)) == 179
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
@@ -820,6 +874,50 @@ def test_v201_requires_and_hooks_use_documented_names(v201):
 def test_every_documented_v201_hook_is_used(v201):
     used = {step.hook for s in v201 for step in s.steps if isinstance(step, Trigger)}
     assert used == V201_HOOKS | V201_ONLY_HOOKS
+
+
+#: The hooks that have the CSMS set a charging profile.
+PROFILE_SET_HOOKS = {
+    "set_default_profile",
+    "set_default_profile_all",
+    "set_station_max_profile",
+    "set_recurring_profile",
+    "set_transaction_profile",
+    "replace_default_profile",
+    "request_start_with_profile",
+}
+
+
+def test_v201_a_scenario_that_sets_a_profile_accepts_a_clear_before_the_hook(v201):
+    """A CSMS may drop the older profile before it sends the new one."""
+    checked = 0
+    for s in v201:
+        steps = list(s.steps)
+        first = next(
+            (
+                i
+                for i, step in enumerate(steps)
+                if isinstance(step, Trigger) and step.hook in PROFILE_SET_HOOKS
+            ),
+            None,
+        )
+        if first is None:
+            continue
+        checked += 1
+        replies = [
+            step.reply
+            for step in steps[:first]
+            if isinstance(step, SetReply) and step.action == "ClearChargingProfile"
+        ]
+        assert replies == [{"status": "Accepted"}], s.id
+    assert checked == 11
+
+
+def test_v201_the_second_send_of_a_replaced_profile_has_its_own_hook(v201):
+    scenario = by_id(v201, "v201.smart_charging.profile_replaced")
+    hooks = [step.hook for step in scenario.steps if isinstance(step, Trigger)]
+    assert hooks == ["set_default_profile", "replace_default_profile"]
+    assert set(scenario.requires) == {f"hooks.{hook}" for hook in hooks}
 
 
 #: These two answer with the simulator's own default (it reads the request); a fixed reply

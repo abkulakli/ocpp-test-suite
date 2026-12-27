@@ -1,0 +1,35 @@
+id: v201.smart_charging.recurring_profile
+title: A default charging limit that repeats
+ocpp: "2.0.1"
+spec_refs: [K01, K01.FR.31, K01.FR.40, K01.FR.60]
+summary: The CSMS sends a recurring TxDefaultProfile that says whether it repeats daily or weekly and when it starts, and answers a Heartbeat.
+tags: [remote, smart_charging]
+requires: [hooks.set_recurring_profile]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the installed profiles by itself afterwards.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  # A CSMS may drop an older profile before it sends the new one.
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - trigger: set_recurring_profile
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      evseId: {$any_of: ["{{profile.evse_id}}", 0]}
+      chargingProfile:
+        chargingProfilePurpose: TxDefaultProfile
+        chargingProfileKind: Recurring
+        recurrencyKind: {$any_of: [Daily, Weekly]}
+        transactionId: {$empty: true}
+        chargingSchedule:
+          - startSchedule: {$not_empty: true}
+            chargingSchedulePeriod:
+              - startPeriod: 0
+  - send: Heartbeat

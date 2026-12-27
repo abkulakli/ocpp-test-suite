@@ -1,0 +1,52 @@
+id: v201.smart_charging.cleared_by_id
+title: The CSMS removes the charging limit it set
+ocpp: "2.0.1"
+spec_refs: [K10, K10.FR.02]
+summary: The CSMS sets a default profile and then sends ClearChargingProfile with the id of that profile, and answers a Heartbeat.
+tags: [remote, smart_charging]
+requires: [hooks.set_default_profile, hooks.clear_charging_profile]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the installed profiles by itself afterwards.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  # A CSMS may drop an older profile before it sends the new one.
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - trigger: set_default_profile
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      evseId: "{{profile.evse_id}}"
+      chargingProfile:
+        $any_of:
+          - chargingProfilePurpose: TxDefaultProfile
+            chargingProfileKind: Relative
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - startSchedule: {$empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+          - chargingProfilePurpose: TxDefaultProfile
+            chargingProfileKind: {$any_of: [Absolute, Recurring]}
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - startSchedule: {$not_empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+  - capture:
+      charging_profile_id: $.chargingProfile.id
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - trigger: clear_charging_profile
+  - await: ClearChargingProfile
+    within: 30s
+    match:
+      chargingProfileId: "{{charging_profile_id}}"
+  - send: Heartbeat

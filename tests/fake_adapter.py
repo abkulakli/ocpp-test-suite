@@ -22,6 +22,7 @@ read. It is a plain file queue, not an OCPP connection.
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import time
@@ -145,6 +146,8 @@ _KNOWN_STATION_ACTIONS = {
         "MeterValues", "DataTransfer", "NotifyReport", "FirmwareStatusNotification",
         "NotifyCustomerInformation", "ReservationStatusUpdate",
         "LogStatusNotification", "SecurityEventNotification", "NotifyEvent",
+        "ReportChargingProfiles", "NotifyChargingLimit", "ClearedChargingLimit",
+        "NotifyEVChargingNeeds", "NotifyEVChargingSchedule",
     },
 }  # fmt: skip
 
@@ -335,6 +338,54 @@ def _v201_reservation(param: str, token: str, cmd: dict) -> dict:
     return out
 
 
+_V201_PROFILE_IDS = itertools.count(100)
+
+
+def _v201_set_profile(param: str, cmd: dict, tx) -> dict:
+    """SetChargingProfile as the OCPP 2.0.1 hooks ask for it; the parameter names the hook."""
+    given = cmd.get("charging_profile_id")
+    purpose = param.removeprefix("all-")
+    kinds = {"ChargingStationMaxProfile": "Absolute", "recurring": "Recurring"}
+    kind = kinds.get(param, "Relative")
+    if param == "recurring":
+        purpose = "TxDefaultProfile"
+    schedule: dict = {
+        "id": next(_V201_PROFILE_IDS),
+        "chargingRateUnit": "A",
+        "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 16}],
+    }
+    profile: dict = {
+        "id": int(given) if given else next(_V201_PROFILE_IDS),
+        "stackLevel": 0,
+        "chargingProfilePurpose": purpose,
+        "chargingProfileKind": kind,
+        "chargingSchedule": [schedule],
+    }
+    if kind != "Relative":
+        schedule["startSchedule"] = "2020-01-01T00:00:00.000Z"
+    if kind == "Recurring":
+        profile["recurrencyKind"] = "Daily"
+    if purpose == "TxProfile":
+        profile["transactionId"] = str(tx or "tx-unknown")
+    whole = param.startswith("all-") or purpose == "ChargingStationMaxProfile"
+    return {"evseId": 0 if whole else int(cmd.get("evse_id") or 1), "chargingProfile": profile}
+
+
+def _v201_get_profiles(param: str, cmd: dict) -> dict:
+    """GetChargingProfiles as the OCPP 2.0.1 hooks ask for it; the parameter names the hook."""
+    evse = int(cmd.get("evse_id") or 1)
+    default = {"chargingProfilePurpose": "TxDefaultProfile"}
+    station = {"chargingProfilePurpose": "ChargingStationMaxProfile"}
+    number = int(cmd.get("charging_profile_id") or 1001)
+    requests = {
+        "station": {"evseId": 0, "chargingProfile": station},
+        "level": {"evseId": evse, "chargingProfile": {**default, "stackLevel": 0}},
+        "ids": {"chargingProfile": {"chargingProfileId": [number]}},
+        "source": {"chargingProfile": {"chargingLimitSource": ["EMS"]}},
+    }
+    return {"requestId": 45, **requests.get(param, {"evseId": evse, "chargingProfile": default})}
+
+
 def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
     """Build the CSMS-initiated call for one hook command line."""
     action = cmd["action"]
@@ -498,6 +549,27 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
         payloads[action] = _v201_local_list(param, token)
     if version == "v201" and action == "ReserveNow":
         payloads[action] = _v201_reservation(param, token, cmd)
+    if version == "v201" and action == "SetChargingProfile":
+        payloads[action] = _v201_set_profile(param, cmd, tx)
+    if version == "v201" and action == "GetChargingProfiles":
+        payloads[action] = _v201_get_profiles(param, cmd)
+    if version == "v201" and action == "RequestStartTransaction" and param == "profile":
+        profile = _v201_set_profile("TxProfile", cmd, None)["chargingProfile"]
+        del profile["transactionId"]
+        payloads[action] = {**payloads[action], "chargingProfile": profile}
+    if version == "v201" and action == "GetCompositeSchedule" and param == "station":
+        payloads[action] = {"duration": 3600, "evseId": 0}
+    if version == "v201" and action == "ClearChargingProfile":
+        payloads[action] = (
+            {"chargingProfileId": int(cmd.get("charging_profile_id") or 1)}
+            if param == "by-id"
+            else {
+                "chargingProfileCriteria": {
+                    "chargingProfilePurpose": "TxDefaultProfile",
+                    "stackLevel": 0,
+                }
+            }
+        )
     if version == "v201" and action == "CancelReservation":
         payloads[action] = {"reservationId": int(cmd.get("reservation_id") or 1)}
     if action not in payloads:
@@ -546,6 +618,7 @@ class FakeStation:
         #: Every frame ever emitted as (direction, text), whatever the log lag.
         self.emitted: list[tuple[str, str]] = []
         self.last_transaction_id: int | str | None = None
+        self.vehicle_limit: float = 0
 
     # -- time and log ---------------------------------------------------------------
 
@@ -673,6 +746,8 @@ class FakeStation:
             return {}
         if action == "DataTransfer":
             return {"status": "UnknownVendorId"}
+        if action in ("NotifyEVChargingNeeds", "NotifyEVChargingSchedule"):
+            return {"status": "Accepted"}
         return {}
 
     def _token_status(self, token: str) -> str:
@@ -732,6 +807,22 @@ class FakeStation:
         self._uid += 1
         return f"fake-{self._uid:04d}"
 
+    def after_answer(self, action: str, payload: dict) -> None:
+        """What the CSMS sends by itself once it has answered a station call: a profile for the
+        charging needs of a vehicle, and another one when the vehicle's schedule is above it."""
+        if action == "NotifyEVChargingNeeds":
+            self.send_vehicle_profile(payload["evseId"])
+        if action == "NotifyEVChargingSchedule":
+            periods = payload["chargingSchedule"]["chargingSchedulePeriod"]
+            if max(p["limit"] for p in periods) > self.vehicle_limit:
+                self.send_vehicle_profile(payload["evseId"])
+
+    def send_vehicle_profile(self, evse: int) -> None:
+        request = _v201_set_profile("TxProfile", {"evse_id": evse}, self.last_transaction_id)
+        periods = request["chargingProfile"]["chargingSchedule"][0]["chargingSchedulePeriod"]
+        self.vehicle_limit = periods[0]["limit"]
+        self._csms_calls("SetChargingProfile", request)
+
     def station_call(self, uid: str, action: str, payload: dict, text: str | None = None) -> None:
         """The station sends a CALL; the CSMS answers according to its behaviour."""
         self.emit("to_csms", text or encode_call(uid, action, payload))
@@ -751,6 +842,7 @@ class FakeStation:
             self.behavior.reply_delay_s,
             self._stamp_offset(action),
         )
+        self.after_answer(action, payload)
         if action == "StopTransaction":
             self.last_transaction_id = None
 

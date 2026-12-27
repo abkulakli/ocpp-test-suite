@@ -1,0 +1,88 @@
+# Station setup assumed: TxStartPoint is PowerPathClosed and AuthorizeRemoteStart is false, so the
+# transaction starts once the cable is in.
+id: v201.smart_charging.start_with_profile
+title: A remote start brings its own charging limit
+ocpp: "2.0.1"
+spec_refs: [K05, K05.FR.02, F02.FR.17, F02.FR.19, K01.FR.16, K01.FR.31, K01.FR.40, K01.FR.41]
+summary: The CSMS sends RequestStartTransaction for the EVSE with a TxProfile that names no transaction, and accepts its token on the events of the transaction.
+tags: [remote, smart_charging, transaction]
+requires: [hooks.request_start_with_profile]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  # A CSMS may ask for, drop or set profiles of its own around the start.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: RequestStartTransaction
+    reply:
+      status: Accepted
+  - trigger: request_start_with_profile
+  - await: RequestStartTransaction
+    within: 30s
+    match:
+      evseId: "{{profile.evse_id}}"
+      chargingProfile:
+        $any_of:
+          - chargingProfilePurpose: TxProfile
+            chargingProfileKind: Relative
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - startSchedule: {$empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+          - chargingProfilePurpose: TxProfile
+            chargingProfileKind: {$any_of: [Absolute, Recurring]}
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - startSchedule: {$not_empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+  - capture:
+      remote_start_id: $.remoteStartId
+      remote_token: $.idToken
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: RemoteStart
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+        remoteStartId: "{{remote_start_id}}"
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken: "{{remote_token}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken: "{{remote_token}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat
