@@ -444,4 +444,4 @@ hooks:
   remote_stop: curl -fsS -X POST "https://csms.example.com/admin/remote-stop?cp=$OCPP_CP_ID&tx=$OCPP_TRANSACTION_ID"
 ```
 
-If a remote stop or a stop request fails, the transaction can stay open on your CSMS. A CSMS that allows one transaction per token will then refuse a later scenario that starts another one with the same token. Close the open transaction in the CSMS, or use a fresh `id_tokens.valid`, before you run again.
+A scenario that fails in the middle of a transaction does not end it, so the transaction can stay open on your CSMS. A failed remote stop or stop request is one example, and a missing vehicle profile is another. A CSMS that allows one transaction per token will then refuse a later scenario that starts another one with the same token. Close the open transaction in the CSMS, or use a fresh `id_tokens.valid`, before you run again.
