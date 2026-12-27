@@ -1,0 +1,38 @@
+id: v201.smart_charging.default_profile_all
+title: One default charging limit covers every EVSE
+ocpp: "2.0.1"
+spec_refs: [K01, K01.FR.31, K01.FR.40, K01.FR.41]
+summary: The CSMS sends SetChargingProfile with a TxDefaultProfile for EVSE 0 that names no transaction and has a schedule starting at period 0, and answers a Heartbeat.
+tags: [remote, smart_charging]
+requires: [hooks.set_default_profile_all]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the installed profiles by itself afterwards.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - trigger: set_default_profile_all
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      evseId: 0
+      chargingProfile:
+        $any_of:
+          - chargingProfilePurpose: TxDefaultProfile
+            chargingProfileKind: Relative
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - startSchedule: {$empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+          - chargingProfilePurpose: TxDefaultProfile
+            chargingProfileKind: {$any_of: [Absolute, Recurring]}
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - startSchedule: {$not_empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+  - send: Heartbeat

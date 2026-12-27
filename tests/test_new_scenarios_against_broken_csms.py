@@ -10,6 +10,7 @@ never calls and the awaited action is named in the failure.
 from __future__ import annotations
 
 import asyncio
+import copy
 import dataclasses
 import json
 import shlex
@@ -2283,6 +2284,118 @@ V201_OWN_CALLS += [
 ]
 
 
+def set_profile(change, when=lambda p: True):
+    """A CSMS whose SetChargingProfile payload is changed: ``change(evse, profile)`` alters the
+    two in place."""
+
+    def apply(payload):
+        if not when(payload):
+            return payload
+        changed = copy.deepcopy(payload)
+        change(changed, changed["chargingProfile"])
+        return changed
+
+    return call_changed("SetChargingProfile", apply)
+
+
+def on_evse(evse: int, when=lambda p: True):
+    return set_profile(lambda p, profile: p.update(evseId=evse), when)
+
+
+def profile_value(when=lambda p: True, **changes):
+    return set_profile(lambda p, profile: profile.update(changes), when)
+
+
+def profile_missing(field: str, when=lambda p: True):
+    return set_profile(lambda p, profile: profile.pop(field), when)
+
+
+def schedule_value(when=lambda p: True, **changes):
+    return set_profile(lambda p, profile: profile["chargingSchedule"][0].update(changes), when)
+
+
+def schedule_missing(field: str, when=lambda p: True):
+    return set_profile(lambda p, profile: profile["chargingSchedule"][0].pop(field), when)
+
+
+def of_purpose(purpose: str):
+    return lambda p: p["chargingProfile"]["chargingProfilePurpose"] == purpose
+
+
+LATE_PERIOD = [{"startPeriod": 60, "limit": 16}]
+EARLY = "2020-01-01T00:00:00.000Z"
+
+
+def wrong_default_profile():
+    return (
+        profile_value(chargingProfilePurpose="ChargingStationMaxProfile"),
+        profile_value(transactionId="tx-1"),
+        schedule_value(chargingSchedulePeriod=LATE_PERIOD),
+        schedule_value(startSchedule=EARLY),  # a relative profile has none
+        profile_value(chargingProfileKind="Absolute"),  # an absolute one needs one
+    )
+
+
+V201_HOOK_CASES += [
+    (f"v201.smart_charging.{name}", case)
+    for name, cases in (
+        ("default_profile", (*wrong_default_profile(), on_evse(2), on_evse(0))),
+        ("default_profile_all", (*wrong_default_profile(), on_evse(1))),
+        ("station_maximum", (
+            on_evse(1, of_purpose("ChargingStationMaxProfile")),
+            profile_value(of_purpose("ChargingStationMaxProfile"), chargingProfileKind="Relative"),
+            schedule_missing("startSchedule", of_purpose("ChargingStationMaxProfile")),
+            schedule_value(of_purpose("ChargingStationMaxProfile"),
+                           chargingSchedulePeriod=LATE_PERIOD),
+            profile_value(of_purpose("ChargingStationMaxProfile"), transactionId="tx-1"),
+            on_evse(2, of_purpose("TxDefaultProfile")),
+            profile_value(
+                of_purpose("TxDefaultProfile"), chargingProfilePurpose="ChargingStationMaxProfile"
+            ),
+        )),
+        ("recurring_profile", (
+            profile_value(chargingProfileKind="Absolute"), profile_missing("recurrencyKind"),
+            schedule_missing("startSchedule"), schedule_value(chargingSchedulePeriod=LATE_PERIOD),
+            profile_value(chargingProfilePurpose="ChargingStationMaxProfile"),
+            profile_value(transactionId="tx-1"), on_evse(2),
+        )),
+        ("transaction_profile", (
+            profile_value(transactionId="tx-other"), profile_missing("transactionId"),
+            profile_value(chargingProfilePurpose="TxDefaultProfile"), on_evse(0), on_evse(2),
+            schedule_value(chargingSchedulePeriod=LATE_PERIOD),
+            schedule_value(startSchedule=EARLY),
+            broken("TransactionEvent", lambda r: INVALID_ANSWER, lambda p: "idToken" in p),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("profile_refused", (
+            profile_value(transactionId="tx-other"), on_evse(0),
+            profile_value(chargingProfilePurpose="TxDefaultProfile"),
+            no_answer_after("status", "Rejected"),
+        )),
+        ("profile_replaced", (
+            set_profile(lambda p, profile: profile.update(id=profile["id"] + 1)),
+            on_evse(2), profile_value(chargingProfilePurpose="ChargingStationMaxProfile"),
+            no_answer_after("status", "Accepted"),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.smart_charging.{name}", "SetChargingProfile", hook)
+    for name, hook in (
+        ("default_profile", "set_default_profile"),
+        ("default_profile_all", "set_default_profile_all"),
+        ("station_maximum", "set_default_profile"),
+        ("recurring_profile", "set_recurring_profile"),
+        ("transaction_profile", "set_transaction_profile"),
+        ("profile_refused", "set_transaction_profile"),
+        ("profile_replaced", "set_default_profile"),
+    )
+]
+
+
 def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:
     """Hook commands that make the fake CSMS send the call each trigger step is for."""
     from acceptance.common import HOOKS  # the hook name -> fake CSMS call table
@@ -2376,6 +2489,9 @@ OTHER_PARAM = {
     "all": "HeartbeatInterval",
     "HeartbeatInterval": "OtherSetting",
     "99": "1",
+    "all-TxDefaultProfile": "TxDefaultProfile",
+    "ChargingStationMaxProfile": "TxDefaultProfile",
+    "recurring": "TxDefaultProfile",
     "short": "",
     "station": "",
     "connector_type": "",

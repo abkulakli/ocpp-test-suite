@@ -98,3 +98,8 @@ hooks:
   reserve_now_connector_type: nightly/hooks/citrineos.sh reserve_now_connector_type
   reserve_now_parent: nightly/hooks/citrineos.sh reserve_now_parent
   cancel_reservation: nightly/hooks/citrineos.sh cancel_reservation
+  set_default_profile: nightly/hooks/citrineos.sh set_default_profile
+  set_default_profile_all: nightly/hooks/citrineos.sh set_default_profile_all
+  set_station_max_profile: nightly/hooks/citrineos.sh set_station_max_profile
+  set_recurring_profile: nightly/hooks/citrineos.sh set_recurring_profile
+  set_transaction_profile: nightly/hooks/citrineos.sh set_transaction_profile

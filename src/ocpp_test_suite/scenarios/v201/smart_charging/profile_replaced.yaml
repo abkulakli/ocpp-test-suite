@@ -1,0 +1,64 @@
+id: v201.smart_charging.profile_replaced
+title: A charging limit is updated under the same id
+ocpp: "2.0.1"
+spec_refs: [K01, K01.FR.06]
+summary: The CSMS sends a default profile for the EVSE twice, the second time under the id of the first, and answers a Heartbeat.
+tags: [remote, smart_charging]
+requires: [hooks.set_default_profile]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the installed profiles by itself afterwards.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - trigger: set_default_profile
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      evseId: "{{profile.evse_id}}"
+      chargingProfile:
+        $any_of:
+          - chargingProfilePurpose: TxDefaultProfile
+            chargingProfileKind: Relative
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - startSchedule: {$empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+          - chargingProfilePurpose: TxDefaultProfile
+            chargingProfileKind: {$any_of: [Absolute, Recurring]}
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - startSchedule: {$not_empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+  - capture:
+      charging_profile_id: $.chargingProfile.id
+  # The hook is given the id, so the second profile takes the place of the first.
+  - trigger: set_default_profile
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      evseId: "{{profile.evse_id}}"
+      chargingProfile:
+        $any_of:
+          - chargingProfilePurpose: TxDefaultProfile
+            chargingProfileKind: Relative
+            transactionId: {$empty: true}
+            id: "{{charging_profile_id}}"
+            chargingSchedule:
+              - startSchedule: {$empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+          - chargingProfilePurpose: TxDefaultProfile
+            chargingProfileKind: {$any_of: [Absolute, Recurring]}
+            transactionId: {$empty: true}
+            id: "{{charging_profile_id}}"
+            chargingSchedule:
+              - startSchedule: {$not_empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+  - send: Heartbeat

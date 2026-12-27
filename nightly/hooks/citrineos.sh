@@ -6,7 +6,7 @@
 #   nightly/hooks/citrineos.sh <hook name>
 #
 # Inputs from ocpp-test: OCPP_CP_ID, OCPP_EVSE_ID, OCPP_CONNECTOR_ID, OCPP_ID_TOKEN,
-# OCPP_TRANSACTION_ID, OCPP_RESERVATION_ID. Optional input from you: CITRINEOS_API (default
+# OCPP_TRANSACTION_ID, OCPP_RESERVATION_ID, OCPP_CHARGING_PROFILE_ID. Optional input from you: CITRINEOS_API (default
 # http://127.0.0.1:18080) and CITRINEOS_OCPP, the OCPP version whose REST routes are called: 2.0.1
 # (default) or 2.1. The 2.1 profile sets it on every hook.
 #
@@ -110,6 +110,28 @@ reserve() {
   expiry=$(seconds_ahead "$1") || return 1
   holder=$(id_token "$OCPP_ID_TOKEN") || return 1
   printf '{"id":%s,"expiryDateTime":"%s","idToken":%s%s}' "$number" "$expiry" "$holder" "${2:-}"
+}
+
+# A number for a new charging profile or schedule. CitrineOS keeps the ones it has sent and
+# refuses or confuses a repeated number, so it is random, not counted.
+new_number() {
+  python3 -I -c 'import secrets; print(1 + secrets.randbelow(2**31 - 1))'
+}
+
+# A SetChargingProfile request. The arguments are the EVSE, the purpose, the kind, the limit in
+# amperes and further members of the profile, each with its leading comma. A Relative schedule
+# has no start; the others start now. The profile keeps OCPP_CHARGING_PROFILE_ID when it is set.
+charging_profile() {
+  number=${OCPP_CHARGING_PROFILE_ID:-}
+  [ -n "$number" ] || number=$(new_number) || return 1
+  schedule=$(new_number) || return 1
+  start=
+  if [ "$3" != Relative ]; then
+    begins=$(seconds_ahead 0) || return 1
+    start="\"startSchedule\":\"$begins\","
+  fi
+  printf '{"evseId":%s,"chargingProfile":{"id":%s,"stackLevel":0,"chargingProfilePurpose":"%s","chargingProfileKind":"%s"%s,"chargingSchedule":[{"id":%s,%s"chargingRateUnit":"A","chargingSchedulePeriod":[{"startPeriod":0,"limit":%s}]}]}}' \
+    "$1" "$number" "$2" "$3" "${5:-}" "$schedule" "$start" "$4"
 }
 
 # A CustomerInformation request. The arguments are the report flag, the clear flag and the JSON
@@ -359,6 +381,22 @@ case "$hook" in
   cancel_reservation)
     path=evdriver/cancelReservation
     body=$(printf '{"reservationId":%s}' "${OCPP_RESERVATION_ID:?no reservation id}") ;;
+  set_default_profile)
+    path=smartcharging/setChargingProfile
+    body=$(charging_profile "$evse" TxDefaultProfile Relative 16) ;;
+  set_default_profile_all)
+    path=smartcharging/setChargingProfile
+    body=$(charging_profile 0 TxDefaultProfile Relative 16) ;;
+  set_station_max_profile)
+    path=smartcharging/setChargingProfile
+    body=$(charging_profile 0 ChargingStationMaxProfile Absolute 32) ;;
+  set_recurring_profile)
+    path=smartcharging/setChargingProfile
+    body=$(charging_profile "$evse" TxDefaultProfile Recurring 10 ',"recurrencyKind":"Daily"') ;;
+  set_transaction_profile)
+    path=smartcharging/setChargingProfile
+    running=${OCPP_TRANSACTION_ID:?no transaction is running}
+    body=$(charging_profile "$evse" TxProfile Relative 12 ",\"transactionId\":\"$running\"") ;;
   report_customer)
     path=reporting/customerInformation
     reference=$(token_reference)

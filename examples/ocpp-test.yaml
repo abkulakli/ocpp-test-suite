@@ -179,6 +179,15 @@ hooks:
     curl -fsS -X POST "https://csms.example.com/admin/local-list?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN&token=REPLACE-WITH-THE-SIBLING-TOKEN&with-group=true"
   send_local_list_blocked: >-
     curl -fsS -X POST "https://csms.example.com/admin/local-list?cp=$OCPP_CP_ID&token=REPLACE-WITH-THE-BLOCKED-TOKEN"
+  # set_default_profile and set_transaction_profile are listed once, under OCPP 1.6 above. 2.0.1
+  # needs them in its own form: an EVSE for a connector and a chargingProfile with its ids. Use
+  # OCPP_CHARGING_PROFILE_ID as the profile id when it is set (docs/profile.md).
+  set_default_profile_all: >-
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=0&purpose=TxDefaultProfile"
+  set_station_max_profile: >-
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=0&purpose=ChargingStationMaxProfile"
+  set_recurring_profile: >-
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&purpose=TxDefaultProfile&recurrency=Daily"
   reserve_now_connector_type: >-
     curl -fsS -X POST "https://csms.example.com/admin/reserve?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN&connector-type=cType2"
   # update_firmware is listed once, under OCPP 1.6 above. For 2.0.1 it has to send a location, a

@@ -22,6 +22,7 @@ read. It is a plain file queue, not an OCPP connection.
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import time
@@ -335,6 +336,39 @@ def _v201_reservation(param: str, token: str, cmd: dict) -> dict:
     return out
 
 
+_V201_PROFILE_IDS = itertools.count(100)
+
+
+def _v201_set_profile(param: str, cmd: dict, tx) -> dict:
+    """SetChargingProfile as the OCPP 2.0.1 hooks ask for it; the parameter names the hook."""
+    given = cmd.get("charging_profile_id")
+    purpose = param.removeprefix("all-")
+    kinds = {"ChargingStationMaxProfile": "Absolute", "recurring": "Recurring"}
+    kind = kinds.get(param, "Relative")
+    if param == "recurring":
+        purpose = "TxDefaultProfile"
+    schedule: dict = {
+        "id": next(_V201_PROFILE_IDS),
+        "chargingRateUnit": "A",
+        "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 16}],
+    }
+    profile: dict = {
+        "id": int(given) if given else next(_V201_PROFILE_IDS),
+        "stackLevel": 0,
+        "chargingProfilePurpose": purpose,
+        "chargingProfileKind": kind,
+        "chargingSchedule": [schedule],
+    }
+    if kind != "Relative":
+        schedule["startSchedule"] = "2020-01-01T00:00:00.000Z"
+    if kind == "Recurring":
+        profile["recurrencyKind"] = "Daily"
+    if purpose == "TxProfile":
+        profile["transactionId"] = str(tx or "tx-unknown")
+    whole = param.startswith("all-") or purpose == "ChargingStationMaxProfile"
+    return {"evseId": 0 if whole else int(cmd.get("evse_id") or 1), "chargingProfile": profile}
+
+
 def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
     """Build the CSMS-initiated call for one hook command line."""
     action = cmd["action"]
@@ -498,6 +532,8 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
         payloads[action] = _v201_local_list(param, token)
     if version == "v201" and action == "ReserveNow":
         payloads[action] = _v201_reservation(param, token, cmd)
+    if version == "v201" and action == "SetChargingProfile":
+        payloads[action] = _v201_set_profile(param, cmd, tx)
     if version == "v201" and action == "CancelReservation":
         payloads[action] = {"reservationId": int(cmd.get("reservation_id") or 1)}
     if action not in payloads:

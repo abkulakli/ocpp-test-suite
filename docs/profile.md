@@ -49,7 +49,7 @@ Four more names are optional. A scenario that requires one of them is skipped wh
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 153 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 160 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
 
 ## Optional features
 
@@ -260,12 +260,19 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `reserve_now_connector_type` | ReserveNow for the token in `OCPP_ID_TOKEN` with a `connectorType` and no `evseId` | `reservation.connector_type` |
 | `reserve_now_parent` (name also used by OCPP 1.6) | ReserveNow with `evseId` set to `OCPP_EVSE_ID`, the token in `OCPP_ID_TOKEN` and the `groupIdToken` that `id_tokens.valid` and `id_tokens.sibling` share | `reservation.used_by_group` |
 | `cancel_reservation` (name also used by OCPP 1.6) | CancelReservation with `reservationId` set to `OCPP_RESERVATION_ID` | `reservation.cancelled` |
+| `set_default_profile` (name also used by OCPP 1.6) | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxDefaultProfile` ([charging profiles](#charging-profiles-in-ocpp-201)) | `smart_charging.default_profile`, `smart_charging.station_maximum`, `smart_charging.profile_replaced` |
+| `set_default_profile_all` | SetChargingProfile with `evseId` 0 and a `TxDefaultProfile` | `smart_charging.default_profile_all` |
+| `set_station_max_profile` | SetChargingProfile with `evseId` 0 and a `ChargingStationMaxProfile` whose `chargingProfileKind` is `Absolute` or `Recurring` | `smart_charging.station_maximum` |
+| `set_recurring_profile` | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` or 0 and a `TxDefaultProfile` of kind `Recurring`, with a `recurrencyKind` of `Daily` or `Weekly` | `smart_charging.recurring_profile` |
+| `set_transaction_profile` (name also used by OCPP 1.6) | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxProfile` whose `transactionId` is `OCPP_TRANSACTION_ID` | `smart_charging.transaction_profile`, `smart_charging.profile_refused` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
 Some hook names are used for OCPP 1.6 and for OCPP 2.0.1, `clear_cache` among them, and your CSMS may need a different command for each. `get_security_log`, `trigger_meter_values`, `trigger_firmware_status`, `update_firmware`, `install_manufacturer_root` and `delete_certificate` were OCPP 1.6 names that 2.0.1 scenarios did not use before. Now they do, so a profile that sets them for 1.6 also runs the 2.0.1 scenarios that need them. The suite does not tell a hook which version it runs. If one profile serves both versions, the command has to find the version out itself, for example by asking your CSMS about the station. Otherwise keep one profile for each version. The `update_firmware` command differs in more than the message name. For 1.6 it sends a location and a retrieve date. For 2.0.1 it must send an UpdateFirmware with a `requestId` and a `firmware` object that holds `location`, `retrieveDateTime`, `signingCertificate` and `signature`. `install_manufacturer_root` sends a type and a certificate in both versions. `delete_certificate` differs in the data: the station reports another hash algorithm and other hashes in each version, so a hook that writes the hash data itself needs a profile per version.
 
 The names `send_local_list_full`, `send_local_list_differential`, `reserve_now`, `reserve_now_short`, `reserve_now_station`, `reserve_now_parent` and `cancel_reservation` are shared too: they were OCPP 1.6 names that 2.0.1 scenarios did not use before. `cancel_reservation` sends a reservation id in both versions. The 2.0.1 commands for the others differ from the 1.6 ones. A reservation carries its own `id` and an `expiryDateTime`, names an EVSE with `evseId` where 1.6 names a connector (and leaves it out where 1.6 uses connector 0), and names a group with `groupIdToken` where 1.6 has a parent id. A local list entry is an `idToken` object with a type, and its status is in `idTokenInfo`.
+
+`set_default_profile` and `set_transaction_profile` are shared as well. 1.6 sends SetChargingProfile with a `connectorId` and a `csChargingProfiles` object. 2.0.1 sends an `evseId` and a `chargingProfile` object whose schedules are a list and carry ids of their own. The 1.6 `set_default_profile` may name connector 0; the 2.0.1 one names the EVSE, and every EVSE has its own hook, `set_default_profile_all`. The transaction id is a number in 1.6 and a string in 2.0.1.
 
 The OCPP 2.0.1 and 2.1 `reset_with_transaction` hook may send either reset type. `reset_on_idle` may too for `v201.provisioning.reset_on_idle` and its 2.1 twin, but `v201.provisioning.reset_waits_for_transaction` needs the hook to send `OnIdle`, so make it send that, and without an `evseId`, because the station restarts as a whole. The OCPP 1.6 reset hooks send the type their name says.
 
@@ -286,6 +293,20 @@ A hook gets only `id_tokens.valid`, in `OCPP_ID_TOKEN`. `send_local_list_group`,
 The CSMS chooses the `versionNumber`. It MUST be above 0 (D01.FR.18), and higher than the last one for a `Differential` update, but the scenarios do not check the number. The station says its list is at version 1 when asked.
 
 A reservation hook uses `OCPP_RESERVATION_ID` when it is set, and a new id when it is empty. `reservation.expired` waits 60 seconds in real time. It also fails when the clock of your CSMS is more than about 50 seconds behind that of the machine that runs the suite, because the expiry date then does not lie in the future. A failed reservation scenario can leave a reservation open on your CSMS, as in 1.6 ([reservations](#reservations-and-charging-profiles)). Leave out `reserve_now_station` or `reserve_now_connector_type` if your CSMS does not send such a reservation.
+
+### Charging profiles in OCPP 2.0.1
+
+The `v201.smart_charging.` scenarios follow use case K01. The simulator accepts or refuses a profile as the scenario tells it and charges nothing differently, so the limits in a profile are yours to choose. Every profile a hook sends must meet these:
+
+- Each schedule has a period with `startPeriod` 0.
+- A profile of kind `Absolute` or `Recurring` has a `startSchedule`. A `Relative` one has none.
+- Only a `TxProfile` has a `transactionId`.
+
+The `id` of the profile is `OCPP_CHARGING_PROFILE_ID` when that is set. When it is empty, use a number your CSMS has not used for this station, and give the schedules new ids too. `smart_charging.profile_replaced` runs `set_default_profile` twice and passes the id of the first profile to the second run, so your CSMS must be able to send a profile again under an id it has used.
+
+No scenario removes the default and maximum profiles it sets. A later run sends them again under new ids. A CSMS keeps to K01.FR.06 and refuses a second profile with the same stack level and purpose on the same EVSE; a station also refuses a default profile whose stack level is taken on EVSE 0 or, for EVSE 0, on another EVSE. So have the hook pick a stack level that is free, or have your CSMS drop the older profile first. No scenario checks the stack level of a profile it has your CSMS set.
+
+A hook may return before the station has answered. A CSMS may then ask the station for its profiles with GetChargingProfiles; the station answers `NoProfiles`, and a CSMS that does not ask passes too.
 
 ### Certificates and signed firmware
 

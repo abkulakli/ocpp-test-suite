@@ -136,6 +136,11 @@ HOOKS = {
         "reserve_now_connector_type": ("ReserveNow", "connector_type"),
         "reserve_now_parent": ("ReserveNow", "parent"),
         "cancel_reservation": ("CancelReservation", ""),
+        "set_default_profile": ("SetChargingProfile", "TxDefaultProfile"),
+        "set_default_profile_all": ("SetChargingProfile", "all-TxDefaultProfile"),
+        "set_station_max_profile": ("SetChargingProfile", "ChargingStationMaxProfile"),
+        "set_recurring_profile": ("SetChargingProfile", "recurring"),
+        "set_transaction_profile": ("SetChargingProfile", "TxProfile"),
     },
 }
 
@@ -143,7 +148,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 153, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 160, "v21": 35}
 
 
 @dataclass
