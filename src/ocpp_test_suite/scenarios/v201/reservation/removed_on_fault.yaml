@@ -1,0 +1,45 @@
+id: v201.reservation.removed_on_fault
+title: A fault removes a reservation
+ocpp: "2.0.1"
+spec_refs: [H01]
+summary: The CSMS reserves the EVSE, answers the reports of a fault and of the removed reservation, and still accepts the token.
+tags: [remote, reservation, status]
+requires: [id_token.valid, hooks.reserve_now]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ReserveNow
+    reply:
+      status: Accepted
+  - trigger: reserve_now
+  - await: ReserveNow
+    within: 30s
+    match:
+      evseId: "{{profile.evse_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+      expiryDateTime:
+        $future: true
+  - capture:
+      reservation_id: $.id
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Reserved, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Faulted, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: ReservationStatusUpdate
+    payload:
+      reservationId: "{{reservation_id}}"
+      reservationUpdateStatus: Removed
+  - send: Heartbeat
+  # The fault clears.
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Authorize
+    payload:
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted

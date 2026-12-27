@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import stat
 import subprocess
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,7 +21,7 @@ from test_distribution import BANNED
 from test_packaged_scenarios import V201_ONLY_HOOKS
 
 from ocpp_test_suite.model import Trigger
-from ocpp_test_suite.profile import load_profile
+from ocpp_test_suite.profile import FEATURES, load_profile
 from ocpp_test_suite.runner import collect_scenarios
 
 REPO = Path(__file__).resolve().parents[1]
@@ -143,7 +145,7 @@ def test_the_seed_refuses_a_valid_token_it_already_uses_for_another_role(tmp_pat
     assert f"seed.sh: {token} is already the" in done.stderr
 
 
-def test_the_two_citrineos_profiles_differ_only_in_the_hook_prefix_and_the_station_serial():
+def test_the_two_citrineos_profiles_differ_in_hook_prefix_station_serial_and_features():
     one = load_profile(NIGHTLY / "profiles" / "citrineos.yaml")
     two = load_profile(NIGHTLY / "profiles" / "citrineos-21.yaml")
     # 2.1 names no token the 2.0.1 profile does not have with the same value.
@@ -151,9 +153,26 @@ def test_the_two_citrineos_profiles_differ_only_in_the_hook_prefix_and_the_stati
     assert {"valid", "invalid"} <= set(two.id_tokens)
     assert one.id_token_type == two.id_token_type
     assert one.station["serial"] != two.station["serial"], "CitrineOS keeps one record per id"
+    # No 2.1 scenario requires an optional feature.
+    assert one.features and two.features == ()
     # Hooks no 2.1 scenario uses are in the 2.0.1 profile alone.
     shared = {k: v for k, v in one.hooks.items() if k not in V201_ONLY_HOOKS}
     assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in two.hooks.items()} == shared
+
+
+def test_the_citrineos_profile_turns_on_every_optional_feature():
+    assert load_profile(NIGHTLY / "profiles" / "citrineos.yaml").features == FEATURES
+
+
+def test_the_citrineos_rig_cannot_reach_the_outside_certificate_services():
+    compose = yaml.safe_load((NIGHTLY / "citrineos" / "docker-compose.yml").read_text("utf-8"))
+    hosts = compose["services"]["citrine"]["extra_hosts"]
+    assert sorted(hosts) == [
+        "acme-staging-v02.api.letsencrypt.org:127.0.0.1",
+        "acme-v02.api.letsencrypt.org:127.0.0.1",
+        "hubject.stoplight.io:127.0.0.1",
+        "open.plugncharge-test.hubject.com:127.0.0.1",
+    ]
 
 
 # -- hook scripts, with curl replaced by a recorder -----------------------------------------
@@ -326,6 +345,95 @@ def test_citrineos_hooks_send_the_documented_request(fake_curl, hook, path, expe
     assert _body(args) == expected
 
 
+def _token(value: str) -> dict:
+    return {"idToken": value, "type": "ISO14443"}
+
+
+GROUP_TOKEN = {"idToken": "C0DE0001", "type": "Central"}
+LIST_ENTRY = {"idToken": _token("A1B2C3D4"), "idTokenInfo": {"status": "Accepted"}}
+RESERVATION = {"id": 77, "idToken": _token("A1B2C3D4")}
+
+
+@pytest.mark.parametrize(
+    ("hook", "path", "expected"),
+    [
+        ("get_local_list_version", "getLocalListVersion", {}),
+        (
+            "send_local_list_full",
+            "sendLocalList",
+            {"updateType": "Full", "localAuthorizationList": [LIST_ENTRY]},
+        ),
+        (
+            "send_local_list_differential",
+            "sendLocalList",
+            {"updateType": "Differential", "localAuthorizationList": [LIST_ENTRY]},
+        ),
+        (
+            "send_local_list_remove",
+            "sendLocalList",
+            {
+                "updateType": "Differential",
+                "localAuthorizationList": [{"idToken": _token("A1B2C3D4")}],
+            },
+        ),
+        ("send_local_list_empty", "sendLocalList", {"updateType": "Full"}),
+        (
+            "send_local_list_group",
+            "sendLocalList",
+            {
+                "updateType": "Full",
+                "localAuthorizationList": [
+                    {
+                        "idToken": _token(token),
+                        "idTokenInfo": {"status": "Accepted", "groupIdToken": GROUP_TOKEN},
+                    }
+                    for token in ("A1B2C3D4", "A1B2C3D5")
+                ],
+            },
+        ),
+        (
+            "send_local_list_blocked",
+            "sendLocalList",
+            {
+                "updateType": "Full",
+                "localAuthorizationList": [
+                    {"idToken": _token("B10CBEEF"), "idTokenInfo": {"status": "Blocked"}}
+                ],
+            },
+        ),
+        ("reserve_now", "reserveNow", {**RESERVATION, "evseId": 2}),
+        ("reserve_now_short", "reserveNow", {**RESERVATION, "evseId": 2}),
+        ("reserve_now_station", "reserveNow", RESERVATION),
+        ("reserve_now_connector_type", "reserveNow", {**RESERVATION, "connectorType": "cType2"}),
+        (
+            "reserve_now_parent",
+            "reserveNow",
+            {**RESERVATION, "evseId": 2, "groupIdToken": GROUP_TOKEN},
+        ),
+        ("cancel_reservation", "cancelReservation", {"reservationId": 77}),
+    ],
+)
+def test_citrineos_list_and_reservation_hooks_send_the_documented_request(
+    fake_curl, hook, path, expected
+):
+    env = {**CIT_ENV, "OCPP_RESERVATION_ID": "77"}
+    done, args = fake_curl(CSMS["citrineos"][1], hook, env)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        f"http://127.0.0.1:18080/ocpp/2.0.1/evdriver/{path}?identifier=CP1&tenantId=1"
+    )
+    body = _body(args)
+    # The two values that come from the clock: present and of the right form.
+    if path == "sendLocalList":
+        version = body.pop("versionNumber")
+        assert type(version) is int and version > 0
+    if path == "reserveNow":
+        expiry = body.pop("expiryDateTime")
+        assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z", expiry), expiry
+        assert _seconds_ahead(expiry) > 0
+    assert body == expected
+
+
 @pytest.mark.parametrize(
     ("hook", "path", "key", "value"),
     [
@@ -410,6 +518,36 @@ def test_citrineos_hook_fails_on_an_http_error_and_on_an_empty_answer(fake_curl)
     assert done.returncode == 1
 
 
+@pytest.mark.parametrize(
+    "hook",
+    [
+        "send_local_list_full", "send_local_list_differential", "send_local_list_remove",
+        "send_local_list_group", "reserve_now", "reserve_now_short", "reserve_now_station",
+        "reserve_now_connector_type", "reserve_now_parent",
+    ],
+)  # fmt: skip
+def test_citrineos_list_and_reservation_hooks_send_nothing_without_a_token(fake_curl, hook):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, {**CIT_ENV, "OCPP_ID_TOKEN": ""})
+    assert done.returncode != 0 and args is None, args
+    assert "no id token" in done.stderr
+
+
+@pytest.mark.parametrize("hook", ["reserve_now", "reserve_now_short", "reserve_now_parent"])
+def test_citrineos_reservation_hooks_send_nothing_without_an_expiry_date(fake_curl, tmp_path, hook):
+    bin_dir = tmp_path / "no-clock"
+    bin_dir.mkdir()
+    # Fails for the date only: the recorder that stands in for curl uses python3 too.
+    python = bin_dir / "python3"
+    python.write_text(
+        '#!/bin/sh\ncase "$*" in *timedelta*) exit 1 ;; esac\n'
+        f'exec {shlex.quote(sys.executable)} "$@"\n'
+    )
+    python.chmod(0o755)
+    path = f"{bin_dir}:{tmp_path / 'bin'}:{os.environ['PATH']}"
+    done, args = fake_curl(CSMS["citrineos"][1], hook, {**CIT_ENV, "PATH": path})
+    assert done.returncode != 0 and args is None, args
+
+
 #: In two pieces, so that the guard against committed certificates does not match this file.
 CERTIFICATE_HEADER = "-----BEGIN " + "CERTIFICATE-----"
 FIRMWARE_HOOKS = (
@@ -421,6 +559,23 @@ FIRMWARE_HOOKS = (
 
 def _seconds_ahead(stamp: str) -> float:
     return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() - time.time()
+
+
+@pytest.mark.parametrize(
+    ("hook", "seconds"),
+    [
+        ("reserve_now", 3600),
+        ("reserve_now_short", 50),
+        ("reserve_now_station", 3600),
+        ("reserve_now_connector_type", 3600),
+        ("reserve_now_parent", 3600),
+    ],
+)
+def test_citrineos_reservation_hooks_ask_for_the_documented_lifetime(fake_curl, hook, seconds):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    # The hook ran a moment ago, and its date has whole seconds.
+    assert seconds - 20 < _seconds_ahead(_body(args)["expiryDateTime"]) <= seconds
 
 
 @pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl is not installed")
@@ -675,7 +830,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 259
+    assert len(results) == 280
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]
@@ -812,6 +967,21 @@ MANUFACTURER_ROOT_TYPE = "ManufacturerRootCertificate"
         ),
         ("list_all_certificates", "certificates/getInstalledCertificateIds", {}),
         (
+            "list_v2g_root",
+            "certificates/getInstalledCertificateIds",
+            {"certificateType": ["V2GRootCertificate"]},
+        ),
+        (
+            "list_v2g_chain",
+            "certificates/getInstalledCertificateIds",
+            {"certificateType": ["V2GCertificateChain"]},
+        ),
+        (
+            "list_mo_root",
+            "certificates/getInstalledCertificateIds",
+            {"certificateType": ["MORootCertificate"]},
+        ),
+        (
             "delete_certificate",
             "certificates/deleteCertificate",
             {
@@ -839,6 +1009,7 @@ def test_citrineos_certificate_hooks_send_the_documented_request(fake_curl, hook
         ("clear_customer", False, True, "token"),
         ("clear_and_report_customer", True, True, "token"),
         ("clear_and_report_customer_id", True, True, "identifier"),
+        ("clear_and_report_customer_certificate", True, True, "certificate"),
     ],
 )
 def test_citrineos_customer_hooks_name_one_customer(fake_curl, hook, report, clear, reference):
@@ -847,11 +1018,18 @@ def test_citrineos_customer_hooks_name_one_customer(fake_curl, hook, report, cle
     assert "/ocpp/2.0.1/reporting/customerInformation?" in _url(args)
     body = _body(args)
     assert isinstance(body.pop("requestId"), int)
-    named = (
-        {"idToken": {"idToken": "A1B2C3D4", "type": "ISO14443"}}
-        if reference == "token"
-        else {"customerIdentifier": "OTS-CUSTOMER-0001"}
-    )
+    named = {
+        "token": {"idToken": {"idToken": "A1B2C3D4", "type": "ISO14443"}},
+        "identifier": {"customerIdentifier": "OTS-CUSTOMER-0001"},
+        "certificate": {
+            "customerCertificate": {
+                "hashAlgorithm": "SHA256",
+                "issuerNameHash": "24683579" * 8,
+                "issuerKeyHash": "97531864" * 8,
+                "serialNumber": "7001",
+            }
+        },
+    }[reference]
     assert body == {"report": report, "clear": clear, **named}
 
 
@@ -861,6 +1039,8 @@ def test_citrineos_customer_hooks_name_one_customer(fake_curl, hook, report, cle
     [
         ("install_csms_root", CSMS_ROOT_TYPE),
         ("install_manufacturer_root", MANUFACTURER_ROOT_TYPE),
+        ("install_v2g_root", "V2GRootCertificate"),
+        ("install_mo_root", "MORootCertificate"),
     ],
 )
 def test_citrineos_install_hooks_send_a_throwaway_root(fake_curl, tmp_path, hook, kind):

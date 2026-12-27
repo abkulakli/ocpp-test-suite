@@ -46,7 +46,7 @@ steps:
 | `spec_refs` | yes | The requirements the scenario checks, by id or section number (`B01`, `F03.FR.01`, `1.6:4.8`; `1.6J:` marks the OCPP-J 1.6 guide and `1.6S:` the OCPP 1.6 security extension). Cite them; do not copy specification text into a scenario. Cite a requirement only when the scenario checks the CSMS's behavior for it: a requirement that binds only the charging station is not covered by a scenario that merely sends the simulator's traffic to the CSMS. |
 | `summary` | yes | One sentence in your own words saying what passes. |
 | `tags` | no | Words you can select with `--tag`. |
-| `requires` | no | Profile keys the scenario needs, such as `id_token.valid` or `hooks.remote_start`. A missing key skips the scenario. A `trigger` step adds its hook to this list on its own. |
+| `requires` | no | Profile keys the scenario needs, such as `id_token.valid`, `hooks.remote_start` or `features.ev_schedules` (the names are in [profile.md](profile.md#optional-features)). A missing key skips the scenario. A `trigger` step adds its hook to this list on its own. |
 | `steps` | yes | At least one step. |
 
 ## Steps
@@ -120,6 +120,16 @@ Use `call_error: <code>` instead of `reply` to make the station answer with an e
 ```
 
 `within` is required on `await`. Only calls that arrive after the hook started count. The call's payload becomes available to a following `capture`. How hooks behave is in [profile.md](profile.md#trigger-hooks).
+
+`after_send: true` on an `await` counts only the calls that arrived after the last `send` or `send_raw`. For a `send` that means the calls logged after the station's own message; for a `send_raw`, the calls logged after the step began. A `BootNotification` that is sent again while the CSMS answers Pending counts from its first attempt. Use it when the CSMS should call because of that message, and an earlier call of the same action must not pass for it. A call that arrives before the CSMS answers the message counts. When a trigger also came earlier, the later of the two starting points applies. Without an earlier send the option changes nothing.
+
+```yaml
+- send: NotifyEVChargingNeeds
+  payload: {}  # the message's fields
+- await: SetChargingProfile
+  within: 30s
+  after_send: true
+```
 
 ### capture
 

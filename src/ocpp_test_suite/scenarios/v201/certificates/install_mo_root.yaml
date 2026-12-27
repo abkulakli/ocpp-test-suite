@@ -1,0 +1,22 @@
+id: v201.certificates.install_mo_root
+title: A mobility operator's root is added to the station's trust store
+ocpp: "2.0.1"
+spec_refs: [M05]
+summary: The CSMS sends InstallCertificate for a mobility operator root with a certificate and answers a Heartbeat after the station accepts it.
+tags: [remote, security]
+requires: [hooks.install_mo_root]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: InstallCertificate
+    reply:
+      status: Accepted
+  # Calls the CSMS makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: install_mo_root
+  - await: InstallCertificate
+    within: 30s
+    match:
+      certificateType: MORootCertificate
+      certificate:
+        $not_empty: true
+  - send: Heartbeat

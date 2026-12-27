@@ -1,0 +1,24 @@
+id: v201.authorization.local_list_emptied
+title: The CSMS empties the local list
+ocpp: "2.0.1"
+spec_refs: [D01, D01.FR.01]
+summary: The CSMS sends SendLocalList of type Full with no entries, which removes every token from the list, and answers a Heartbeat.
+tags: [authorization, remote, local_list]
+requires: [hooks.send_local_list_empty]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the version first. The station has a list, at version 1.
+  - set_reply: GetLocalListVersion
+    reply:
+      versionNumber: 1
+  - set_reply: SendLocalList
+    reply:
+      status: Accepted
+  - trigger: send_local_list_empty
+  - await: SendLocalList
+    within: 30s
+    match:
+      updateType: Full
+      localAuthorizationList:
+        $empty: true
+  - send: Heartbeat

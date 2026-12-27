@@ -6,7 +6,7 @@
 #
 #   nightly/citrineos/seed.sh [valid token]
 #
-# It adds:
+# It adds records for EVSE 1 and 2, without which CitrineOS stores no reservation for an EVSE, and:
 #   the valid token (default A1B2C3D4) and A1B2C3D5 (sibling), Accepted, in the group C0DE0001
 #   A1B2C3D6 (master), Accepted, in a group of its own, C0DE0002: a token of the master pass group
 #   may not start a transaction, so the valid token cannot be in it
@@ -54,4 +54,13 @@ ON CONFLICT ("tenantId", "idToken", "idTokenType") DO UPDATE
 SET status = EXCLUDED.status,
     "groupAuthorizationId" = EXCLUDED."groupAuthorizationId",
     "updatedAt" = now();
+
+-- A reservation for an EVSE is stored only when CitrineOS has a record of that EVSE.
+INSERT INTO "EvseTypes" (id, "tenantId", "createdAt", "updatedAt")
+SELECT e.id, 1, now(), now()
+FROM (VALUES (1), (2)) AS e(id)
+WHERE NOT EXISTS (
+  SELECT 1 FROM "EvseTypes" x
+  WHERE x."tenantId" = 1 AND x.id = e.id AND x."connectorId" IS NULL
+);
 SQL

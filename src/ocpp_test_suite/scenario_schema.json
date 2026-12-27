@@ -97,7 +97,8 @@
       "properties": {
         "await": { "type": "string", "minLength": 1 },
         "within": { "$ref": "#/$defs/duration" },
-        "match": { "type": "object" }
+        "match": { "type": "object" },
+        "after_send": { "type": "boolean" }
       }
     },
     "step_capture": {

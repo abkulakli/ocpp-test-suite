@@ -21,6 +21,7 @@ from ocpp_test_suite.model import (
     Sleep,
     Trigger,
 )
+from ocpp_test_suite.profile import FEATURES
 
 
 def scenario_yaml(
@@ -559,3 +560,43 @@ def test_resend_while_pending_elsewhere_or_not_boolean_is_a_scenario_error(tmp_p
     write(tmp_path, "v16/core/a.yaml", scenario_yaml(steps=step))
     with pytest.raises(ScenarioFileError, match=problem):
         load_scenarios(tmp_path, "v16")
+
+
+def test_await_after_send_defaults_to_false_and_loads(tmp_path):
+    steps = (
+        "  - await: Reset\n    within: 1s\n"
+        "  - await: Reset\n    within: 1s\n    after_send: true\n"
+        "  - await: Reset\n    within: 1s\n    after_send: false"
+    )
+    write(tmp_path, "v16/core/a.yaml", scenario_yaml(steps=steps))
+    (scenario,) = load_scenarios(tmp_path, "v16")
+    assert [step.after_send for step in scenario.steps] == [False, True, False]
+
+
+@pytest.mark.parametrize("value", ['"yes"', "1", "null"])
+def test_after_send_must_be_a_boolean(tmp_path, value):
+    steps = f"  - await: Reset\n    within: 1s\n    after_send: {value}"
+    write(tmp_path, "v16/core/a.yaml", scenario_yaml(steps=steps))
+    with pytest.raises(ScenarioFileError) as info:
+        load_scenarios(tmp_path, "v16")
+    assert "steps[0] (await)" in info.value.message and "after_send" in info.value.message
+
+
+@pytest.mark.parametrize("name", ["features.ev_schedule", "features.", "features.total_cost.x"])
+def test_requires_rejects_an_unknown_feature_and_lists_the_known_ones(tmp_path, name):
+    path = write(tmp_path, "v16/a.yaml", scenario_yaml(extra=f'requires: ["{name}"]'))
+    with pytest.raises(ScenarioFileError) as info:
+        load_scenarios(tmp_path, "v16")
+    assert info.value.path == path
+    assert name in info.value.message
+    for known in FEATURES:
+        assert known in info.value.message
+
+
+def test_requires_accepts_every_known_feature_and_any_other_name(tmp_path):
+    names = [f"features.{name}" for name in FEATURES]
+    names += ["features", "hooks.no_such_hook", "id_tokens.nobody"]
+    listed = ", ".join(f'"{name}"' for name in names)
+    write(tmp_path, "v16/a.yaml", scenario_yaml(extra=f"requires: [{listed}]"))
+    (scenario,) = load_scenarios(tmp_path, "v16")
+    assert scenario.requires == tuple(names)

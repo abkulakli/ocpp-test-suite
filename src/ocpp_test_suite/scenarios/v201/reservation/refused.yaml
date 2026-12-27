@@ -1,0 +1,25 @@
+id: v201.reservation.refused
+title: The station refuses a reservation
+ocpp: "2.0.1"
+spec_refs: [H01]
+summary: After the station answers Rejected to a ReserveNow for the EVSE, the CSMS still answers a Heartbeat.
+tags: [remote, reservation]
+requires: [id_token.valid, hooks.reserve_now]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ReserveNow
+    reply:
+      status: Rejected
+  - trigger: reserve_now
+  - await: ReserveNow
+    within: 30s
+    match:
+      evseId: "{{profile.evse_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+      expiryDateTime:
+        $future: true
+  - capture:
+      reservation_id: $.id
+  - send: Heartbeat

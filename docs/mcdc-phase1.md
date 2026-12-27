@@ -614,3 +614,67 @@ sides and exist for that purpose.
 | 90 | `isinstance(current, dict)` | test_templating::test_jsonpath_errors_name_the_step_that_leads_nowhere | test_executor::test_capture_feeds_later_templates | both values |
 | 94 | `isinstance(current, list)` | - | test_templating::test_jsonpath_index_and_key | one value |
 | 98 | `key is not None` | test_templating::test_jsonpath_errors_name_the_step_that_leads_nowhere | test_templating::test_jsonpath_errors_name_the_step_that_leads_nowhere | both values |
+
+## Conditions added after phase 1
+
+The figures and tables above are for the phase 1 code and were not measured again. Conditions
+added later are pinned on their own and listed here.
+
+### features, after_send and the hook ids
+
+```
+pinning rule 9 of 9 conditions (100%)
+both values  9 of 9 conditions (100%)
+```
+
+The `profile.py` rows were measured on commit 19ab802 with `tools/mcdc_pin.py run --only
+profile.py:78 profile.py:79 profile.py:124 profile.py:161 --tests tests/test_profile.py
+tests/test_executor.py tests/test_cli_run.py tests/test_loader.py`. The `executor.py` rows were
+measured on commit bc52814 with `--only executor.py:257 executor.py:258 executor.py:347
+executor.py:351 --tests tests/test_executor.py`.
+
+A `-` in a row marked "both values" is a red test whose parameter id has spaces, which the
+harness does not record by name.
+
+#### executor.py
+
+| Line | Condition | Red when pinned True | Red when pinned False | Status |
+| --- | --- | --- | --- | --- |
+| 257 | `step.after_send` | test_executor::test_after_send_ignores_a_call_from_before_the_last_send | test_executor::test_after_send_ignores_a_call_from_before_the_last_send | both values |
+| 258 | `m is not None` | test_executor::test_set_reply_then_await_and_capture | test_executor::test_await_after_a_trigger_ignores_calls_that_arrived_before_it | both values |
+| 347 | `first_attempt` | test_executor::test_after_send_keeps_the_first_attempts_position_without_the_stations_frames | test_executor::test_after_send_counts_from_the_first_attempt_of_a_resent_boot[True] | both values |
+| 351 | `first_attempt` | test_executor::test_after_send_counts_from_the_first_attempt_of_a_resent_boot[True] | test_executor::test_after_send_ignores_a_call_logged_ahead_of_the_stations_own_frame | both values |
+
+#### profile.py
+
+| Line | Condition | Red when pinned True | Red when pinned False | Status |
+| --- | --- | --- | --- | --- |
+| 78 | `head == "features"` | test_profile::test_has_hooks_and_tokens | test_profile::test_only_the_named_features_are_set | both values |
+| 79 | `dot` | test_profile::test_only_the_named_features_are_set | test_profile::test_only_the_named_features_are_set | both values |
+| 124 | `isinstance(value, list)` | - | test_profile::test_only_the_named_features_are_set | both values |
+| 124 | `all(item in FEATURES for item in value)` | test_profile::test_bad_features_are_a_setup_error_that_lists_the_allowed_names[[ev_schedule]] | test_profile::test_only_the_named_features_are_set | both values |
+| 161 | `key == "features"` | test_profile::test_loads_every_key | test_profile::test_only_the_named_features_are_set | both values |
+
+### Unknown features in requires and the after_send timeout message
+
+```
+pinning rule 4 of 4 conditions (100%)
+both values  4 of 4 conditions (100%)
+```
+
+Measured on commit 9e37f14 with `tools/mcdc_pin.py run --only loader.py:285 executor.py:275 --tests
+tests/test_loader.py tests/test_executor.py tests/test_cli_run.py`.
+
+#### executor.py
+
+| Line | Condition | Red when pinned True | Red when pinned False | Status |
+| --- | --- | --- | --- | --- |
+| 275 | `step.after_send` | test_executor::test_a_plain_await_timeout_keeps_its_message | test_executor::test_an_await_after_send_timeout_says_no_call_came_after_the_last_send | both values |
+
+#### loader.py
+
+| Line | Condition | Red when pinned True | Red when pinned False | Status |
+| --- | --- | --- | --- | --- |
+| 285 | `head == "features"` | test_loader::test_requires_accepts_every_known_feature_and_any_other_name | test_loader::test_requires_rejects_an_unknown_feature_and_lists_the_known_ones[features.ev_schedule] | both values |
+| 285 | `dot` | test_loader::test_requires_accepts_every_known_feature_and_any_other_name | test_loader::test_requires_rejects_an_unknown_feature_and_lists_the_known_ones[features.ev_schedule] | both values |
+| 285 | `feature not in FEATURES` | test_loader::test_requires_accepts_every_known_feature_and_any_other_name | test_loader::test_requires_rejects_an_unknown_feature_and_lists_the_known_ones[features.ev_schedule] | both values |

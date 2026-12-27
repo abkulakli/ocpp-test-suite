@@ -1,0 +1,104 @@
+id: v201.authorization.local_list_group
+title: Two tokens of a group on the local list
+ocpp: "2.0.1"
+spec_refs: [D01, D01.FR.01, C09, C09.FR.02, C09.FR.09, C09.FR.12]
+summary: The CSMS lists the valid and the sibling token with the group id it uses in Authorize, and accepts a transaction that one starts and the other stops.
+tags: [authorization, remote, local_list]
+requires: [id_token.valid, id_token.sibling, hooks.send_local_list_group]
+steps:
+  - include: _fragments/boot.yaml
+  # The group id the CSMS uses for the valid token.
+  - send: Authorize
+    payload:
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+          groupIdToken:
+            idToken: {$not_empty: true}
+  - capture:
+      group_id: $.idTokenInfo.groupIdToken.idToken
+      group_type: $.idTokenInfo.groupIdToken.type
+  # A CSMS may ask for the version first. The station has a list, at version 1.
+  - set_reply: GetLocalListVersion
+    reply:
+      versionNumber: 1
+  - set_reply: SendLocalList
+    reply:
+      status: Accepted
+  - trigger: send_local_list_group
+  - await: SendLocalList
+    within: 30s
+    match:
+      localAuthorizationList:
+        - idToken:
+            idToken: "{{id_token.valid}}"
+            type: "{{profile.id_token_type}}"
+          idTokenInfo:
+            status: Accepted
+            groupIdToken:
+              idToken: "{{group_id}}"
+              type: "{{group_type}}"
+        - idToken:
+            idToken: "{{id_token.sibling}}"
+            type: "{{profile.id_token_type}}"
+          idTokenInfo:
+            status: Accepted
+            groupIdToken:
+              idToken: "{{group_id}}"
+              type: "{{group_type}}"
+  # The station knows both tokens and their group from the list, so it asks nothing more.
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+          groupIdToken:
+            idToken: "{{group_id}}"
+            type: "{{group_type}}"
+  - sleep: 200ms
+  # The second driver ends the transaction.
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.sibling}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+          groupIdToken:
+            idToken: "{{group_id}}"
+            type: "{{group_type}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat

@@ -143,7 +143,7 @@ _KNOWN_STATION_ACTIONS = {
     "v201": {
         "BootNotification", "Heartbeat", "StatusNotification", "Authorize", "TransactionEvent",
         "MeterValues", "DataTransfer", "NotifyReport", "FirmwareStatusNotification",
-        "NotifyCustomerInformation",
+        "NotifyCustomerInformation", "ReservationStatusUpdate",
         "LogStatusNotification", "SecurityEventNotification", "NotifyEvent",
     },
 }  # fmt: skip
@@ -227,6 +227,9 @@ _CERTIFICATE_HASH = {
 _V201_ROOTS = {
     "csms-root": "CSMSRootCertificate",
     "manufacturer-root": "ManufacturerRootCertificate",
+    "v2g-root": "V2GRootCertificate",
+    "mo-root": "MORootCertificate",
+    "v2g-chain": "V2GCertificateChain",
 }
 _V201_ALL_TYPES = (
     "V2GRootCertificate",
@@ -241,7 +244,7 @@ def _v201_listed(param: str, token: str) -> dict:
     if param == "every-type":
         return {}
     if param == "two-types":
-        return {"certificateType": list(_V201_ROOTS.values())}
+        return {"certificateType": [_V201_ROOTS["csms-root"], _V201_ROOTS["manufacturer-root"]]}
     return {"certificateType": [_V201_ROOTS[param]]}
 
 
@@ -257,10 +260,21 @@ def _v201_delete(serial: str, token: str) -> dict:
     }
 
 
+#: The invented customer certificate of the hook clear_and_report_customer_certificate.
+_V201_CUSTOMER_CERTIFICATE = {
+    "hashAlgorithm": "SHA256",
+    "issuerNameHash": "24683579" * 8,
+    "issuerKeyHash": "97531864" * 8,
+    "serialNumber": "7001",
+}
+
+
 def _v201_customer(param: str, token: str) -> dict:
     payload = {"requestId": 44, "report": "report" in param, "clear": "clear" in param}
     if param.endswith("-id"):
         return {**payload, "customerIdentifier": "OTS-CUSTOMER-0001"}
+    if param.endswith("-certificate"):
+        return {**payload, "customerCertificate": dict(_V201_CUSTOMER_CERTIFICATE)}
     return {**payload, "idToken": {"idToken": token, "type": "ISO14443"}}
 
 
@@ -273,6 +287,52 @@ _V201_CUSTOMER_CALLS = {
     "DeleteCertificate": _v201_delete,
     "CustomerInformation": _v201_customer,
 }
+
+
+def _v201_local_list(param: str, token: str) -> dict:
+    """SendLocalList as the OCPP 2.0.1 hooks ask for it; the parameter names the hook."""
+
+    def entry(name: str, **info) -> dict:
+        out = {"idToken": {"idToken": name, "type": "ISO14443"}}
+        return {**out, "idTokenInfo": info} if info else out
+
+    known = entry(token, status="Accepted")
+    group = {"idToken": DEFAULT_PARENTS.get(token, "PARENT-1"), "type": "Central"}
+    lists = {
+        "Full": [known],
+        "Differential": [known],
+        "remove": [entry(token)],
+        "empty": [],
+        "group": [
+            entry(token, status="Accepted", groupIdToken=group),
+            entry(DEFAULT_VALID_TOKENS[1], status="Accepted", groupIdToken=group),
+        ],
+        "blocked": [known, entry("BLOCKED-TOKEN-1", status="Blocked")],
+    }
+    differential = param in ("Differential", "remove")
+    out = {"versionNumber": 2, "updateType": "Differential" if differential else "Full"}
+    if lists[param]:
+        out["localAuthorizationList"] = lists[param]
+    return out
+
+
+def _v201_reservation(param: str, token: str, cmd: dict) -> dict:
+    """ReserveNow as the OCPP 2.0.1 hooks ask for it; the parameter names the hook."""
+    lifetime = timedelta(seconds=50) if param == "short" else timedelta(hours=1)
+    expiry = datetime.now(timezone.utc) + lifetime
+    out = {
+        "id": int(cmd.get("reservation_id") or 1),
+        "expiryDateTime": expiry.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "idToken": {"idToken": token, "type": "ISO14443"},
+    }
+    if param not in ("station", "connector_type"):
+        out["evseId"] = int(cmd.get("evse_id") or 1)
+    if param == "connector_type":
+        out["connectorType"] = "cType2"
+    if param == "parent":
+        group = DEFAULT_PARENTS.get(token, "PARENT-1")
+        out["groupIdToken"] = {"idToken": group, "type": "Central"}
+    return out
 
 
 def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
@@ -434,6 +494,12 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
         }
     if version == "v201" and action in _V201_CUSTOMER_CALLS:
         payloads[action] = _V201_CUSTOMER_CALLS[action](param, token)
+    if version == "v201" and action == "SendLocalList":
+        payloads[action] = _v201_local_list(param, token)
+    if version == "v201" and action == "ReserveNow":
+        payloads[action] = _v201_reservation(param, token, cmd)
+    if version == "v201" and action == "CancelReservation":
+        payloads[action] = {"reservationId": int(cmd.get("reservation_id") or 1)}
     if action not in payloads:
         raise ValueError(f"fake CSMS cannot build a {action} call for {version}")
     return action, payloads[action]

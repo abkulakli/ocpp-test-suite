@@ -109,12 +109,33 @@ HOOKS = {
         "list_csms_root": ("GetInstalledCertificateIds", "csms-root"),
         "list_manufacturer_root": ("GetInstalledCertificateIds", "manufacturer-root"),
         "list_two_certificate_types": ("GetInstalledCertificateIds", "two-types"),
+        "install_v2g_root": ("InstallCertificate", "v2g-root"),
+        "install_mo_root": ("InstallCertificate", "mo-root"),
+        "list_v2g_root": ("GetInstalledCertificateIds", "v2g-root"),
+        "list_v2g_chain": ("GetInstalledCertificateIds", "v2g-chain"),
+        "list_mo_root": ("GetInstalledCertificateIds", "mo-root"),
         "list_all_certificates": ("GetInstalledCertificateIds", "every-type"),
         "delete_certificate": ("DeleteCertificate", "1001"),
         "report_customer": ("CustomerInformation", "report"),
         "clear_customer": ("CustomerInformation", "clear"),
         "clear_and_report_customer": ("CustomerInformation", "clear-report"),
         "clear_and_report_customer_id": ("CustomerInformation", "clear-report-id"),
+        "clear_and_report_customer_certificate": (
+            "CustomerInformation",
+            "clear-report-certificate",
+        ),
+        "send_local_list_full": ("SendLocalList", "Full"),
+        "send_local_list_differential": ("SendLocalList", "Differential"),
+        "send_local_list_remove": ("SendLocalList", "remove"),
+        "send_local_list_empty": ("SendLocalList", "empty"),
+        "send_local_list_group": ("SendLocalList", "group"),
+        "send_local_list_blocked": ("SendLocalList", "blocked"),
+        "reserve_now": ("ReserveNow", ""),
+        "reserve_now_short": ("ReserveNow", "short"),
+        "reserve_now_station": ("ReserveNow", "station"),
+        "reserve_now_connector_type": ("ReserveNow", "connector_type"),
+        "reserve_now_parent": ("ReserveNow", "parent"),
+        "cancel_reservation": ("CancelReservation", ""),
     },
 }
 
@@ -122,7 +143,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 132, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 153, "v21": 35}
 
 
 @dataclass
@@ -220,6 +241,7 @@ def write_profile(
         "connector_id": 1,
         "evse_id": 1,
         "second_evse_id": 2,
+        "features": ["contract_tokens"],
         "default_timeout": 3,
         "hooks": commands,
         "hooks_timeout": 10,

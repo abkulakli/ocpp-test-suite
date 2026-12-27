@@ -10,10 +10,11 @@ A profile describes the station the suite simulates and the CSMS it talks to. Pa
 | --- | --- | --- |
 | `station` | vendor `OpenOCPPTest`, model `VirtualCP`, serial `OTS-0001` | Identity sent in the registration message. Set `vendor`, `model` and `serial`; keys you leave out keep the default. |
 | `id_tokens` | none | Named identifier tokens. `valid` and `invalid` are the main two; `expired`, `blocked`, `sibling` and `master` are optional. See below. |
-| `id_token_type` | `ISO14443` | The `type` of every `idToken` the OCPP 2.0.1 and 2.1 scenarios send. One of `Central`, `eMAID`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `MacAddress`, `NoAuthorization`. OCPP 1.6 has no token types and ignores it. |
+| `id_token_type` | `ISO14443` | The `type` of every `idToken` the OCPP 2.0.1 and 2.1 scenarios send, except the contract token of `v201.authorization.contract_refused`, which is always `eMAID`. One of `Central`, `eMAID`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `MacAddress`, `NoAuthorization`. OCPP 1.6 has no token types and ignores it. |
 | `connector_id` | `1` | Connector the scenarios use. |
 | `evse_id` | `1` | EVSE the OCPP 2.0.1 and 2.1 scenarios use. |
 | `second_evse_id` | none | A second EVSE your CSMS accepts beside `evse_id`, a number from 1 up that differs from `evse_id`. OCPP 2.0.1 scenarios that need two EVSEs are skipped without it. |
+| `features` | none | The optional parts of OCPP 2.0.1 your CSMS implements, a list of names. See below. |
 | `expected_boot_status` | `Accepted` | The registration status that counts as success. See below. |
 | `default_timeout` | `5` | Seconds a step waits for the CSMS to answer when the scenario sets no limit. |
 | `hooks` | none | Trigger hooks, by name. See below. |
@@ -48,7 +49,24 @@ Four more names are optional. A scenario that requires one of them is skipped wh
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 132 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 153 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+
+## Optional features
+
+OCPP 2.0.1 lets a CSMS leave some parts out. `features` names the ones yours has, so the suite does not fail a CSMS for a part it never offered. A scenario that requires `features.<name>` is skipped when the name is not in the list.
+
+```yaml
+features: [ev_schedules, total_cost]
+```
+
+- `external_limits`: the CSMS takes NotifyChargingLimit and ClearedChargingLimit from the station.
+- `ev_schedules`: the CSMS answers NotifyEVChargingNeeds by sending a SetChargingProfile, and takes NotifyEVChargingSchedule.
+- `contract_tokens`: the CSMS checks contract certificates that are sent with Authorize. `v201.authorization.contract_refused` sends an invented eMAID, `DE-ABC-C12345678-8`, with invented certificate hash data whose responder host names end in `.invalid`. A CSMS may try to reach them. It has 30 seconds to answer with a token status other than `Accepted`.
+- `total_cost`: the CSMS returns `totalCost` in its answer to the event that ends a transaction.
+
+Of these four, the packaged scenarios use only `contract_tokens` today. The other three are accepted, but no packaged scenario uses them yet.
+
+A name that is not on this list is a setup error. The same holds for an unknown `features.<name>` in the `requires` list of a scenario.
 
 ## Registration status
 
@@ -99,6 +117,11 @@ hooks:
   | `OCPP_ID_TOKEN` | `id_tokens.valid`, or empty when it is not set. |
   | `OCPP_TRANSACTION_ID` | The id of the transaction the scenario started, or empty when none has started. |
   | `OCPP_RESERVATION_ID` | The value the scenario captured under the name `reservation_id`, or empty. An id captured under another name does not reach the hook. |
+  | `OCPP_CHARGING_PROFILE_ID` | The value captured under the name `charging_profile_id`, or empty. |
+  | `OCPP_DISPLAY_MESSAGE_ID` | The value captured under the name `display_message_id`, or empty. |
+  | `OCPP_MONITOR_ID` | The value captured under the name `monitor_id`, or empty. |
+
+  For the last three: a hook that sets something uses the id in the variable, or a new one when it is empty. A hook that clears uses the id it is given.
 
 - It must exit with code 0 and finish within `hooks_timeout` seconds (30 by default). A non-zero exit, a start failure or a timeout fails the scenario, and the report shows the exit code and the end of stderr. A timed-out hook is killed together with its children.
 - Exit 0 once the request has reached the station, whatever the station answered. The examples use `curl -f`, so that a wrong password or URL shows as a hook error. The exception is an admin API that answers a station's refusal with an HTTP error: the scenarios in which the station refuses then fail with a hook error. Let the hook accept that one status, here 409, and fail on everything else:
@@ -210,6 +233,11 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `update_firmware_download_later` | UpdateFirmware with a `location` and a `retrieveDateTime` in the future; an `installDateTime`, if there is one, must not be earlier than that | `firmware.download_scheduled` |
 | `install_csms_root` | InstallCertificate for the type `CSMSRootCertificate`, with a certificate | `certificates.install_csms_root`, `certificates.install_failed` |
 | `install_manufacturer_root` (name also used by OCPP 1.6) | InstallCertificate for the type `ManufacturerRootCertificate`, with a certificate | `certificates.install_manufacturer_root` |
+| `install_v2g_root` | InstallCertificate for the type `V2GRootCertificate`, with a certificate | `certificates.install_v2g_root` |
+| `install_mo_root` | InstallCertificate for the type `MORootCertificate`, with a certificate | `certificates.install_mo_root` |
+| `list_v2g_root` | GetInstalledCertificateIds with `certificateType` naming `V2GRootCertificate` only | `certificates.list_v2g_root` |
+| `list_v2g_chain` | GetInstalledCertificateIds with `certificateType` naming `V2GCertificateChain` only | `certificates.list_v2g_chain` |
+| `list_mo_root` | GetInstalledCertificateIds with `certificateType` naming `MORootCertificate` only | `certificates.list_mo_root` |
 | `list_csms_root` | GetInstalledCertificateIds with `certificateType` naming `CSMSRootCertificate` only | `certificates.list_csms_root`, `certificates.list_none_found` |
 | `list_manufacturer_root` | GetInstalledCertificateIds with `certificateType` naming `ManufacturerRootCertificate` only | `certificates.list_manufacturer_root`, `certificates.delete`, `certificates.delete_failed` |
 | `list_two_certificate_types` | One GetInstalledCertificateIds whose `certificateType` names `CSMSRootCertificate` and `ManufacturerRootCertificate` | `certificates.list_two_types` |
@@ -219,10 +247,25 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `clear_and_report_customer` | CustomerInformation with `report` `true`, `clear` `true`, the token in `OCPP_ID_TOKEN` as `idToken`, and no `customerIdentifier` or `customerCertificate` | `customer_data.cleared_and_reported`, `customer_data.nothing_to_clear` |
 | `clear_customer` | CustomerInformation with `report` `false`, `clear` `true`, the token in `OCPP_ID_TOKEN` as `idToken`, and no `customerIdentifier` or `customerCertificate` | `customer_data.cleared_silently` |
 | `clear_and_report_customer_id` | CustomerInformation with `report` `true`, `clear` `true`, `customerIdentifier` `OTS-CUSTOMER-0001`, and no `idToken` or `customerCertificate` | `customer_data.by_identifier` |
+| `clear_and_report_customer_certificate` | CustomerInformation with `report` `true`, `clear` `true`, the [invented certificate](#customer-data-in-ocpp-201) as `customerCertificate`, and no `idToken` or `customerIdentifier` | `customer_data.by_certificate` |
+| `send_local_list_full` (name also used by OCPP 1.6) | SendLocalList with `updateType` `Full` whose list holds the token in `OCPP_ID_TOKEN` with `idTokenInfo` `status` `Accepted` | `authorization.local_list_full` |
+| `send_local_list_differential` (name also used by OCPP 1.6) | SendLocalList with `updateType` `Differential` that adds or changes the token in `OCPP_ID_TOKEN`, with `status` `Accepted` | `authorization.local_list_update` |
+| `send_local_list_remove` | SendLocalList with `updateType` `Differential` that names the token in `OCPP_ID_TOKEN` with no `idTokenInfo` | `authorization.local_list_remove` |
+| `send_local_list_empty` | SendLocalList with `updateType` `Full` and no `localAuthorizationList` | `authorization.local_list_emptied` |
+| `send_local_list_group` | SendLocalList whose list holds `id_tokens.valid` and `id_tokens.sibling`, each with `status` `Accepted` and the `groupIdToken` of their group | `authorization.local_list_group` |
+| `send_local_list_blocked` | SendLocalList whose list holds an entry for `id_tokens.blocked` with a `status` other than `Accepted` | `authorization.local_list_blocked` |
+| `reserve_now` (name also used by OCPP 1.6) | ReserveNow with `evseId` set to `OCPP_EVSE_ID`, the token in `OCPP_ID_TOKEN` as `idToken` and an `expiryDateTime` in the future | `reservation.used`, `reservation.cancelled`, `reservation.removed_on_fault`, `reservation.refused` |
+| `reserve_now_short` (name also used by OCPP 1.6) | The same ReserveNow with an `expiryDateTime` at most 60 seconds ahead | `reservation.expired` |
+| `reserve_now_station` (name also used by OCPP 1.6) | ReserveNow for the token in `OCPP_ID_TOKEN` with no `evseId` | `reservation.any_evse` |
+| `reserve_now_connector_type` | ReserveNow for the token in `OCPP_ID_TOKEN` with a `connectorType` and no `evseId` | `reservation.connector_type` |
+| `reserve_now_parent` (name also used by OCPP 1.6) | ReserveNow with `evseId` set to `OCPP_EVSE_ID`, the token in `OCPP_ID_TOKEN` and the `groupIdToken` that `id_tokens.valid` and `id_tokens.sibling` share | `reservation.used_by_group` |
+| `cancel_reservation` (name also used by OCPP 1.6) | CancelReservation with `reservationId` set to `OCPP_RESERVATION_ID` | `reservation.cancelled` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
 Some hook names are used for OCPP 1.6 and for OCPP 2.0.1, `clear_cache` among them, and your CSMS may need a different command for each. `get_security_log`, `trigger_meter_values`, `trigger_firmware_status`, `update_firmware`, `install_manufacturer_root` and `delete_certificate` were OCPP 1.6 names that 2.0.1 scenarios did not use before. Now they do, so a profile that sets them for 1.6 also runs the 2.0.1 scenarios that need them. The suite does not tell a hook which version it runs. If one profile serves both versions, the command has to find the version out itself, for example by asking your CSMS about the station. Otherwise keep one profile for each version. The `update_firmware` command differs in more than the message name. For 1.6 it sends a location and a retrieve date. For 2.0.1 it must send an UpdateFirmware with a `requestId` and a `firmware` object that holds `location`, `retrieveDateTime`, `signingCertificate` and `signature`. `install_manufacturer_root` sends a type and a certificate in both versions. `delete_certificate` differs in the data: the station reports another hash algorithm and other hashes in each version, so a hook that writes the hash data itself needs a profile per version.
+
+The names `send_local_list_full`, `send_local_list_differential`, `reserve_now`, `reserve_now_short`, `reserve_now_station`, `reserve_now_parent` and `cancel_reservation` are shared too: they were OCPP 1.6 names that 2.0.1 scenarios did not use before. `cancel_reservation` sends a reservation id in both versions. The 2.0.1 commands for the others differ from the 1.6 ones. A reservation carries its own `id` and an `expiryDateTime`, names an EVSE with `evseId` where 1.6 names a connector (and leaves it out where 1.6 uses connector 0), and names a group with `groupIdToken` where 1.6 has a parent id. A local list entry is an `idToken` object with a type, and its status is in `idTokenInfo`.
 
 The OCPP 2.0.1 and 2.1 `reset_with_transaction` hook may send either reset type. `reset_on_idle` may too for `v201.provisioning.reset_on_idle` and its 2.1 twin, but `v201.provisioning.reset_waits_for_transaction` needs the hook to send `OnIdle`, so make it send that, and without an `evseId`, because the station restarts as a whole. The OCPP 1.6 reset hooks send the type their name says.
 
@@ -233,6 +276,16 @@ The remote start scenarios use the token your CSMS puts in RequestStartTransacti
 `v201.remote_control.trigger_status_occupied` fails if the `trigger_status_notification` hook sends no connector id.
 
 `v201.diagnostics.log_replaced` needs a CSMS that sends a second GetLog while an upload is running. It runs `get_log` twice in one scenario, a little over a second apart.
+
+### Local lists and reservations in OCPP 2.0.1
+
+A hook gets only `id_tokens.valid`, in `OCPP_ID_TOKEN`. `send_local_list_group`, `send_local_list_blocked` and `reserve_now_parent` also need another token or the group, which your command names itself. Every token in a list or a reservation is compared as written, with the type in `id_token_type`.
+
+`send_local_list_blocked` must send an entry for `id_tokens.blocked` with a status other than `Accepted`. A CSMS may otherwise leave refused tokens out of its list. Leave the hook out for such a CSMS.
+
+The CSMS chooses the `versionNumber`. It MUST be above 0 (D01.FR.18), and higher than the last one for a `Differential` update, but the scenarios do not check the number. The station says its list is at version 1 when asked.
+
+A reservation hook uses `OCPP_RESERVATION_ID` when it is set, and a new id when it is empty. `reservation.expired` waits 60 seconds in real time. It also fails when the clock of your CSMS is more than about 50 seconds behind that of the machine that runs the suite, because the expiry date then does not lie in the future. A failed reservation scenario can leave a reservation open on your CSMS, as in 1.6 ([reservations](#reservations-and-charging-profiles)). Leave out `reserve_now_station` or `reserve_now_connector_type` if your CSMS does not send such a reservation.
 
 ### Certificates and signed firmware
 
@@ -291,8 +344,20 @@ The `v201.customer_data.` scenarios follow use cases N09 and N10. A CustomerInfo
 | --- | --- |
 | `report_customer`, `clear_and_report_customer`, `clear_customer` | `idToken` with `id_tokens.valid` (`OCPP_ID_TOKEN`) and any token type, such as the profile's `id_token_type` |
 | `clear_and_report_customer_id` | `customerIdentifier` `OTS-CUSTOMER-0001`, an invented customer |
+| `clear_and_report_customer_certificate` | `customerCertificate` with the hash data below, which belongs to no real certificate |
 
-No scenario names a customer certificate. The `requestId` is yours to choose. The data the station reports is invented. A CSMS may act on a clear request, for example by removing the token from its own records, so use a test CSMS and a test token.
+The hook `clear_and_report_customer_certificate` sends these four fields:
+
+| Field | Value |
+| --- | --- |
+| `hashAlgorithm` | `SHA256` |
+| `issuerNameHash` | `24683579`, eight times in a row |
+| `issuerKeyHash` | `97531864`, eight times in a row |
+| `serialNumber` | `7001` |
+
+A CSMS that sends CustomerInformation only for certificates it already holds will not name this one: leave the hook out for it, and the scenario is skipped.
+
+The `requestId` is yours to choose. The data the station reports is invented. A CSMS may act on a clear request, for example by removing the token from its own records, so use a test CSMS and a test token.
 
 `clear_customer` and `clear_and_report_customer` name `id_tokens.valid`, which most other scenarios use too. A CSMS that drops the token on a clear request can then fail every later scenario that needs it. To avoid that, leave these two hooks out, so that the scenarios that need them are skipped. Or put them in a profile of their own, run `--select v201.customer_data.` with it on its own and restore the token in your CSMS afterwards.
 

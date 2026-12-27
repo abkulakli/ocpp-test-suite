@@ -120,6 +120,13 @@ class _Run:
     #: only takes CSMS calls that arrived later, so the CSMS's own earlier calls (after boot,
     #: say) cannot stand in for the one the hook is meant to cause.
     trigger_mark: int | None = None
+    #: Frame-log position when the latest ``send`` or ``send_raw`` began, for ``after_send``. A
+    #: boot that is sent again keeps the position of its first attempt.
+    send_mark: int | None = None
+    #: Message id of that first attempt. The station's own frame in the log is a better position
+    #: than ``send_mark``: a lagging log can show an earlier call of the CSMS only after the
+    #: send has begun. ``None`` after a ``send_raw``.
+    send_uid: str | None = None
 
     def render(self, value: Any) -> Any:
         try:
@@ -215,6 +222,9 @@ class _Run:
             "OCPP_ID_TOKEN": self.profile.id_tokens.get("valid", ""),
             "OCPP_TRANSACTION_ID": str(self.ctx.get("transaction_id", "")),
             "OCPP_RESERVATION_ID": str(self.ctx.get("reservation_id", "")),
+            "OCPP_CHARGING_PROFILE_ID": str(self.ctx.get("charging_profile_id", "")),
+            "OCPP_DISPLAY_MESSAGE_ID": str(self.ctx.get("display_message_id", "")),
+            "OCPP_MONITOR_ID": str(self.ctx.get("monitor_id", "")),
         }
         coroutine = run_hook(
             step.hook, self.profile.hooks[step.hook], env, self.profile.hooks_timeout
@@ -241,9 +251,11 @@ class _Run:
     async def await_call(self, step: Await) -> None:
         match = self.render(step.match) if step.match is not None else None
 
-        mark = self.trigger_mark
-
         def candidates():
+            # Read on every poll: the station's own frame may only now be in the log.
+            sent = self.log.sent_seq.get(self.send_uid, self.send_mark)
+            marks = [self.trigger_mark, sent if step.after_send else None]
+            mark = max((m for m in marks if m is not None), default=None)
             return [
                 (index, call)
                 for index, (frame, call) in enumerate(self.log.inbound)
@@ -260,8 +272,9 @@ class _Run:
         if taken is None:
             calls = [call for _, call in candidates()]
             if not calls:
+                since = " after the last send or trigger" if step.after_send else ""
                 raise _StepFailed(
-                    f"the CSMS did not call {step.action} within {_seconds(step.within)}"
+                    f"the CSMS did not call {step.action}{since} within {_seconds(step.within)}"
                 )
             raise _StepFailed(
                 f"{len(calls)} call(s) of {step.action} arrived, none matched: "
@@ -279,6 +292,7 @@ class _Run:
         later_boot = step.resend_while_pending and not setup_boot
         expected = self.profile.expected_boot_status
         resends = 0
+        self.send_mark = None  # set by the first attempt, kept by the resends
         while True:
             # A Pending that will be followed by a resend is not the answer to judge yet.
             hold = later_boot and expected != "Pending" and resends < BOOT_MAX_RESENDS
@@ -330,8 +344,13 @@ class _Run:
         limit = expect.within if expect.within is not None else self.profile.default_timeout
         await self.log.pull()
         mark = self.log.cursor
+        first_attempt = self.send_mark is None
+        if first_attempt:
+            self.send_mark = mark
         started = time.time()
         uid = await self.adapter.send(self.handle, step.action, payload)
+        if first_attempt:
+            self.send_uid = uid
 
         def answered():
             return self.log.replies.get(uid) or next(
@@ -386,7 +405,8 @@ class _Run:
         expect = step.expect
         limit = expect.within if expect.within is not None else self.profile.default_timeout
         await self.log.pull()
-        mark = self.log.cursor
+        mark = self.send_mark = self.log.cursor
+        self.send_uid = None
         await self.adapter.send_raw(self.handle, text)
 
         def answered():

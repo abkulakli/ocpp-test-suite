@@ -33,6 +33,8 @@ class FrameLog:
     cursor: int = 0
     #: uid -> (action, timestamp) of the station's own calls.
     sent: dict[str, tuple[str, float]] = field(default_factory=dict)
+    #: uid -> sequence number of the station's own call in the log.
+    sent_seq: dict[str, int] = field(default_factory=dict)
     #: uid -> action of the calls the CSMS made.
     csms_calls: dict[str, str] = field(default_factory=dict)
     #: uid -> the CSMS's answer to a station call.
@@ -99,6 +101,7 @@ class FrameLog:
         if isinstance(message, Call):
             if from_station:
                 self.sent[message.uid] = (message.action, frame.at)
+                self.sent_seq[message.uid] = frame.seq
             else:
                 self.csms_calls[message.uid] = message.action
                 self.inbound.append((frame, message))

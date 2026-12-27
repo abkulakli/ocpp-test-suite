@@ -66,6 +66,7 @@ def profile(**hooks: str) -> Profile:
             "master": MASTER,
         },
         second_evse_id=2,
+        features=("contract_tokens",),
         hooks=hooks,
         hooks_timeout=5,
         default_timeout=1,
@@ -518,6 +519,11 @@ def other_group(info):
     return {**info, "groupIdToken": {"idToken": "PARENT-1", "type": "Central"}}
 
 
+def retyped_group(info):
+    """The right group id, under another token type."""
+    return {**info, "groupIdToken": {**info["groupIdToken"], "type": "ISO14443"}}
+
+
 def takes_one_master_pass_stop(action, payload, reply, seen):
     def master_stop(p):
         return (p.get("transactionInfo") or {}).get("stoppedReason") == "MasterPass"
@@ -540,6 +546,10 @@ WIRE_BATCH_FAULTS = [
     ("authorization.group_token_stops", token_answer(no_group, SIBLING, "Authorize")),
     ("authorization.group_token_stops", token_answer(no_group, VALID)),
     ("authorization.group_token_stops", token_answer(refused, SIBLING)),
+    # The right group id under another token type, in each answer that must repeat it.
+    ("authorization.group_token_stops", token_answer(retyped_group, SIBLING, "Authorize")),
+    ("authorization.group_token_stops", token_answer(retyped_group, SIBLING)),
+    ("authorization.group_token_stops", token_answer(retyped_group, VALID)),
     ("authorization.master_stops_one", CsmsBehavior(valid_tokens=(VALID, SIBLING))),
     ("authorization.master_stops_one", token_answer(no_group, MASTER, "Authorize")),
     ("authorization.master_stops_one", token_answer(refused, MASTER)),
@@ -590,6 +600,44 @@ WIRE_BATCH_FAULTS = [
     ("rpc.custom_data", broken("MeterValues", lambda r: None, has_custom_data)),
 ]
 WIRE_CASES += [("2.0.1", f"v201.{name}", csms, "fail") for name, csms in WIRE_BATCH_FAULTS]
+
+
+def contract_answer(status: str, certificate_status: str | None = None):
+    """A CSMS that answers Authorize with this token status and, if given, certificate status."""
+    reply = {"idTokenInfo": {"status": status}}
+    if certificate_status:
+        reply["certificateStatus"] = certificate_status
+    return broken("Authorize", lambda r: reply)
+
+
+WIRE_CASES += [
+    ("2.0.1", "v201.authorization.contract_refused", csms, "fail")
+    for csms in (
+        contract_answer("Accepted"),
+        contract_answer("Accepted", "CertChainError"),
+        # The token is refused, but the chain nobody could verify is called good.
+        contract_answer("Invalid", "Accepted"),
+        # ContractCancelled is the answer for a chain that was found valid.
+        contract_answer("Unknown", "ContractCancelled"),
+    )
+]
+
+
+@pytest.mark.parametrize(
+    ("status", "certificate_status"),
+    [
+        ("Invalid", "CertChainError"),
+        ("Invalid", None),
+        ("Unknown", None),
+        ("Invalid", "NoCertificateAvailable"),
+    ],
+)
+async def test_a_csms_may_refuse_a_contract_in_more_than_one_way(status, certificate_status):
+    result = await verdict(
+        "2.0.1", "v201.authorization.contract_refused",
+        contract_answer(status, certificate_status),
+    )
+    assert result.status == "pass", result.reason
 
 
 @pytest.mark.parametrize("scenario_id", V201_TRANSACTION_FLOWS)
@@ -1674,6 +1722,9 @@ def silent_on_part(number: int = 0):
 
 
 CSMS_ROOT = "CSMSRootCertificate"
+V2G_ROOT = "V2GRootCertificate"
+MO_ROOT = "MORootCertificate"
+V2G_CHAIN = "V2GCertificateChain"
 OTHER_TOKEN = {"idToken": "SOMEBODY-ELSE", "type": "ISO14443"}
 CUSTOMER_HASH = {
     "hashAlgorithm": "SHA256",
@@ -1681,6 +1732,22 @@ CUSTOMER_HASH = {
     "issuerKeyHash": "00",
     "serialNumber": "1",
 }
+
+#: The invented customer certificate of the hook clear_and_report_customer_certificate.
+NAMED_CERTIFICATE = {
+    "hashAlgorithm": "SHA256",
+    "issuerNameHash": "24683579" * 8,
+    "issuerKeyHash": "97531864" * 8,
+    "serialNumber": "7001",
+}
+
+
+def certificate_of_customer(**changes):
+    return call_changed(
+        "CustomerInformation",
+        lambda p: {**p, "customerCertificate": {**p["customerCertificate"], **changes}},
+    )
+
 
 DELETE_FAULTS = (
     certificate_changed(serialNumber="9999"),
@@ -1723,6 +1790,21 @@ V201_HOOK_CASES += [
         )),
         ("list_none_found", (
             listed(MANUFACTURER_ROOT), listed(), no_answer_after("status", "NotFound"),
+        )),
+        ("install_v2g_root", (
+            installed_as(MO_ROOT), empty_certificate(), no_answer_after("status", "Accepted"),
+        )),
+        ("install_mo_root", (
+            installed_as(V2G_ROOT), empty_certificate(), no_answer_after("status", "Accepted"),
+        )),
+        ("list_v2g_root", (
+            listed(V2G_CHAIN), listed(MO_ROOT), listed(), no_answer_after("status", "Accepted"),
+        )),
+        ("list_v2g_chain", (
+            listed(V2G_ROOT), listed(), no_answer_after("status", "Accepted"),
+        )),
+        ("list_mo_root", (
+            listed(V2G_ROOT), listed(), no_answer_after("status", "Accepted"),
         )),
         ("delete", (*DELETE_FAULTS, no_heartbeat_once_answered("DeleteCertificate"))),
         ("delete_failed", (*DELETE_FAULTS, no_answer_after("status", "Failed"))),
@@ -1771,6 +1853,17 @@ V201_HOOK_CASES += [
             customer(customerIdentifier="OTS-CUSTOMER-9999"),
             customer(idToken=OTHER_TOKEN),
             customer(customerCertificate=CUSTOMER_HASH),
+            silent_on_part(),
+        )),
+        ("by_certificate", (
+            customer(clear=False), customer(report=False),
+            customer_without("customerCertificate"),
+            certificate_of_customer(hashAlgorithm="SHA384"),
+            certificate_of_customer(issuerNameHash="97531864" * 8),
+            certificate_of_customer(issuerKeyHash="24683579" * 8),
+            certificate_of_customer(serialNumber="7002"),
+            customer(idToken=OTHER_TOKEN),
+            customer(customerIdentifier="OTS-CUSTOMER-0001"),
             silent_on_part(),
         )),
     )
@@ -1911,6 +2004,11 @@ V201_OWN_CALLS += [
     ("v201.certificates.list_all", "GetInstalledCertificateIds", "list_all_certificates"),
     ("v201.certificates.list_none_found", "GetInstalledCertificateIds", "list_csms_root"),
     ("v201.certificates.delete", "GetInstalledCertificateIds", "list_manufacturer_root"),
+    ("v201.certificates.install_v2g_root", "InstallCertificate", "install_v2g_root"),
+    ("v201.certificates.install_mo_root", "InstallCertificate", "install_mo_root"),
+    ("v201.certificates.list_v2g_root", "GetInstalledCertificateIds", "list_v2g_root"),
+    ("v201.certificates.list_v2g_chain", "GetInstalledCertificateIds", "list_v2g_chain"),
+    ("v201.certificates.list_mo_root", "GetInstalledCertificateIds", "list_mo_root"),
     ("v201.certificates.delete_failed", "GetInstalledCertificateIds", "list_manufacturer_root"),
     ("v201.customer_data.reported", "CustomerInformation", "report_customer"),
     ("v201.customer_data.nothing_to_report", "CustomerInformation", "report_customer"),
@@ -1919,6 +2017,11 @@ V201_OWN_CALLS += [
     ("v201.customer_data.nothing_to_clear", "CustomerInformation", "clear_and_report_customer"),
     ("v201.customer_data.cleared_silently", "CustomerInformation", "clear_customer"),
     ("v201.customer_data.by_identifier", "CustomerInformation", "clear_and_report_customer_id"),
+    (
+        "v201.customer_data.by_certificate",
+        "CustomerInformation",
+        "clear_and_report_customer_certificate",
+    ),
 ]
 
 
@@ -1953,6 +2056,231 @@ async def test_a_csms_may_let_the_token_lapse_with_a_remote_start_no_cable_follo
     prof = profile(**fake_hooks(scenario, "v201", tmp_path))
     result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
     assert result.status == "pass", result.reason
+
+
+# -- local list and reservation (OCPP 2.0.1) -----------------------------------------
+
+LIST_GROUP = {"idToken": "PARENT-1", "type": "Central"}
+PAST = "2020-01-01T00:00:00.000Z"
+OTHER_DRIVER = {"idToken": "SOMEBODY-ELSE", "type": "ISO14443"}
+
+
+def fields_changed(action: str, **changed):
+    """``action`` with fields of its own; ``None`` leaves a field out."""
+
+    def change(payload):
+        merged = {**payload, **changed}
+        return {k: v for k, v in merged.items() if v is not None}
+
+    return call_changed(action, change)
+
+
+def list_changed(**changed):
+    return fields_changed("SendLocalList", **changed)
+
+
+def reservation(**changed):
+    return fields_changed("ReserveNow", **changed)
+
+
+def list_entries(change):
+    """A SendLocalList whose entries pass through ``change``; ``None`` drops an entry."""
+
+    def rewrite(payload):
+        entries = [change(e) for e in payload["localAuthorizationList"]]
+        return {**payload, "localAuthorizationList": [e for e in entries if e is not None]}
+
+    return call_changed("SendLocalList", rewrite)
+
+
+def entry_info(token=None, **info):
+    """Entries (only the one of ``token``, when given) with other ``idTokenInfo`` fields."""
+
+    def change(entry):
+        if token is not None and entry["idToken"]["idToken"] != token:
+            return entry
+        merged = {**entry.get("idTokenInfo", {}), **info}
+        return {**entry, "idTokenInfo": {k: v for k, v in merged.items() if v is not None}}
+
+    return list_entries(change)
+
+
+def entry_without_info(entry):
+    return {"idToken": entry["idToken"]}
+
+
+def entry_of_another_token(entry):
+    return {**entry, "idToken": {**entry["idToken"], "idToken": "SOMEBODY-ELSE"}}
+
+
+def entry_of_another_type(entry):
+    return {**entry, "idToken": {**entry["idToken"], "type": "Central"}}
+
+
+def without_entry(token):
+    return list_entries(lambda e: None if e["idToken"]["idToken"] == token else e)
+
+
+def wrong_reservation():
+    """Faults every reservation for the valid token has in common."""
+    return (reservation(expiryDateTime=PAST), reservation(idToken=OTHER_DRIVER))
+
+
+def refuses_the_reserved_transaction():
+    return broken(
+        "TransactionEvent",
+        lambda r: {"idTokenInfo": {"status": "Invalid"}},
+        lambda p: "reservationId" in p,
+    )
+
+
+def no_answer_to_the_reserved_transaction():
+    return broken("TransactionEvent", lambda r: None, lambda p: "reservationId" in p)
+
+
+def refuses_the_report(status: str):
+    return broken(
+        "ReservationStatusUpdate",
+        lambda r: None,
+        lambda p: p["reservationUpdateStatus"] == status,
+    )
+
+
+def refuses_the_token_after_report(status: str):
+    """Once the reservation is reported over, the CSMS no longer accepts the token."""
+
+    def change(action, payload, reply, seen):
+        reported = any(
+            a == "ReservationStatusUpdate" and p["reservationUpdateStatus"] == status
+            for a, p in seen
+        )
+        if reported and action == "Authorize":
+            return {"idTokenInfo": {"status": "Invalid"}}
+        return reply
+
+    return stateful(change)
+
+
+def sibling_answer(action: str, change, when=lambda payload: True):
+    """The answer to ``action`` for the second token of the group has its idTokenInfo changed."""
+    return broken(
+        action,
+        lambda r: {**r, "idTokenInfo": change(r["idTokenInfo"])},
+        lambda p: (p.get("idToken") or {}).get("idToken") == SIBLING and when(p),
+    )
+
+
+def foreign_group(info):
+    return {**info, "groupIdToken": {"idToken": "OTHER-GROUP", "type": "Central"}}
+
+
+V201_HOOK_CASES += [
+    (f"v201.authorization.local_list_{name}", case)
+    for name, cases in (
+        ("full", (
+            list_changed(updateType="Differential"), list_entries(entry_without_info),
+            list_entries(entry_of_another_token), list_entries(entry_of_another_type),
+            entry_info(status="Invalid"), no_answer_after("status", "Accepted"),
+        )),
+        ("update", (
+            list_changed(updateType="Full"), list_entries(entry_without_info),
+            list_entries(entry_of_another_token), entry_info(status="Blocked"),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("remove", (
+            list_changed(updateType="Full"), entry_info(status="Accepted"),
+            list_entries(entry_of_another_token), no_answer_after("status", "Accepted"),
+        )),
+        ("emptied", (
+            list_changed(updateType="Differential"),
+            list_changed(localAuthorizationList=[
+                {"idToken": {"idToken": VALID, "type": "ISO14443"},
+                 "idTokenInfo": {"status": "Accepted"}},
+            ]),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("group", (
+            entry_info(groupIdToken=None),
+            entry_info(VALID, groupIdToken={**LIST_GROUP, "idToken": "OTHER-GROUP"}),
+            entry_info(SIBLING, groupIdToken={**LIST_GROUP, "idToken": "OTHER-GROUP"}),
+            entry_info(groupIdToken={**LIST_GROUP, "type": "ISO14443"}),
+            sibling_answer("TransactionEvent", retyped_group),
+            entry_info(SIBLING, status="Invalid"), without_entry(SIBLING), without_entry(VALID),
+            sibling_answer("TransactionEvent", no_group),
+            sibling_answer("TransactionEvent", refused),
+        )),
+        ("blocked", (
+            entry_info(status="Accepted"), list_entries(entry_of_another_token),
+            list_entries(entry_without_info),
+            token_answer(accepted, BLOCKED, "Authorize"),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_HOOK_CASES += [
+    (f"v201.reservation.{name}", case)
+    for name, cases in (
+        ("used", (
+            *wrong_reservation(), reservation(evseId=2), reservation(evseId=None),
+            reservation(idToken={"idToken": VALID, "type": "Central"}),
+            refuses_the_reserved_transaction(), no_answer_to_the_reserved_transaction(),
+        )),
+        ("expired", (
+            *wrong_reservation(), reservation(evseId=2), refuses_the_report("Expired"),
+            refuses_the_token_after_report("Expired"),
+        )),
+        ("any_evse", (
+            *wrong_reservation(), reservation(evseId=1), refuses_the_reserved_transaction(),
+            no_answer_to_the_reserved_transaction(),
+        )),
+        ("connector_type", (
+            *wrong_reservation(), reservation(evseId=1), reservation(connectorType=None),
+            refuses_the_reserved_transaction(), no_answer_to_the_reserved_transaction(),
+        )),
+        ("cancelled", (
+            *wrong_reservation(),
+            call_changed("CancelReservation", lambda p: {"reservationId": p["reservationId"] + 1}),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("used_by_group", (
+            *wrong_reservation(), reservation(groupIdToken=None),
+            reservation(groupIdToken={"idToken": "OTHER-GROUP", "type": "Central"}),
+            reservation(groupIdToken={**LIST_GROUP, "type": "ISO14443"}),
+            sibling_answer("Authorize", retyped_group),
+            sibling_answer("Authorize", refused), sibling_answer("Authorize", no_group),
+            sibling_answer("TransactionEvent", foreign_group),
+            sibling_answer("TransactionEvent", refused, lambda p: "reservationId" in p),
+        )),
+        ("removed_on_fault", (
+            *wrong_reservation(), reservation(evseId=2), refuses_the_report("Removed"),
+            refuses_the_token_after_report("Removed"),
+        )),
+        ("refused", (
+            reservation(evseId=2), reservation(idToken=OTHER_DRIVER),
+            reservation(expiryDateTime=PAST), no_answer_after("status", "Rejected"),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.authorization.local_list_{name}", "SendLocalList", f"send_local_list_{hook}")
+    for name, hook in (
+        ("full", "full"), ("update", "differential"), ("remove", "remove"), ("emptied", "empty"),
+        ("group", "group"), ("blocked", "blocked"),
+    )
+] + [
+    (f"v201.reservation.{name}", "ReserveNow", hook)
+    for name, hook in (
+        ("used", "reserve_now"), ("expired", "reserve_now_short"),
+        ("any_evse", "reserve_now_station"), ("connector_type", "reserve_now_connector_type"),
+        ("cancelled", "reserve_now"), ("used_by_group", "reserve_now_parent"),
+        ("removed_on_fault", "reserve_now"), ("refused", "reserve_now"),
+    )
+]
 
 
 def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:
@@ -2050,6 +2378,11 @@ OTHER_PARAM = {
     "99": "1",
     "short": "",
     "station": "",
+    "connector_type": "",
+    "remove": "Differential",
+    "empty": "Full",
+    "group": "Full",
+    "blocked": "Full",
     "parent": "",
     "profile": "",
     "TxDefaultProfile": "TxProfile",
@@ -2086,6 +2419,10 @@ OTHER_PARAM = {
     "clear": "report",
     "clear-report": "report",
     "clear-report-id": "clear-report",
+    "clear-report-certificate": "clear-report",
+    "v2g-root": "mo-root",
+    "mo-root": "v2g-root",
+    "v2g-chain": "v2g-root",
     "of-transaction": "no-transaction",
     "no-transaction": "of-transaction",
 }

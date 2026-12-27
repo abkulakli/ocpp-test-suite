@@ -13,7 +13,7 @@ The results of the run with these two examples are in [docs/e2e-phase1.md](../do
 | `steve/docker-compose.yml`, `steve/Dockerfile` | SteVe 3.15.0 (upstream commit `d0c41872bdbbd9d8d6c46f13f5ae66387371996d`) with MariaDB 10.11.16, images pinned by digest. |
 | `steve/seed.sh` | Registers the test charge point, the identifier tokens and the charging profiles in SteVe. |
 | `citrineos/docker-compose.yml` | CitrineOS 2.1.0 (image `ghcr.io/citrineos/citrineos-server:v2.1.0`), RabbitMQ and PostGIS, pinned by digest. |
-| `citrineos/seed.sh` | Adds the identifier tokens (valid, expired, blocked, sibling, master) to the CitrineOS database. |
+| `citrineos/seed.sh` | Adds the identifier tokens (valid, expired, blocked, sibling, master) and EVSE 1 and 2 to the CitrineOS database. |
 | `citrineos/count_messages.sh` | Counts the frames CitrineOS stored for a charge point id. |
 | `profiles/steve.yaml`, `profiles/citrineos.yaml`, `profiles/citrineos-21.yaml` | One profile per central system and OCPP version: tokens, station identity and hooks. The 2.1 profile sets `CITRINEOS_OCPP=2.1` on every hook, so the hooks call CitrineOS's 2.1 routes. |
 | `hooks/steve.sh`, `hooks/citrineos.sh` | The trigger hooks. Each one calls the central system's own REST API. |
@@ -83,6 +83,8 @@ The first start downloads the images. After that, SteVe takes about two minutes 
    ```
 
 ## Run: CitrineOS, OCPP 2.0.1
+
+The CitrineOS profile turns on every name of `features` (docs/profile.md). CitrineOS passes some certificate messages on to outside test services. The rig has to stay on this machine, so the compose file points those host names at `127.0.0.1` with `extra_hosts`. A container that already runs keeps its old hosts until `docker compose ... up -d` recreates it.
 
 1. Start CitrineOS and wait until it reports healthy:
 

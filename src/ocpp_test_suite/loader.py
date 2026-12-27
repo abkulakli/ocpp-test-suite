@@ -41,6 +41,7 @@ from ocpp_test_suite.model import (
     Step,
     Trigger,
 )
+from ocpp_test_suite.profile import FEATURES
 
 FRAGMENTS_DIR = "_fragments"
 _SUFFIXES = ("*.yaml", "*.yml")
@@ -138,7 +139,12 @@ def _build_step(kind: str, raw: dict) -> Step | Include:
     if kind == "set_reply":
         return SetReply(raw["set_reply"], raw.get("reply"), raw.get("call_error"))
     if kind == "await":
-        return Await(raw["await"], _seconds(raw["within"]), raw.get("match"))
+        return Await(
+            raw["await"],
+            _seconds(raw["within"]),
+            raw.get("match"),
+            raw.get("after_send", False),
+        )
     if kind == "capture":
         return Capture(dict(raw["capture"]))
     if kind == "sleep":
@@ -274,6 +280,14 @@ def _load_file(path: Path, vdir: str, vroot: Path) -> Scenario:
         raise ScenarioFileError(
             path, f"ocpp is {doc['ocpp']!r} but the file is in {vdir}/ ({VERSION_DIRS[vdir]})"
         )
+    for name in doc.get("requires", ()):
+        head, dot, feature = name.partition(".")
+        if head == "features" and dot and feature not in FEATURES:
+            raise ScenarioFileError(
+                path,
+                f"requires: unknown feature {name!r}; the known features are: "
+                + ", ".join(FEATURES),
+            )
     steps = tuple(_resolve_steps(doc["steps"], path, vroot, (path.resolve(),)))
     return Scenario(
         id=doc["id"],

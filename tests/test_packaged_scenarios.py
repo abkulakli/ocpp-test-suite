@@ -482,9 +482,38 @@ V201_CUSTOMER_BATCH = [
     "v201.customer_data.nothing_to_clear",
     "v201.customer_data.cleared_silently",
     "v201.customer_data.by_identifier",
+    "v201.customer_data.by_certificate",
+    "v201.certificates.install_v2g_root",
+    "v201.certificates.install_mo_root",
+    "v201.certificates.list_v2g_root",
+    "v201.certificates.list_v2g_chain",
+    "v201.certificates.list_mo_root",
+    "v201.authorization.contract_refused",
+]
+
+V201_LOCAL_LIST_BATCH = [
+    "v201.authorization.local_list_full",
+    "v201.authorization.local_list_update",
+    "v201.authorization.local_list_remove",
+    "v201.authorization.local_list_emptied",
+    "v201.authorization.local_list_group",
+    "v201.authorization.local_list_blocked",
+]
+
+V201_RESERVATION_BATCH = [
+    "v201.reservation.used",
+    "v201.reservation.expired",
+    "v201.reservation.any_evse",
+    "v201.reservation.connector_type",
+    "v201.reservation.cancelled",
+    "v201.reservation.used_by_group",
+    "v201.reservation.removed_on_fault",
+    "v201.reservation.refused",
 ]
 
 V201_IDS = {
+    *V201_LOCAL_LIST_BATCH,
+    *V201_RESERVATION_BATCH,
     *V201_CUSTOMER_BATCH,
     *V201_FIRMWARE_BATCH,
     *V201_STATUS_BATCH,
@@ -586,6 +615,24 @@ V201_ONLY_HOOKS = {
     "clear_customer",
     "clear_and_report_customer",
     "clear_and_report_customer_id",
+    "clear_and_report_customer_certificate",
+    "install_v2g_root",
+    "install_mo_root",
+    "list_v2g_root",
+    "list_v2g_chain",
+    "list_mo_root",
+    "send_local_list_full",
+    "send_local_list_differential",
+    "send_local_list_remove",
+    "send_local_list_empty",
+    "send_local_list_group",
+    "send_local_list_blocked",
+    "reserve_now",
+    "reserve_now_short",
+    "reserve_now_station",
+    "reserve_now_connector_type",
+    "reserve_now_parent",
+    "cancel_reservation",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -593,7 +640,7 @@ ID_TOKENS_V201 = ("valid", "invalid", "expired", "blocked", "sibling", "master")
 PROFILE_KEYS_V201 = (
     {f"id_token.{name}" for name in ID_TOKENS_V201}
     | {f"hooks.{n}" for n in V201_HOOKS | V201_ONLY_HOOKS}
-    | {"second_evse_id"}
+    | {"second_evse_id", "features.contract_tokens"}
 )
 
 #: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
@@ -605,6 +652,8 @@ ONLY_IN_V201: set[str] = {
     *V201_STATUS_BATCH,
     *V201_FIRMWARE_BATCH,
     *V201_CUSTOMER_BATCH,
+    *V201_LOCAL_LIST_BATCH,
+    *V201_RESERVATION_BATCH,
 }
 
 
@@ -728,7 +777,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 132
+    assert len(ids) == len(set(ids)) == 153
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
@@ -1010,9 +1059,14 @@ def test_v201_every_id_token_type_comes_from_the_profile(v201):
             for item in value:
                 yield from walk(item)
 
-    types = [
-        t for s in v201 for step in s.steps if isinstance(step, Send) for t in walk(step.payload)
-    ]
+    # A contract id is an eMAID whatever type the profile's own tokens have.
+    contract = "v201.authorization.contract_refused"
+    sent = {
+        s.id: [t for step in s.steps if isinstance(step, Send) for t in walk(step.payload)]
+        for s in v201
+    }
+    assert sent.pop(contract) == ["eMAID"]
+    types = [t for of_scenario in sent.values() for t in of_scenario]
     assert types and set(types) == {"{{profile.id_token_type}}"}
 
 
@@ -1082,3 +1136,12 @@ def test_one_station_reports_each_certificate_under_one_type(v201):
                     types.setdefault(data[field], set()).add(entry["certificateType"])
     assert types
     assert {value: found for value, found in types.items() if len(found) > 1} == {}
+
+
+@pytest.mark.parametrize("version", ["v201", "v21"])
+def test_the_list_version_the_station_reports_says_that_a_list_exists(version):
+    """Version 0 is reserved for a station without a list, so a CSMS may act on it."""
+    scenarios = load_scenarios(packaged_root(), version)
+    scenario = by_id(scenarios, f"{version}.authorization.get_local_list_version")
+    reply = first_step(scenario, SetReply, "GetLocalListVersion").reply
+    assert reply["versionNumber"] > 0

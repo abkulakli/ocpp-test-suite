@@ -22,6 +22,9 @@ evse_id: 1
 second_evse_id: 2
 expected_boot_status: Accepted
 
+# Optional parts of OCPP 2.0.1 that CitrineOS is expected to handle (docs/profile.md).
+features: [external_limits, ev_schedules, contract_tokens, total_cost]
+
 default_timeout: 10
 hooks_timeout: 30
 
@@ -72,8 +75,26 @@ hooks:
   list_manufacturer_root: nightly/hooks/citrineos.sh list_manufacturer_root
   list_two_certificate_types: nightly/hooks/citrineos.sh list_two_certificate_types
   list_all_certificates: nightly/hooks/citrineos.sh list_all_certificates
+  install_v2g_root: nightly/hooks/citrineos.sh install_v2g_root
+  install_mo_root: nightly/hooks/citrineos.sh install_mo_root
+  list_v2g_root: nightly/hooks/citrineos.sh list_v2g_root
+  list_v2g_chain: nightly/hooks/citrineos.sh list_v2g_chain
+  list_mo_root: nightly/hooks/citrineos.sh list_mo_root
   delete_certificate: nightly/hooks/citrineos.sh delete_certificate
   report_customer: nightly/hooks/citrineos.sh report_customer
   clear_customer: nightly/hooks/citrineos.sh clear_customer
   clear_and_report_customer: nightly/hooks/citrineos.sh clear_and_report_customer
   clear_and_report_customer_id: nightly/hooks/citrineos.sh clear_and_report_customer_id
+  clear_and_report_customer_certificate: nightly/hooks/citrineos.sh clear_and_report_customer_certificate
+  send_local_list_full: nightly/hooks/citrineos.sh send_local_list_full
+  send_local_list_differential: nightly/hooks/citrineos.sh send_local_list_differential
+  send_local_list_remove: nightly/hooks/citrineos.sh send_local_list_remove
+  send_local_list_empty: nightly/hooks/citrineos.sh send_local_list_empty
+  send_local_list_group: nightly/hooks/citrineos.sh send_local_list_group
+  send_local_list_blocked: nightly/hooks/citrineos.sh send_local_list_blocked
+  reserve_now: nightly/hooks/citrineos.sh reserve_now
+  reserve_now_short: nightly/hooks/citrineos.sh reserve_now_short
+  reserve_now_station: nightly/hooks/citrineos.sh reserve_now_station
+  reserve_now_connector_type: nightly/hooks/citrineos.sh reserve_now_connector_type
+  reserve_now_parent: nightly/hooks/citrineos.sh reserve_now_parent
+  cancel_reservation: nightly/hooks/citrineos.sh cancel_reservation

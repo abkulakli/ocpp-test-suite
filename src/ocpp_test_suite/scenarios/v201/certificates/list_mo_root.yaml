@@ -1,0 +1,27 @@
+id: v201.certificates.list_mo_root
+title: The central system finds out which mobility operators the station trusts
+ocpp: "2.0.1"
+spec_refs: [M03]
+summary: The CSMS sends GetInstalledCertificateIds for the mobility operator root type and answers a Heartbeat after the station reports one.
+tags: [remote, security]
+requires: [hooks.list_mo_root]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetInstalledCertificateIds
+    reply:
+      status: Accepted
+      certificateHashDataChain:
+        - certificateType: MORootCertificate
+          certificateHashData:
+            hashAlgorithm: SHA384
+            issuerNameHash: "753175317531753175317531753175317531753175317531753175317531753175317531753175317531753175317531"
+            issuerKeyHash: "864286428642864286428642864286428642864286428642864286428642864286428642864286428642864286428642"
+            serialNumber: "1007"
+  # Calls the CSMS makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: list_mo_root
+  - await: GetInstalledCertificateIds
+    within: 30s
+    match:
+      certificateType: [MORootCertificate]
+  - send: Heartbeat

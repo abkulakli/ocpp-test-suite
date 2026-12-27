@@ -456,6 +456,9 @@ async def test_hook_env_failure_timeout(tmp_path):
         "OCPP_ID_TOKEN": "TOK",
         "OCPP_TRANSACTION_ID": "Accepted",
         "OCPP_RESERVATION_ID": "",
+        "OCPP_CHARGING_PROFILE_ID": "",
+        "OCPP_DISPLAY_MESSAGE_ID": "",
+        "OCPP_MONITOR_ID": "",
     }
 
     failing = Profile(hooks={"h": "echo 'admin api down' >&2; exit 3"}, default_timeout=1)
@@ -964,3 +967,189 @@ async def test_a_later_boot_still_pending_with_a_match_says_how_often_it_was_res
         later_boot(match=MATCH_ACCEPTED), behavior=CsmsBehavior(boot_status="Rejected")
     )
     assert "resend" not in at_once.reason, at_once.reason
+
+
+# -- await ... after_send -----------------------------------------------------------------
+
+CALL_ON_BOOT = CsmsBehavior(send_unsolicited_get_configuration=True)
+
+
+def after_send(within=0.3) -> Await:
+    return Await("GetConfiguration", within, after_send=True)
+
+
+class CallingAdapter(FakeAdapter):
+    """The CSMS calls GetConfiguration when the station opens, or around a chosen send."""
+
+    def __init__(self, when: str) -> None:
+        super().__init__(CsmsBehavior())
+        self.when = when
+
+    def _call(self, handle: str) -> None:
+        self.stations[handle]._csms_calls("GetConfiguration", {})
+
+    async def open_station(self, spec):
+        handle = await super().open_station(spec)
+        if self.when == "open":
+            self._call(handle)
+        return handle
+
+    async def send(self, handle, action, payload):
+        # Logged ahead of the station's frame but after the pre-send pull, as with a lagging log.
+        if self.when == "just before send" and action == "Heartbeat":
+            self._call(handle)
+        uid = await super().send(handle, action, payload)
+        if self.when == "after send" and action == "Heartbeat":
+            self._call(handle)
+        if self.when == "after first boot" and self.calls("BootNotification") == 1:
+            self._call(handle)
+        return uid
+
+    async def send_raw(self, handle, text):
+        if self.when == "during send_raw":
+            self._call(handle)
+        await super().send_raw(handle, text)
+
+
+async def test_after_send_ignores_a_call_from_before_the_last_send():
+    steps = (boot(), Send("Heartbeat"))
+    fresh, _ = await run(*steps, after_send(), behavior=CALL_ON_BOOT)
+    assert fresh.status == "fail", fresh
+    assert "did not call GetConfiguration" in fresh.reason, fresh.reason
+
+    plain, _ = await run(*steps, Await("GetConfiguration", 0.3), behavior=CALL_ON_BOOT)
+    assert plain.status == "pass", plain.reason
+
+
+async def test_after_send_counts_a_call_between_the_send_and_its_answer():
+    result, _ = await run(boot(), after_send(), behavior=CALL_ON_BOOT)
+    assert result.status == "pass", result.reason
+
+
+async def test_after_send_counts_a_call_after_the_answer():
+    result, _ = await run(
+        boot(), Send("Heartbeat"), after_send(), adapter=CallingAdapter("after send")
+    )
+    assert result.status == "pass", result.reason
+
+
+async def test_after_send_counts_from_a_send_raw_too():
+    ignore = SendRaw("nonsense", Expect(no_answer_is_ok=True, within=0.1))
+    during, _ = await run(ignore, after_send(), adapter=CallingAdapter("during send_raw"))
+    assert during.status == "pass", during.reason
+
+    before, _ = await run(boot(), ignore, after_send(), behavior=CALL_ON_BOOT)
+    assert "did not call GetConfiguration" in before.reason, before.reason
+
+
+async def test_after_send_takes_the_later_of_the_trigger_and_send_marks():
+    idle = Profile(hooks={"h": "true"}, default_timeout=1)
+    send_is_later = (Trigger("h"), boot(), Send("Heartbeat"))
+    fresh, _ = await run(*send_is_later, after_send(), behavior=CALL_ON_BOOT, profile=idle)
+    assert "did not call GetConfiguration" in fresh.reason, fresh.reason
+    plain, _ = await run(
+        *send_is_later, Await("GetConfiguration", 0.3), behavior=CALL_ON_BOOT, profile=idle
+    )
+    assert plain.status == "pass", plain.reason
+
+    trigger_is_later, _ = await run(
+        boot(), Trigger("h"), after_send(), behavior=CALL_ON_BOOT, profile=idle
+    )
+    assert "did not call GetConfiguration" in trigger_is_later.reason, trigger_is_later.reason
+
+
+async def test_after_send_without_an_earlier_send_is_a_plain_await():
+    result, _ = await run(after_send(), adapter=CallingAdapter("open"))
+    assert result.status == "pass", result.reason
+
+
+async def test_after_send_ignores_a_call_logged_ahead_of_the_stations_own_frame():
+    steps = (boot(), Send("Heartbeat"))
+    result, _ = await run(*steps, after_send(), adapter=CallingAdapter("just before send"))
+    assert "did not call GetConfiguration" in result.reason, result.reason
+    plain, _ = await run(
+        *steps, Await("GetConfiguration", 0.3), adapter=CallingAdapter("just before send")
+    )
+    assert plain.status == "pass", plain.reason
+
+
+@pytest.mark.parametrize("setup", [True, False])
+async def test_after_send_counts_from_the_first_attempt_of_a_resent_boot(setup):
+    adapter = CallingAdapter("after first boot")
+    adapter.behavior = CsmsBehavior(boot_pending_times=1)
+    step = boot() if setup else Send("BootNotification", BOOT, resend_while_pending=True)
+    result, adapter = await run(step, after_send(), adapter=adapter)
+    assert adapter.calls("BootNotification") == 2
+    assert result.status == "pass", result.reason
+
+
+async def test_after_send_falls_back_to_the_pre_send_position_without_the_stations_frame():
+    class Unlogged(CallingAdapter):
+        async def frames(self, handle, after_seq):
+            frames = await super().frames(handle, after_seq)
+            return [f for f in frames if not (f.direction == "to_csms" and "Heartbeat" in f.text)]
+
+    steps = (boot(), Send("Heartbeat"), after_send())
+    during, _ = await run(*steps, adapter=Unlogged("just before send"))
+    assert during.status == "pass", during.reason
+    never = Unlogged("never")
+    never.behavior = CALL_ON_BOOT
+    before, _ = await run(*steps, adapter=never)
+    assert "did not call GetConfiguration" in before.reason, before.reason
+
+
+async def test_after_send_keeps_the_first_attempts_position_without_the_stations_frames():
+    class Unlogged(CallingAdapter):
+        async def frames(self, handle, after_seq):
+            frames = await super().frames(handle, after_seq)
+            return [f for f in frames if not (f.direction == "to_csms" and "BootNoti" in f.text)]
+
+    adapter = Unlogged("after first boot")
+    adapter.behavior = CsmsBehavior(boot_pending_times=1)
+    result, _ = await run(boot(), after_send(), adapter=adapter)
+    assert result.status == "pass", result.reason
+
+
+# -- ids a hook is given ------------------------------------------------------------------
+
+HOOK_IDS = ("OCPP_CHARGING_PROFILE_ID", "OCPP_DISPLAY_MESSAGE_ID", "OCPP_MONITOR_ID")
+
+
+async def _hook_ids(tmp_path, *captures) -> list[str]:
+    out = tmp_path / "ids.txt"
+    printed = " ".join(f'"${name}"' for name in HOOK_IDS)
+    hook = f"printf '%s\\n' {printed} > {shlex.quote(str(out))}"
+    result, _ = await run(boot(), *captures, Trigger("h"), profile=Profile(hooks={"h": hook}))
+    assert result.status == "pass", result.reason
+    return out.read_text().split("\n")[:-1]
+
+
+async def test_hook_gets_the_captured_ids(tmp_path):
+    # The boot answer's interval is an integer; it stands in for a captured id.
+    ids = await _hook_ids(
+        tmp_path,
+        Capture(
+            {
+                "charging_profile_id": "$.interval",
+                "display_message_id": "$.status",
+                "monitor_id": "$.interval",
+            }
+        ),
+    )
+    assert ids == ["10", "Accepted", "10"]
+
+
+async def test_hook_ids_are_empty_without_a_capture(tmp_path):
+    assert await _hook_ids(tmp_path) == ["", "", ""]
+
+
+async def test_an_await_after_send_timeout_says_no_call_came_after_the_last_send():
+    result, _ = await run(boot(), Send("Heartbeat"), after_send(), behavior=CALL_ON_BOOT)
+    assert result.reason == (
+        "the CSMS did not call GetConfiguration after the last send or trigger within 0.3s"
+    )
+
+
+async def test_a_plain_await_timeout_keeps_its_message():
+    result, _ = await run(boot(), Send("Heartbeat"), Await("GetConfiguration", 0.3))
+    assert result.reason == "the CSMS did not call GetConfiguration within 0.3s"
