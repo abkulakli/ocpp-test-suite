@@ -483,6 +483,11 @@ V201_CUSTOMER_BATCH = [
     "v201.customer_data.cleared_silently",
     "v201.customer_data.by_identifier",
     "v201.customer_data.by_certificate",
+    "v201.certificates.install_v2g_root",
+    "v201.certificates.install_mo_root",
+    "v201.certificates.list_v2g_root",
+    "v201.certificates.list_v2g_chain",
+    "v201.certificates.list_mo_root",
 ]
 
 V201_LOCAL_LIST_BATCH = [
@@ -610,6 +615,11 @@ V201_ONLY_HOOKS = {
     "clear_and_report_customer",
     "clear_and_report_customer_id",
     "clear_and_report_customer_certificate",
+    "install_v2g_root",
+    "install_mo_root",
+    "list_v2g_root",
+    "list_v2g_chain",
+    "list_mo_root",
     "send_local_list_full",
     "send_local_list_differential",
     "send_local_list_remove",
@@ -766,7 +776,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 147
+    assert len(ids) == len(set(ids)) == 152
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 

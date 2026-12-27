@@ -75,6 +75,11 @@ hooks:
   list_manufacturer_root: nightly/hooks/citrineos.sh list_manufacturer_root
   list_two_certificate_types: nightly/hooks/citrineos.sh list_two_certificate_types
   list_all_certificates: nightly/hooks/citrineos.sh list_all_certificates
+  install_v2g_root: nightly/hooks/citrineos.sh install_v2g_root
+  install_mo_root: nightly/hooks/citrineos.sh install_mo_root
+  list_v2g_root: nightly/hooks/citrineos.sh list_v2g_root
+  list_v2g_chain: nightly/hooks/citrineos.sh list_v2g_chain
+  list_mo_root: nightly/hooks/citrineos.sh list_mo_root
   delete_certificate: nightly/hooks/citrineos.sh delete_certificate
   report_customer: nightly/hooks/citrineos.sh report_customer
   clear_customer: nightly/hooks/citrineos.sh clear_customer

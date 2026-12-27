@@ -1674,6 +1674,9 @@ def silent_on_part(number: int = 0):
 
 
 CSMS_ROOT = "CSMSRootCertificate"
+V2G_ROOT = "V2GRootCertificate"
+MO_ROOT = "MORootCertificate"
+V2G_CHAIN = "V2GCertificateChain"
 OTHER_TOKEN = {"idToken": "SOMEBODY-ELSE", "type": "ISO14443"}
 CUSTOMER_HASH = {
     "hashAlgorithm": "SHA256",
@@ -1739,6 +1742,21 @@ V201_HOOK_CASES += [
         )),
         ("list_none_found", (
             listed(MANUFACTURER_ROOT), listed(), no_answer_after("status", "NotFound"),
+        )),
+        ("install_v2g_root", (
+            installed_as(MO_ROOT), empty_certificate(), no_answer_after("status", "Accepted"),
+        )),
+        ("install_mo_root", (
+            installed_as(V2G_ROOT), empty_certificate(), no_answer_after("status", "Accepted"),
+        )),
+        ("list_v2g_root", (
+            listed(V2G_CHAIN), listed(MO_ROOT), listed(), no_answer_after("status", "Accepted"),
+        )),
+        ("list_v2g_chain", (
+            listed(V2G_ROOT), listed(), no_answer_after("status", "Accepted"),
+        )),
+        ("list_mo_root", (
+            listed(V2G_ROOT), listed(), no_answer_after("status", "Accepted"),
         )),
         ("delete", (*DELETE_FAULTS, no_heartbeat_once_answered("DeleteCertificate"))),
         ("delete_failed", (*DELETE_FAULTS, no_answer_after("status", "Failed"))),
@@ -1938,6 +1956,11 @@ V201_OWN_CALLS += [
     ("v201.certificates.list_all", "GetInstalledCertificateIds", "list_all_certificates"),
     ("v201.certificates.list_none_found", "GetInstalledCertificateIds", "list_csms_root"),
     ("v201.certificates.delete", "GetInstalledCertificateIds", "list_manufacturer_root"),
+    ("v201.certificates.install_v2g_root", "InstallCertificate", "install_v2g_root"),
+    ("v201.certificates.install_mo_root", "InstallCertificate", "install_mo_root"),
+    ("v201.certificates.list_v2g_root", "GetInstalledCertificateIds", "list_v2g_root"),
+    ("v201.certificates.list_v2g_chain", "GetInstalledCertificateIds", "list_v2g_chain"),
+    ("v201.certificates.list_mo_root", "GetInstalledCertificateIds", "list_mo_root"),
     ("v201.certificates.delete_failed", "GetInstalledCertificateIds", "list_manufacturer_root"),
     ("v201.customer_data.reported", "CustomerInformation", "report_customer"),
     ("v201.customer_data.nothing_to_report", "CustomerInformation", "report_customer"),
@@ -2354,6 +2377,9 @@ OTHER_PARAM = {
     "clear-report": "report",
     "clear-report-id": "clear-report",
     "clear-report-certificate": "clear-report",
+    "v2g-root": "mo-root",
+    "mo-root": "v2g-root",
+    "v2g-chain": "v2g-root",
     "of-transaction": "no-transaction",
     "no-transaction": "of-transaction",
 }

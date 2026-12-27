@@ -228,6 +228,16 @@ hooks:
   # For 2.0.1 delete_certificate names hash data the station reports (docs/profile.md).
   install_csms_root: >-
     curl -fsS -X POST "https://csms.example.com/admin/install-root?cp=$OCPP_CP_ID&type=CSMSRootCertificate"
+  install_v2g_root: >-
+    curl -fsS -X POST "https://csms.example.com/admin/install-root?cp=$OCPP_CP_ID&type=V2GRootCertificate"
+  install_mo_root: >-
+    curl -fsS -X POST "https://csms.example.com/admin/install-root?cp=$OCPP_CP_ID&type=MORootCertificate"
+  list_v2g_root: >-
+    curl -fsS -X POST "https://csms.example.com/admin/installed-certificates?cp=$OCPP_CP_ID&type=V2GRootCertificate"
+  list_v2g_chain: >-
+    curl -fsS -X POST "https://csms.example.com/admin/installed-certificates?cp=$OCPP_CP_ID&type=V2GCertificateChain"
+  list_mo_root: >-
+    curl -fsS -X POST "https://csms.example.com/admin/installed-certificates?cp=$OCPP_CP_ID&type=MORootCertificate"
   list_csms_root: >-
     curl -fsS -X POST "https://csms.example.com/admin/installed-certificates?cp=$OCPP_CP_ID&type=CSMSRootCertificate"
   list_manufacturer_root: >-

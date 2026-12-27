@@ -227,6 +227,9 @@ _CERTIFICATE_HASH = {
 _V201_ROOTS = {
     "csms-root": "CSMSRootCertificate",
     "manufacturer-root": "ManufacturerRootCertificate",
+    "v2g-root": "V2GRootCertificate",
+    "mo-root": "MORootCertificate",
+    "v2g-chain": "V2GCertificateChain",
 }
 _V201_ALL_TYPES = (
     "V2GRootCertificate",
@@ -241,7 +244,7 @@ def _v201_listed(param: str, token: str) -> dict:
     if param == "every-type":
         return {}
     if param == "two-types":
-        return {"certificateType": list(_V201_ROOTS.values())}
+        return {"certificateType": [_V201_ROOTS["csms-root"], _V201_ROOTS["manufacturer-root"]]}
     return {"certificateType": [_V201_ROOTS[param]]}
 
 

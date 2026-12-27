@@ -283,6 +283,21 @@ case "$hook" in
   install_manufacturer_root)
     path=certificates/installCertificate
     body=$(install_certificate ManufacturerRootCertificate) ;;
+  install_v2g_root)
+    path=certificates/installCertificate
+    body=$(install_certificate V2GRootCertificate) ;;
+  install_mo_root)
+    path=certificates/installCertificate
+    body=$(install_certificate MORootCertificate) ;;
+  list_v2g_root)
+    path=certificates/getInstalledCertificateIds
+    body='{"certificateType":["V2GRootCertificate"]}' ;;
+  list_v2g_chain)
+    path=certificates/getInstalledCertificateIds
+    body='{"certificateType":["V2GCertificateChain"]}' ;;
+  list_mo_root)
+    path=certificates/getInstalledCertificateIds
+    body='{"certificateType":["MORootCertificate"]}' ;;
   list_csms_root)
     path=certificates/getInstalledCertificateIds
     body='{"certificateType":["CSMSRootCertificate"]}' ;;

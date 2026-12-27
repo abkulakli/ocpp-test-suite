@@ -724,7 +724,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 274
+    assert len(results) == 279
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]
@@ -861,6 +861,21 @@ MANUFACTURER_ROOT_TYPE = "ManufacturerRootCertificate"
         ),
         ("list_all_certificates", "certificates/getInstalledCertificateIds", {}),
         (
+            "list_v2g_root",
+            "certificates/getInstalledCertificateIds",
+            {"certificateType": ["V2GRootCertificate"]},
+        ),
+        (
+            "list_v2g_chain",
+            "certificates/getInstalledCertificateIds",
+            {"certificateType": ["V2GCertificateChain"]},
+        ),
+        (
+            "list_mo_root",
+            "certificates/getInstalledCertificateIds",
+            {"certificateType": ["MORootCertificate"]},
+        ),
+        (
             "delete_certificate",
             "certificates/deleteCertificate",
             {
@@ -918,6 +933,8 @@ def test_citrineos_customer_hooks_name_one_customer(fake_curl, hook, report, cle
     [
         ("install_csms_root", CSMS_ROOT_TYPE),
         ("install_manufacturer_root", MANUFACTURER_ROOT_TYPE),
+        ("install_v2g_root", "V2GRootCertificate"),
+        ("install_mo_root", "MORootCertificate"),
     ],
 )
 def test_citrineos_install_hooks_send_a_throwaway_root(fake_curl, tmp_path, hook, kind):
