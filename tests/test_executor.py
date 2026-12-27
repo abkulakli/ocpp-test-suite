@@ -1141,3 +1141,13 @@ async def test_hook_gets_the_captured_ids(tmp_path):
 
 async def test_hook_ids_are_empty_without_a_capture(tmp_path):
     assert await _hook_ids(tmp_path) == ["", "", ""]
+
+
+async def test_an_await_after_send_timeout_says_no_call_came_after_the_last_send():
+    result, _ = await run(boot(), Send("Heartbeat"), after_send(), behavior=CALL_ON_BOOT)
+    assert result.reason == "the CSMS did not call GetConfiguration after the last send within 0.3s"
+
+
+async def test_a_plain_await_timeout_keeps_its_message():
+    result, _ = await run(boot(), Send("Heartbeat"), Await("GetConfiguration", 0.3))
+    assert result.reason == "the CSMS did not call GetConfiguration within 0.3s"

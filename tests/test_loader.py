@@ -21,6 +21,7 @@ from ocpp_test_suite.model import (
     Sleep,
     Trigger,
 )
+from ocpp_test_suite.profile import FEATURES
 
 
 def scenario_yaml(
@@ -579,3 +580,23 @@ def test_after_send_must_be_a_boolean(tmp_path, value):
     with pytest.raises(ScenarioFileError) as info:
         load_scenarios(tmp_path, "v16")
     assert "steps[0] (await)" in info.value.message and "after_send" in info.value.message
+
+
+@pytest.mark.parametrize("name", ["features.ev_schedule", "features.", "features.total_cost.x"])
+def test_requires_rejects_an_unknown_feature_and_lists_the_known_ones(tmp_path, name):
+    path = write(tmp_path, "v16/a.yaml", scenario_yaml(extra=f'requires: ["{name}"]'))
+    with pytest.raises(ScenarioFileError) as info:
+        load_scenarios(tmp_path, "v16")
+    assert info.value.path == path
+    assert name in info.value.message
+    for known in FEATURES:
+        assert known in info.value.message
+
+
+def test_requires_accepts_every_known_feature_and_any_other_name(tmp_path):
+    names = [f"features.{name}" for name in FEATURES]
+    names += ["features", "hooks.no_such_hook", "id_tokens.nobody"]
+    listed = ", ".join(f'"{name}"' for name in names)
+    write(tmp_path, "v16/a.yaml", scenario_yaml(extra=f"requires: [{listed}]"))
+    (scenario,) = load_scenarios(tmp_path, "v16")
+    assert scenario.requires == tuple(names)
