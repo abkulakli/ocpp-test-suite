@@ -740,6 +740,38 @@ def test_citrineos_reservation_hooks_send_nothing_without_an_expiry_date(fake_cu
     assert done.returncode != 0 and args is None, args
 
 
+@pytest.mark.parametrize("broken", ["timedelta", "secrets"])
+@pytest.mark.parametrize(
+    "hook",
+    [
+        "set_station_max_profile", "set_default_profile", "replace_default_profile",
+        "set_default_profile_all", "set_recurring_profile", "set_transaction_profile",
+        "request_start_with_profile",
+    ],
+)  # fmt: skip
+def test_citrineos_profile_hooks_send_nothing_without_a_start_or_a_schedule_id(
+    fake_curl, tmp_path, hook, broken
+):
+    bin_dir = tmp_path / "no-python"
+    bin_dir.mkdir()
+    # Fails for one computation only: the recorder that stands in for curl uses python3 too.
+    python = bin_dir / "python3"
+    python.write_text(
+        f'#!/bin/sh\ncase "$*" in *{broken}*) exit 1 ;; esac\n'
+        f'exec {shlex.quote(sys.executable)} "$@"\n'
+    )
+    python.chmod(0o755)
+    path = f"{bin_dir}:{tmp_path / 'bin'}:{os.environ['PATH']}"
+    env = {**CIT_ENV, "PATH": path, "OCPP_CHARGING_PROFILE_ID": "55"}
+    done, args = fake_curl(CSMS["citrineos"][1], hook, env)
+    # A Relative schedule has no start date, so only the schedule id can stop those hooks.
+    relative = hook not in ("set_station_max_profile", "set_recurring_profile")
+    if broken == "timedelta" and relative:
+        assert done.returncode == 0 and args is not None, done.stderr
+    else:
+        assert done.returncode != 0 and args is None, args
+
+
 #: In two pieces, so that the guard against committed certificates does not match this file.
 CERTIFICATE_HEADER = "-----BEGIN " + "CERTIFICATE-----"
 FIRMWARE_HOOKS = (
