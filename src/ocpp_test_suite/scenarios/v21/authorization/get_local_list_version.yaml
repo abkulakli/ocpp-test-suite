@@ -9,7 +9,7 @@ steps:
   - include: _fragments/boot.yaml
   - set_reply: GetLocalListVersion
     reply:
-      versionNumber: 0
+      versionNumber: 1
   - trigger: get_local_list_version
   - await: GetLocalListVersion
     within: 30s

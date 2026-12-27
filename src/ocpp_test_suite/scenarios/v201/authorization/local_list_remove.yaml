@@ -1,0 +1,28 @@
+id: v201.authorization.local_list_remove
+title: The CSMS removes an entry from the local list
+ocpp: "2.0.1"
+spec_refs: [D01, D01.FR.01]
+summary: The CSMS sends SendLocalList of type Differential that names the valid token without token information, which deletes its entry, and answers a Heartbeat.
+tags: [authorization, remote, local_list]
+requires: [id_token.valid, hooks.send_local_list_remove]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the version first. The station has a list, at version 1.
+  - set_reply: GetLocalListVersion
+    reply:
+      versionNumber: 1
+  - set_reply: SendLocalList
+    reply:
+      status: Accepted
+  - trigger: send_local_list_remove
+  - await: SendLocalList
+    within: 30s
+    match:
+      updateType: Differential
+      localAuthorizationList:
+        - idToken:
+            idToken: "{{id_token.valid}}"
+            type: "{{profile.id_token_type}}"
+          idTokenInfo:
+            $empty: true
+  - send: Heartbeat

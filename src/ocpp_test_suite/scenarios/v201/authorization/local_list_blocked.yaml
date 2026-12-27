@@ -1,0 +1,38 @@
+id: v201.authorization.local_list_blocked
+title: A blocked token is on the local list as refused
+ocpp: "2.0.1"
+spec_refs: [D01, D01.FR.01]
+summary: The CSMS sends SendLocalList with an entry for the blocked token whose status is not Accepted, and answers Authorize for that token with Blocked.
+tags: [authorization, remote, local_list]
+requires: [id_token.blocked, hooks.send_local_list_blocked]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the version first. The station has a list, at version 1.
+  - set_reply: GetLocalListVersion
+    reply:
+      versionNumber: 1
+  - set_reply: SendLocalList
+    reply:
+      status: Accepted
+  - trigger: send_local_list_blocked
+  - await: SendLocalList
+    within: 30s
+    match:
+      localAuthorizationList:
+        - idToken:
+            idToken: "{{id_token.blocked}}"
+            type: "{{profile.id_token_type}}"
+          idTokenInfo:
+            status:
+              $any_of: [Blocked, Expired, Invalid, NoCredit, NotAllowedTypeEVSE, NotAtThisLocation, NotAtThisTime, Unknown]
+  # The station does not start on such an entry and asks the CSMS about the token.
+  - send: Authorize
+    payload:
+      idToken:
+        idToken: "{{id_token.blocked}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Blocked
+  - send: Heartbeat
