@@ -31,8 +31,8 @@ evse_id: 1
 # second_evse_id: 2
 # Optional, OCPP 2.0.1: name the optional parts your CSMS implements (docs/profile.md). The
 # scenarios that need a part you do not name are skipped. Packaged scenarios use
-# external_limits and contract_tokens; the other two are accepted, but no packaged scenario uses
-# them yet.
+# external_limits, ev_schedules and contract_tokens; total_cost is accepted, but no packaged
+# scenario uses it yet.
 # features: [external_limits, ev_schedules, contract_tokens, total_cost]
 
 # Registration status that counts as success. Keep Accepted for the full set.
@@ -84,7 +84,7 @@ hooks:
   reserve_now: >-
     curl -fsS -X POST "https://csms.example.com/admin/reserve?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&token=$OCPP_ID_TOKEN"
   get_composite_schedule: >-
-    curl -fsS "https://csms.example.com/admin/composite-schedule?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&duration=3600"
+    curl -fsS "https://csms.example.com/admin/composite-schedule?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&connector=$OCPP_CONNECTOR_ID&duration=3600"
   get_diagnostics: >-
     curl -fsS -X POST "https://csms.example.com/admin/get-diagnostics?cp=$OCPP_CP_ID"
   get_configuration_all: curl -fsS "https://csms.example.com/admin/get-configuration?cp=$OCPP_CP_ID"
@@ -121,7 +121,7 @@ hooks:
   set_default_profile: >-
     curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&purpose=TxDefaultProfile&id=$OCPP_CHARGING_PROFILE_ID"
   set_transaction_profile: >-
-    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&purpose=TxProfile&transaction=$OCPP_TRANSACTION_ID"
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&connector=$OCPP_CONNECTOR_ID&purpose=TxProfile&transaction=$OCPP_TRANSACTION_ID&id=$OCPP_CHARGING_PROFILE_ID"
   remote_start_with_profile: >-
     curl -fsS -X POST "https://csms.example.com/admin/remote-start?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&token=$OCPP_ID_TOKEN&profile=1"
   # Clears the profile set_default_profile set.

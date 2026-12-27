@@ -1,0 +1,117 @@
+id: v201.smart_charging.ev_schedule
+title: A vehicle states its needs and gets a charging schedule
+ocpp: "2.0.1"
+spec_refs: [K15, K15.FR.02, K15.FR.03, K15.FR.05, K15.FR.07, K01.FR.31, K01.FR.40, K01.FR.41]
+summary: The CSMS answers NotifyEVChargingNeeds with Accepted or Processing, sends a TxProfile for the transaction within 60 seconds and answers the schedule the vehicle returns.
+tags: [smart_charging, transaction]
+requires: [id_token.valid, features.ev_schedules]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - capture:
+      transaction_id: "{{uuid}}"
+  # A CSMS may ask for, set or clear profiles at any point of the session.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: NotifyEVChargingNeeds
+    payload:
+      evseId: "{{profile.evse_id}}"
+      chargingNeeds:
+        requestedEnergyTransfer: AC_three_phase
+        acChargingParameters:
+          energyAmount: 22000
+          evMinCurrent: 6
+          evMaxCurrent: 32
+          evMaxVoltage: 400
+    expect:
+      match:
+        status:
+          $any_of: [Accepted, Processing]
+  - await: SetChargingProfile
+    within: 60s
+    after_send: true
+    match:
+      evseId: "{{profile.evse_id}}"
+      chargingProfile:
+        $any_of:
+          - chargingProfilePurpose: TxProfile
+            chargingProfileKind: Relative
+            transactionId: "{{transaction_id}}"
+            chargingSchedule:
+              - startSchedule: {$empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+          - chargingProfilePurpose: TxProfile
+            chargingProfileKind: {$any_of: [Absolute, Recurring]}
+            transactionId: "{{transaction_id}}"
+            chargingSchedule:
+              - startSchedule: {$not_empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+  # The first schedule of the profile: the vehicle plans in its unit and, below, at its limit.
+  - capture:
+      charging_profile_id: $.chargingProfile.id
+      rate_unit: $.chargingProfile.chargingSchedule[0].chargingRateUnit
+      limit: $.chargingProfile.chargingSchedule[0].chargingSchedulePeriod[0].limit
+  - send: NotifyEVChargingSchedule
+    payload:
+      timeBase: "{{now}}"
+      evseId: "{{profile.evse_id}}"
+      chargingSchedule:
+        id: 1
+        chargingRateUnit: "{{rate_unit}}"
+        chargingSchedulePeriod:
+          - startPeriod: 0
+            limit: "{{limit}}"
+    expect:
+      match:
+        # The status says the message was processed; it does not approve the schedule.
+        status:
+          $any_of: [Accepted, Rejected]
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat

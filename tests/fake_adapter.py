@@ -147,6 +147,7 @@ _KNOWN_STATION_ACTIONS = {
         "NotifyCustomerInformation", "ReservationStatusUpdate",
         "LogStatusNotification", "SecurityEventNotification", "NotifyEvent",
         "ReportChargingProfiles", "NotifyChargingLimit", "ClearedChargingLimit",
+        "NotifyEVChargingNeeds", "NotifyEVChargingSchedule",
     },
 }  # fmt: skip
 
@@ -617,6 +618,7 @@ class FakeStation:
         #: Every frame ever emitted as (direction, text), whatever the log lag.
         self.emitted: list[tuple[str, str]] = []
         self.last_transaction_id: int | str | None = None
+        self.vehicle_limit: float = 0
 
     # -- time and log ---------------------------------------------------------------
 
@@ -744,6 +746,8 @@ class FakeStation:
             return {}
         if action == "DataTransfer":
             return {"status": "UnknownVendorId"}
+        if action in ("NotifyEVChargingNeeds", "NotifyEVChargingSchedule"):
+            return {"status": "Accepted"}
         return {}
 
     def _token_status(self, token: str) -> str:
@@ -803,6 +807,22 @@ class FakeStation:
         self._uid += 1
         return f"fake-{self._uid:04d}"
 
+    def after_answer(self, action: str, payload: dict) -> None:
+        """What the CSMS sends by itself once it has answered a station call: a profile for the
+        charging needs of a vehicle, and another one when the vehicle's schedule is above it."""
+        if action == "NotifyEVChargingNeeds":
+            self.send_vehicle_profile(payload["evseId"])
+        if action == "NotifyEVChargingSchedule":
+            periods = payload["chargingSchedule"]["chargingSchedulePeriod"]
+            if max(p["limit"] for p in periods) > self.vehicle_limit:
+                self.send_vehicle_profile(payload["evseId"])
+
+    def send_vehicle_profile(self, evse: int) -> None:
+        request = _v201_set_profile("TxProfile", {"evse_id": evse}, self.last_transaction_id)
+        periods = request["chargingProfile"]["chargingSchedule"][0]["chargingSchedulePeriod"]
+        self.vehicle_limit = periods[0]["limit"]
+        self._csms_calls("SetChargingProfile", request)
+
     def station_call(self, uid: str, action: str, payload: dict, text: str | None = None) -> None:
         """The station sends a CALL; the CSMS answers according to its behaviour."""
         self.emit("to_csms", text or encode_call(uid, action, payload))
@@ -822,6 +842,7 @@ class FakeStation:
             self.behavior.reply_delay_s,
             self._stamp_offset(action),
         )
+        self.after_answer(action, payload)
         if action == "StopTransaction":
             self.last_transaction_id = None
 

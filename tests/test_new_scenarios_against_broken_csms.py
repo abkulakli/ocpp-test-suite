@@ -67,7 +67,7 @@ def profile(**hooks: str) -> Profile:
             "master": MASTER,
         },
         second_evse_id=2,
-        features=("contract_tokens", "external_limits"),
+        features=("contract_tokens", "external_limits", "ev_schedules"),
         hooks=hooks,
         hooks_timeout=5,
         default_timeout=1,
@@ -158,7 +158,8 @@ def refuses_the_stop_after_a_reboot(action, payload, reply, seen):
 
 
 async def verdict(ocpp: str, scenario_id: str, behavior=None, prof: Profile | None = None):
-    scenario = SCENARIOS[ocpp][scenario_id]
+    # A call the CSMS never makes is noticed after a second, not after the scenario's own limit.
+    scenario = shrunk(SCENARIOS[ocpp][scenario_id], within=1)
     adapter = FakeAdapter(behavior or CsmsBehavior())
     return await run_scenario(scenario, adapter, spec(ocpp), prof or profile(), False, timing=FAST)
 
@@ -686,6 +687,100 @@ WIRE_CASES += [
             ),
         ),
     )
+]
+
+
+def vehicle_profiles(*answers: str):
+    """A CSMS that sends a profile only after the listed station messages, one entry for each
+    time it does: "NotifyEVChargingNeeds" alone means it ignores the second needs. "Started"
+    stands for the event that starts the transaction."""
+
+    async def script(station):
+        wanted = list(answers)
+
+        def after(action, payload):
+            if action == "TransactionEvent" and payload["eventType"] == "Started":
+                action = "Started"
+            if action in wanted:
+                wanted.remove(action)
+                station.send_vehicle_profile((payload.get("evse") or {}).get("id") or 1)
+
+        station.after_answer = after
+
+    return script
+
+
+def vehicle_profile(change, send: int = 1):
+    """A CSMS whose ``send``-th SetChargingProfile is changed in place by ``change``."""
+
+    async def script(station):
+        correct = station._csms_calls
+        sent = []
+
+        def calls(called, payload):
+            if called == "SetChargingProfile":
+                sent.append(called)
+                if len(sent) == send:
+                    payload = copy.deepcopy(payload)
+                    change(payload, payload["chargingProfile"])
+            correct(called, payload)
+
+        station._csms_calls = calls
+
+    return script
+
+
+def needs_answered(status: str, when=lambda p: True):
+    return broken("NotifyEVChargingNeeds", lambda r: {"status": status}, when)
+
+
+def lower_needs(payload) -> bool:
+    return payload["chargingNeeds"]["acChargingParameters"]["evMaxCurrent"] < 32
+
+
+def wrong_vehicle_profile(send: int = 1):
+    return (
+        vehicle_profile(lambda p, profile: p.update(evseId=2), send),
+        vehicle_profile(
+            lambda p, profile: profile.update(chargingProfilePurpose="TxDefaultProfile"), send
+        ),
+        vehicle_profile(lambda p, profile: profile.update(transactionId="tx-other"), send),
+        vehicle_profile(lambda p, profile: profile.pop("transactionId"), send),
+        vehicle_profile(lambda p, profile: profile.update(chargingProfileKind="Absolute"), send),
+        vehicle_profile(
+            lambda p, profile: profile["chargingSchedule"][0].update(
+                chargingSchedulePeriod=LATE_PERIOD
+            ),
+            send,
+        ),
+    )
+
+
+WIRE_CASES += [
+    ("2.0.1", f"v201.smart_charging.{name}", csms, "fail")
+    for name, cases in (
+        ("ev_schedule", (
+            vehicle_profiles(),
+            vehicle_profiles("Started"),
+            needs_answered("Rejected"),
+            broken("NotifyEVChargingNeeds", lambda r: None),
+            broken("NotifyEVChargingSchedule", lambda r: None),
+            *wrong_vehicle_profile(),
+        )),
+        ("ev_schedule_over_limit", (
+            vehicle_profiles("Started", "NotifyEVChargingSchedule"),
+            vehicle_profiles("NotifyEVChargingNeeds"),
+            broken("NotifyEVChargingSchedule", lambda r: None),
+            *wrong_vehicle_profile(send=2),
+        )),
+        ("ev_renegotiates", (
+            vehicle_profiles("Started"),
+            vehicle_profiles("NotifyEVChargingNeeds"),
+            needs_answered("Rejected", lower_needs),
+            *wrong_vehicle_profile(send=2),
+        )),
+    )
+    for csms in cases
 ]
 
 
@@ -2649,6 +2744,101 @@ V201_OWN_CALLS += [
         "get_charging_profiles_by_source",
     )
 ]
+
+
+V201_HOOK_CASES += [
+    (f"v201.smart_charging.{name}", case)
+    for name, cases in (
+        ("csms_renegotiates", (
+            broken("NotifyEVChargingSchedule", lambda r: None),
+            *wrong_vehicle_profile(send=2),
+        )),
+        ("csms_renegotiates_needs", (
+            needs_answered("Rejected", lower_needs),
+            *wrong_vehicle_profile(send=2),
+            *wrong_vehicle_profile(send=3),
+        )),
+    )
+    for case in cases
+]
+
+
+@pytest.mark.parametrize("sends", [(), ("Started",)])
+@pytest.mark.parametrize("name", ["csms_renegotiates", "csms_renegotiates_needs"])
+async def test_a_profile_only_at_the_start_does_not_answer_the_needs(name, sends, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][f"v201.smart_charging.{name}"], within=1)
+    hooks = fake_hooks(scenario, "v201", tmp_path)
+    adapter = FakeAdapter(vehicle_profiles(*sends), queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "fail"
+    assert "did not call SetChargingProfile" in result.reason
+
+
+async def test_the_profile_of_the_hook_does_not_answer_the_second_needs(tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"]["v201.smart_charging.csms_renegotiates_needs"], within=1)
+    hooks = fake_hooks(scenario, "v201", tmp_path)
+    csms = vehicle_profiles("NotifyEVChargingNeeds")
+    result = await run_scenario(
+        scenario, FakeAdapter(csms, queue_dir=tmp_path), spec("2.0.1"), profile(**hooks), False,
+        timing=FAST,
+    )
+    assert result.status == "fail"
+    assert "did not call SetChargingProfile after the last send" in result.reason
+
+
+@pytest.mark.parametrize("name", ["csms_renegotiates", "csms_renegotiates_needs"])
+async def test_the_vehicle_profile_does_not_count_for_the_csms_renegotiation(name, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][f"v201.smart_charging.{name}"], within=1)
+    prof = profile(set_transaction_profile="true")
+    adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail"
+    assert "did not call SetChargingProfile" in result.reason
+
+
+async def test_the_hook_of_a_csms_renegotiation_gets_the_id_of_the_vehicle_profile(tmp_path):
+    scenario = SCENARIOS["2.0.1"]["v201.smart_charging.csms_renegotiates"]
+    hooks = fake_hooks(scenario, "v201", tmp_path)
+    adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "pass", result.reason
+    queued = [json.loads(line) for line in (tmp_path / "CP1.jsonl").read_text().splitlines()]
+    sent = [
+        json.loads(text)[3]["chargingProfile"]["id"]
+        for station in adapter.stations.values()
+        for direction, text in station.emitted
+        if direction == "from_csms" and '"SetChargingProfile"' in text
+    ]
+    assert [int(queued[0]["charging_profile_id"]), sent[1]] == [sent[0], sent[0]]
+
+
+@pytest.mark.parametrize("status", ["Accepted", "Processing"])
+async def test_a_csms_may_send_the_vehicle_profile_before_it_answers(status):
+    async def script(station):
+        station.after_answer = lambda action, payload: None
+        correct = station.default_reply
+
+        def reply_for(called, payload):
+            if called != "NotifyEVChargingNeeds":
+                return correct(called, payload)
+            station.send_vehicle_profile(payload["evseId"])
+            return {"status": status}
+
+        station.reply_for = reply_for
+
+    result = await verdict("2.0.1", "v201.smart_charging.ev_renegotiates", script)
+    assert result.status == "pass", result.reason
+
+
+@pytest.mark.parametrize("name", ["ev_schedule", "ev_schedule_over_limit"])
+async def test_a_csms_may_reject_the_vehicle_schedule_it_has_read(name):
+    csms = broken("NotifyEVChargingSchedule", lambda r: {"status": "Rejected"})
+    result = await verdict("2.0.1", f"v201.smart_charging.{name}", csms)
+    assert result.status == "pass", result.reason
 
 
 def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:

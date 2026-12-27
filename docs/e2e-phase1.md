@@ -121,7 +121,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-152 of 153 pass with each adapter and 1 is a deviation. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 153 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 351.6 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 258.1 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile. `v201.authorization.contract_refused` and `v201.authorization.group_token_stops` check more since those runs; both ran again with both adapters and pass. The table has 163 rows; 153 are from those two full runs. The 10 `v201.smart_charging.` rows are from later runs: with `ocpp-cp-simulator` they ran twice in a row under one charge point id and passed both times, and with `simitnow` on 2026-12-27 all 10 passed. The rows for reading profiles, the start with a profile, the composite schedules and the external limits were added later and ran with `ocpp-cp-simulator` only.
+152 of 153 pass with each adapter and 1 is a deviation. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 153 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 351.6 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 258.1 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile. `v201.authorization.contract_refused` and `v201.authorization.group_token_stops` check more since those runs; both ran again with both adapters and pass. The table has 163 rows; 153 are from those two full runs. The 10 `v201.smart_charging.` rows are from later runs: with `ocpp-cp-simulator` they ran twice in a row under one charge point id and passed both times, and with `simitnow` on 2026-12-27 all 10 passed. The rows for reading profiles, the start with a profile, the composite schedules, the external limits and the vehicle schedules were added later and ran with `ocpp-cp-simulator` only.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -256,8 +256,13 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.smart_charging.cleared_by_id` | set_default_profile, clear_charging_profile | pass |  |
 | `v201.smart_charging.composite_schedule` | get_composite_schedule | pass |  |
 | `v201.smart_charging.composite_schedule_station` | get_composite_schedule_station | pass |  |
+| `v201.smart_charging.csms_renegotiates` | set_transaction_profile | pass |  |
+| `v201.smart_charging.csms_renegotiates_needs` | set_transaction_profile | pass |  |
 | `v201.smart_charging.default_profile` | set_default_profile | pass |  |
 | `v201.smart_charging.default_profile_all` | set_default_profile_all | pass |  |
+| `v201.smart_charging.ev_renegotiates` | - | pass |  |
+| `v201.smart_charging.ev_schedule` | - | pass |  |
+| `v201.smart_charging.ev_schedule_over_limit` | - | pass |  |
 | `v201.smart_charging.external_limit` | - | pass |  |
 | `v201.smart_charging.external_limit_reported` | get_charging_profiles_by_source | pass |  |
 | `v201.smart_charging.external_limit_transaction` | - | pass |  |

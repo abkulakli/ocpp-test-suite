@@ -49,7 +49,7 @@ Four more names are optional. A scenario that requires one of them is skipped wh
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 174 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 179 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
 
 ## Optional features
 
@@ -59,12 +59,12 @@ OCPP 2.0.1 lets a CSMS leave some parts out. `features` names the ones yours has
 features: [ev_schedules, total_cost]
 ```
 
-- `external_limits`: the CSMS takes NotifyChargingLimit and ClearedChargingLimit from the station. In the three `v201.smart_charging.external_limit` scenarios the station reports a limit of 10 A from the limit source `EMS` for `evse_id`, with `isGridCritical` `false` and a schedule of one period, and later that the limit is lifted. Your CSMS has to answer each of the two messages within `default_timeout` seconds; the answers carry no fields. It may ask for the profiles, set one or clear one on its own, and the station accepts that. `external_limit_transaction` does this while a transaction runs and sends a TransactionEvent with `triggerReason` `ChargingRateChanged` after each. `external_limit_reported` also runs the hook `get_charging_profiles_by_source` while the limit is in place, and the station reports the limit as a `ChargingStationExternalConstraints` profile.
-- `ev_schedules`: the CSMS answers NotifyEVChargingNeeds by sending a SetChargingProfile, and takes NotifyEVChargingSchedule.
+- `external_limits`: the CSMS takes NotifyChargingLimit and ClearedChargingLimit from the station. In the three `v201.smart_charging.external_limit` scenarios the station reports a limit of 10 A from the limit source `EMS` for `evse_id`, with `isGridCritical` `false` and a schedule of one period, and later that the limit is lifted. Your CSMS has to answer each of the two messages within `default_timeout` seconds; the answers carry no fields. It may ask for the profiles, set one or clear one on its own, and the station accepts that. `external_limit_transaction` does this while a transaction runs, needs `id_tokens.valid` and sends a TransactionEvent with `triggerReason` `ChargingRateChanged` after each. `external_limit_reported` also runs the hook `get_charging_profiles_by_source` while the limit is in place, and the station reports the limit as a `ChargingStationExternalConstraints` profile.
+- `ev_schedules`: the CSMS answers NotifyEVChargingNeeds by sending a SetChargingProfile, and takes NotifyEVChargingSchedule. See [vehicle schedules](#vehicle-schedules).
 - `contract_tokens`: the CSMS checks contract certificates that are sent with Authorize. `v201.authorization.contract_refused` sends an invented eMAID, `DE-ABC-C12345678-8`, with invented certificate hash data whose responder host names end in `.invalid`. A CSMS may try to reach them. It has 30 seconds to answer with a token status other than `Accepted`.
 - `total_cost`: the CSMS returns `totalCost` in its answer to the event that ends a transaction.
 
-Of these four, the packaged scenarios use `external_limits` and `contract_tokens`. The other two are accepted, but no packaged scenario uses them yet.
+Of these four, the packaged scenarios use `external_limits`, `ev_schedules` and `contract_tokens`. `total_cost` is accepted, but no packaged scenario uses it yet.
 
 A name that is not on this list is a setup error. The same holds for an unknown `features.<name>` in the `requires` list of a scenario.
 
@@ -265,7 +265,7 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `set_default_profile_all` | SetChargingProfile with `evseId` 0 and a `TxDefaultProfile` | `smart_charging.default_profile_all` |
 | `set_station_max_profile` | SetChargingProfile with `evseId` 0 and a `ChargingStationMaxProfile` whose `chargingProfileKind` is `Absolute` or `Recurring` | `smart_charging.station_maximum` |
 | `set_recurring_profile` | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` or 0 and a `TxDefaultProfile` of kind `Recurring`, with a `recurrencyKind` of `Daily` or `Weekly` | `smart_charging.recurring_profile` |
-| `set_transaction_profile` (name also used by OCPP 1.6) | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxProfile` whose `transactionId` is `OCPP_TRANSACTION_ID` | `smart_charging.transaction_profile`, `smart_charging.profile_refused` |
+| `set_transaction_profile` (name also used by OCPP 1.6) | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxProfile` whose `transactionId` is `OCPP_TRANSACTION_ID` | `smart_charging.transaction_profile`, `smart_charging.profile_refused`, `smart_charging.csms_renegotiates`, `smart_charging.csms_renegotiates_needs` |
 | `clear_charging_profile` (name also used by OCPP 1.6) | ClearChargingProfile with `chargingProfileId` set to `OCPP_CHARGING_PROFILE_ID`; a `chargingProfileCriteria` next to it is not needed | `smart_charging.cleared_by_id` |
 | `clear_charging_profile_criteria` | ClearChargingProfile with no `chargingProfileId`, and `chargingProfileCriteria` that names `chargingProfilePurpose` `TxDefaultProfile` and a `stackLevel`; an `evseId` is up to you | `smart_charging.cleared_by_criteria`, `smart_charging.nothing_to_clear` |
 | `get_charging_profiles_station` | GetChargingProfiles with `evseId` 0 whose `chargingProfile` names `chargingProfilePurpose` `ChargingStationMaxProfile` and no `chargingProfileId`, `stackLevel` or `chargingLimitSource` | `smart_charging.profiles_of_station` |
@@ -306,7 +306,7 @@ A reservation hook uses `OCPP_RESERVATION_ID` when it is set, and a new id when 
 
 ### Charging profiles in OCPP 2.0.1
 
-The `v201.smart_charging.` scenarios cover use cases K01, K05 and K08 to K10. The simulator accepts or refuses a profile as the scenario tells it and charges nothing differently, so the limits in a profile are yours to choose. Every profile a hook sends must meet these:
+The `v201.smart_charging.` scenarios cover use cases K01, K05 and K08 to K17. The simulator accepts or refuses a profile as the scenario tells it and charges nothing differently, so the limits in a profile are yours to choose. Every profile a hook sends must meet these:
 
 - Each schedule has a period with `startPeriod` 0.
 - A profile of kind `Absolute` or `Recurring` has a `startSchedule`. A `Relative` one has none.
@@ -329,6 +329,29 @@ The `get_charging_profiles_` hooks have your CSMS ask what is installed. The sta
 `clear_charging_profile_criteria` and `clear_charging_profile` must send their request even when your CSMS has no profile on record for the station.
 
 After a profile is set or cleared, a CSMS may ask the station for its profiles with GetChargingProfiles; the station answers `NoProfiles`, and a CSMS that does not ask passes too. It may also send ClearChargingProfile before it sets a profile; the station accepts that.
+
+### Vehicle schedules
+
+The five scenarios that need `features.ev_schedules` follow use cases K15 to K17. Each also needs `id_tokens.valid`. The station starts a transaction with that token and then sends NotifyEVChargingNeeds for `evse_id`: `requestedEnergyTransfer` `AC_three_phase`, and `acChargingParameters` with `energyAmount` 22000, `evMinCurrent` 6, `evMaxCurrent` 32 and `evMaxVoltage` 400. It sends no `departureTime` and no `maxScheduleTuples`.
+
+Your CSMS then has to:
+
+1. Answer `Accepted` or `Processing` within `default_timeout` seconds.
+2. Send SetChargingProfile within 60 seconds, before or after that answer: `evseId` `evse_id` and a `TxProfile` that names the transaction and meets the [charging profiles](#charging-profiles-in-ocpp-201) rules. It may hold up to three schedules. A profile sent before the station's message does not count.
+
+The station accepts every profile, answers `NoProfiles` to GetChargingProfiles and accepts ClearChargingProfile. What it does next depends on the scenario. It takes the unit and the first limit from the first schedule of your profile.
+
+| Scenario (`v201.smart_charging.`) | The station | Your CSMS |
+| --- | --- | --- |
+| `ev_schedule` | sends NotifyEVChargingSchedule with one period at your first limit | answers `Accepted` or `Rejected` |
+| `ev_schedule_over_limit` | sends NotifyEVChargingSchedule with one period at a limit of 1000000 | answers `Accepted` or `Rejected`, and sends another `TxProfile` within 60 seconds |
+| `ev_renegotiates` | sends NotifyEVChargingNeeds again, with `energyAmount` 8000 and `evMaxCurrent` 16 | answers `Accepted` or `Processing`, and sends another `TxProfile` within 60 seconds |
+| `csms_renegotiates` | waits for the hook `set_transaction_profile`, then sends the vehicle's schedule at the first limit of that profile | sends the `TxProfile` within 30 seconds of the hook, and answers `Accepted` or `Rejected` |
+| `csms_renegotiates_needs` | waits for the same hook, then sends NotifyEVChargingNeeds with `energyAmount` 8000 and `evMaxCurrent` 8 | sends the hook's `TxProfile`, answers the needs with `Accepted` or `Processing` and sends one more `TxProfile` within 60 seconds |
+
+The status of a NotifyEVChargingSchedule answer says that the message was processed, so both values pass.
+
+In the last two scenarios `OCPP_CHARGING_PROFILE_ID` holds the id of the profile your CSMS sent for the vehicle. `set_transaction_profile` should use it, so that its profile replaces that one. Under another id it needs a stack level of its own, because two `TxProfile`s of one transaction may not share a stack level (K01.FR.39).
 
 ### Certificates and signed firmware
 

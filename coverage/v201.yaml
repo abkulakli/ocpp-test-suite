@@ -952,20 +952,20 @@ requirements:
   "K14.FR.04": {status: planned}
   "K14.FR.05": {status: planned}
   "K14.FR.06": {status: planned}
-  "K15": {status: planned}
+  "K15": {}
   "K15.FR.01": {status: planned}
-  "K15.FR.02": {status: planned}
-  "K15.FR.03": {status: planned}
+  "K15.FR.02": {}
+  "K15.FR.03": {}
   "K15.FR.04": {status: planned}
-  "K15.FR.05": {status: planned}
+  "K15.FR.05": {}
   "K15.FR.06": {status: planned}
-  "K15.FR.07": {status: planned}
+  "K15.FR.07": {}
   "K15.FR.08": {status: planned}
   "K15.FR.09": {status: planned}
   "K15.FR.10": {status: planned}
   "K15.FR.11": {status: planned}
   "K15.FR.12": {status: planned}
-  "K15.FR.13": {status: planned}
+  "K15.FR.13": {}
   "K15.FR.14": {status: planned}
   "K15.FR.15": {status: planned}
   "K15.FR.16": {status: planned}
@@ -973,7 +973,7 @@ requirements:
   "K15.FR.18": {status: planned}
   "K15.FR.19": {status: planned}
   "K15.FR.22": {status: planned}
-  "K16": {status: planned}
+  "K16": {}
   "K16.FR.01": {status: planned}
   "K16.FR.02": {status: planned}
   "K16.FR.03": {status: planned}
@@ -985,16 +985,16 @@ requirements:
   "K16.FR.09": {status: planned}
   "K16.FR.10": {status: planned}
   "K16.FR.11": {status: planned}
-  "K16.FR.12": {status: planned}
+  "K16.FR.12": {}
   "K16.FR.13": {status: planned}
-  "K17": {status: planned}
+  "K17": {}
   "K17.FR.01": {status: planned}
-  "K17.FR.02": {status: planned}
-  "K17.FR.03": {status: planned}
+  "K17.FR.02": {}
+  "K17.FR.03": {}
   "K17.FR.04": {status: planned}
-  "K17.FR.05": {status: planned}
+  "K17.FR.05": {}
   "K17.FR.06": {status: planned}
-  "K17.FR.07": {status: planned}
+  "K17.FR.07": {}
   "K17.FR.08": {status: planned}
   "K17.FR.09": {status: planned}
   "K17.FR.10": {status: planned}

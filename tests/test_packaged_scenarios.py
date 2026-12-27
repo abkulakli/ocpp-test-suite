@@ -538,6 +538,11 @@ V201_SCHEDULE_BATCH = [
     "v201.smart_charging.external_limit",
     "v201.smart_charging.external_limit_transaction",
     "v201.smart_charging.external_limit_reported",
+    "v201.smart_charging.ev_schedule",
+    "v201.smart_charging.ev_schedule_over_limit",
+    "v201.smart_charging.ev_renegotiates",
+    "v201.smart_charging.csms_renegotiates",
+    "v201.smart_charging.csms_renegotiates_needs",
 ]
 
 V201_IDS = {
@@ -687,6 +692,7 @@ PROFILE_KEYS_V201 = (
     {f"id_token.{name}" for name in ID_TOKENS_V201}
     | {f"hooks.{n}" for n in V201_HOOKS | V201_ONLY_HOOKS}
     | {"second_evse_id", "features.contract_tokens", "features.external_limits"}
+    | {"features.ev_schedules"}
 )
 
 #: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
@@ -825,7 +831,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 174
+    assert len(ids) == len(set(ids)) == 179
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
@@ -904,7 +910,7 @@ def test_v201_a_scenario_that_sets_a_profile_accepts_a_clear_before_the_hook(v20
             if isinstance(step, SetReply) and step.action == "ClearChargingProfile"
         ]
         assert replies == [{"status": "Accepted"}], s.id
-    assert checked == 9
+    assert checked == 11
 
 
 def test_v201_the_second_send_of_a_replaced_profile_has_its_own_hook(v201):
