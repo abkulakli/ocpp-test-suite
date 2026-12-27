@@ -136,3 +136,4 @@ hooks:
   get_display_messages_by_priority: nightly/hooks/citrineos.sh get_display_messages_by_priority
   get_display_messages_by_state: nightly/hooks/citrineos.sh get_display_messages_by_state
   clear_display_message: nightly/hooks/citrineos.sh clear_display_message
+  cost_updated: nightly/hooks/citrineos.sh cost_updated

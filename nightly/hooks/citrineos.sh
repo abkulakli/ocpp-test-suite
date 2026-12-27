@@ -602,6 +602,10 @@ case "$hook" in
     path=configuration/clearDisplayMessage
     number=${OCPP_DISPLAY_MESSAGE_ID:?no display message id}
     body=$(printf '{"id":%s}' "$number") ;;
+  cost_updated)
+    path=transactions/costUpdated
+    running=${OCPP_TRANSACTION_ID:?no transaction is running}
+    body=$(printf '{"totalCost":4.5,"transactionId":"%s"}' "$running") ;;
   *)
     echo "citrineos.sh: unknown hook '$hook'" >&2
     exit 2 ;;

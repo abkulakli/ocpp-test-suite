@@ -123,6 +123,8 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 198 of 200 pass with each adapter and 2 are deviations. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 200 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 467.1 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 323.3 seconds. The two `csms_renegotiates` scenarios ran last, on their own, because one of them is a deviation that leaves its transaction open. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile.
 
+The `v201.display.` and `v201.cost.` scenarios, 18 in all, were added after those runs. They ran on `ocpp-cp-simulator` only, on 2026-12-27, and all of them passed. The rig sets no tariff in CitrineOS, so the `totalCost` it returns in `v201.cost.final_total` is 0.
+
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
 | `v201.authorization.authorize_blocked` | - | pass |  |
@@ -169,6 +171,8 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.certificates.list_v2g_chain` | list_v2g_chain | pass |  |
 | `v201.certificates.list_v2g_root` | list_v2g_root | pass |  |
 | `v201.connection.reconnect_reboot` | - | pass |  |
+| `v201.cost.final_total` | - | pass |  |
+| `v201.cost.running_total` | cost_updated | pass |  |
 | `v201.customer_data.by_certificate` | clear_and_report_customer_certificate | pass |  |
 | `v201.customer_data.by_identifier` | clear_and_report_customer_id | pass |  |
 | `v201.customer_data.cleared_and_reported` | clear_and_report_customer | pass |  |

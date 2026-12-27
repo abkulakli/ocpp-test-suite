@@ -177,6 +177,7 @@ HOOKS = {
         "get_display_messages_by_priority": ("GetDisplayMessages", "messages-priority"),
         "get_display_messages_by_state": ("GetDisplayMessages", "messages-state"),
         "clear_display_message": ("ClearDisplayMessage", "message-id"),
+        "cost_updated": ("CostUpdated", "running"),
     },
 }
 
@@ -184,7 +185,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 216, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 218, "v21": 35}
 
 
 @dataclass

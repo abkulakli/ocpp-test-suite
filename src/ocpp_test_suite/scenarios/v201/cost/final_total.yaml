@@ -1,0 +1,64 @@
+id: v201.cost.final_total
+title: The CSMS gives the total cost when the transaction ends
+ocpp: "2.0.1"
+spec_refs: [I03, I03.FR.02]
+summary: The CSMS answers the event that ends a metered transaction with a totalCost.
+tags: [cost, transaction]
+requires: [id_token.valid, features.total_cost]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may also send the running cost by itself.
+  - set_reply: CostUpdated
+    reply: {}
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - {value: 1000, context: Transaction.Begin, measurand: Energy.Active.Import.Register, unitOfMeasure: {unit: Wh}}
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - {value: 11000, context: Transaction.End, measurand: Energy.Active.Import.Register, unitOfMeasure: {unit: Wh}}
+    expect:
+      match:
+        totalCost: {$not_empty: true}
+        idTokenInfo:
+          status: Accepted
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat

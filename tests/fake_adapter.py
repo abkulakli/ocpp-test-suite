@@ -442,7 +442,8 @@ def _v201_display(action: str, param: str, cmd: dict, tx) -> dict:
     if action == "ClearDisplayMessage":
         return {"id": number + 1000 if param == "other-message-id" else number}
     if action == "CostUpdated":
-        return {"totalCost": 4.5, "transactionId": "other" if param == "other-transaction" else tx}
+        running = "other" if param == "other-transaction" else str(tx or "unknown")
+        return {"totalCost": 4.5, "transactionId": running}
     if action == "GetDisplayMessages":
         request: dict = {"requestId": 61}
         if param == "messages-id":

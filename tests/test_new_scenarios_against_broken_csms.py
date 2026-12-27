@@ -67,7 +67,7 @@ def profile(**hooks: str) -> Profile:
             "master": MASTER,
         },
         second_evse_id=2,
-        features=("contract_tokens", "external_limits", "ev_schedules"),
+        features=("contract_tokens", "external_limits", "ev_schedules", "total_cost"),
         hooks=hooks,
         hooks_timeout=5,
         default_timeout=1,
@@ -3682,6 +3682,48 @@ async def test_the_station_reports_the_message_the_csms_set(name, tmp_path):
     assert infos[0]["id"] == 4711
     ids = [info["id"] for info in infos]
     assert len(ids) == len(set(ids))
+
+
+def of_event(kind: str):
+    return lambda payload: payload["eventType"] == kind
+
+
+V201_HOOK_CASES += [
+    ("v201.cost.running_total", case)
+    for case in (
+        request_changed("CostUpdated", transactionId="other"),
+        heartbeat_lost_after("CostUpdated"),
+        broken("TransactionEvent", lambda r: None, of_event("Updated")),
+        broken("TransactionEvent", lambda r: None, of_event("Ended")),
+    )
+]
+
+V201_OWN_CALLS += [("v201.cost.running_total", "CostUpdated", "cost_updated")]
+
+
+def without_total_cost(reply):
+    return {k: v for k, v in reply.items() if k != "totalCost"}
+
+
+WIRE_CASES += [
+    ("2.0.1", "v201.cost.final_total", csms, "fail")
+    for csms in (
+        broken("TransactionEvent", without_total_cost, of_event("Ended")),
+        broken("TransactionEvent", lambda r: None, of_event("Ended")),
+        broken("TransactionEvent", lambda r: {**r, "idTokenInfo": {"status": "Invalid"}},
+               of_event("Ended")),
+    )
+]
+
+
+async def test_a_free_transaction_has_a_total_cost_of_zero():
+    csms = broken("TransactionEvent", lambda r: {**r, "totalCost": 0}, of_event("Ended"))
+    result = await verdict("2.0.1", "v201.cost.final_total", csms)
+    assert result.status == "pass", result.reason
+
+
+def test_the_final_total_needs_the_feature():
+    assert "features.total_cost" in SCENARIOS["2.0.1"]["v201.cost.final_total"].requires
 
 
 def asks_for_the_messages_after_each_change():
