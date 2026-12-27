@@ -6,9 +6,9 @@
 #   nightly/hooks/citrineos.sh <hook name>
 #
 # Inputs from ocpp-test: OCPP_CP_ID, OCPP_EVSE_ID, OCPP_CONNECTOR_ID, OCPP_ID_TOKEN,
-# OCPP_TRANSACTION_ID. Optional input from you: CITRINEOS_API (default http://127.0.0.1:18080)
-# and CITRINEOS_OCPP, the OCPP version whose REST routes are called: 2.0.1 (default) or 2.1.
-# The 2.1 profile sets it on every hook.
+# OCPP_TRANSACTION_ID, OCPP_RESERVATION_ID. Optional input from you: CITRINEOS_API (default
+# http://127.0.0.1:18080) and CITRINEOS_OCPP, the OCPP version whose REST routes are called: 2.0.1
+# (default) or 2.1. The 2.1 profile sets it on every hook.
 #
 # CitrineOS answers "sent" as soon as it has written the call to the station's socket, not when
 # the station replied, so this script returns at that point; the suite then waits for the call
@@ -64,6 +64,47 @@ kind, cert = sys.argv[1:3]
 print(json.dumps({"certificateType": kind, "certificate": open(cert).read()}))
 PY
 )
+
+# A token as the JSON object the requests carry.
+id_token() {
+  printf '{"idToken":"%s","type":"ISO14443"}' "$1"
+}
+
+# The group of the valid and the sibling token, as nightly/citrineos/seed.sh adds it.
+group_token='{"idToken":"C0DE0001","type":"Central"}'
+
+# A SendLocalList request. The arguments are the update type and, unless the list is to be left
+# out, its entries. The version number is the clock, so it grows from one request to the next.
+local_list() {
+  sleep 1 # two requests in the same second would get the same number, which CitrineOS refuses
+  if [ -n "${2:-}" ]; then
+    printf '{"versionNumber":%s,"updateType":"%s","localAuthorizationList":[%s]}' "$(date +%s)" "$1" "$2"
+  else
+    printf '{"versionNumber":%s,"updateType":"%s"}' "$(date +%s)" "$1"
+  fi
+}
+
+# A list entry: the token, its status and, with a third argument, the group.
+list_entry() {
+  printf '{"idToken":%s,"idTokenInfo":{"status":"%s"%s}}' "$(id_token "$1")" "$2" \
+    "${3:+,\"groupIdToken\":$group_token}"
+}
+
+# The time this many seconds from now, in UTC. date(1) has no portable way to say it.
+seconds_ahead() {
+  python3 -I -c 'import sys
+from datetime import datetime, timedelta, timezone
+when = datetime.now(timezone.utc) + timedelta(seconds=int(sys.argv[1]))
+print(when.strftime("%Y-%m-%dT%H:%M:%S.000Z"))' "$1"
+}
+
+# A ReserveNow request for the valid token. The arguments are the seconds until it expires and
+# further JSON members, each with its leading comma.
+reserve() {
+  printf '{"id":%s,"expiryDateTime":"%s","idToken":%s%s}' "${OCPP_RESERVATION_ID:-$(date +%s)}" \
+    "$(seconds_ahead "$1")" \
+    "$(id_token "${OCPP_ID_TOKEN:?no id token}")" "${2:-}"
+}
 
 # A CustomerInformation request. The arguments are the report flag, the clear flag and the JSON
 # member that names the customer.
@@ -254,6 +295,48 @@ case "$hook" in
     name_hash=$(printf '12345678%.0s' 1 2 3 4 5 6 7 8 9 10 11 12)
     key_hash=$(printf '98765432%.0s' 1 2 3 4 5 6 7 8 9 10 11 12)
     body=$(printf '{"certificateHashData":{"hashAlgorithm":"SHA384","issuerNameHash":"%s","issuerKeyHash":"%s","serialNumber":"1001"}}' "$name_hash" "$key_hash") ;;
+  send_local_list_full)
+    path=evdriver/sendLocalList
+    entry=$(list_entry "${OCPP_ID_TOKEN:?no id token}" Accepted)
+    body=$(local_list Full "$entry") ;;
+  send_local_list_differential)
+    path=evdriver/sendLocalList
+    entry=$(list_entry "${OCPP_ID_TOKEN:?no id token}" Accepted)
+    body=$(local_list Differential "$entry") ;;
+  send_local_list_remove)
+    path=evdriver/sendLocalList
+    entry=$(printf '{"idToken":%s}' "$(id_token "${OCPP_ID_TOKEN:?no id token}")")
+    body=$(local_list Differential "$entry") ;;
+  send_local_list_empty)
+    path=evdriver/sendLocalList
+    body=$(local_list Full) ;;
+  send_local_list_group)
+    path=evdriver/sendLocalList
+    entry=$(list_entry "${OCPP_ID_TOKEN:?no id token}" Accepted group)
+    sibling=$(list_entry A1B2C3D5 Accepted group)
+    body=$(local_list Full "$entry,$sibling") ;;
+  send_local_list_blocked)
+    path=evdriver/sendLocalList
+    entry=$(list_entry B10CBEEF Blocked)
+    body=$(local_list Full "$entry") ;;
+  reserve_now)
+    path=evdriver/reserveNow
+    body=$(reserve 3600 ",\"evseId\":$evse") ;;
+  reserve_now_short)
+    path=evdriver/reserveNow
+    body=$(reserve 50 ",\"evseId\":$evse") ;;
+  reserve_now_station)
+    path=evdriver/reserveNow
+    body=$(reserve 3600) ;;
+  reserve_now_connector_type)
+    path=evdriver/reserveNow
+    body=$(reserve 3600 ',"connectorType":"cType2"') ;;
+  reserve_now_parent)
+    path=evdriver/reserveNow
+    body=$(reserve 3600 ",\"evseId\":$evse,\"groupIdToken\":$group_token") ;;
+  cancel_reservation)
+    path=evdriver/cancelReservation
+    body=$(printf '{"reservationId":%s}' "${OCPP_RESERVATION_ID:?no reservation id}") ;;
   report_customer)
     path=reporting/customerInformation
     reference=$(token_reference)

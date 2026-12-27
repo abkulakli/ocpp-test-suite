@@ -121,7 +121,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-131 of 132 pass with each adapter and 1 is a deviation. Run on 2026-12-26 with the `ocpp-cp-simulator` and the `simitnow` adapter. The `ocpp-cp-simulator` run used one charge point id and took 287.7 seconds. The `simitnow` run was split into three parts under three charge point ids; the longest part took 187.7 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
+145 of 146 pass with `ocpp-cp-simulator` and 1 is a deviation. That full run was on 2026-12-27, under one charge point id, and took 316.3 seconds. The 14 local list and reservation scenarios have only run with `ocpp-cp-simulator`. The other 132 also ran on 2026-12-26 with the `simitnow` adapter, with 131 passes and the same deviation; that run was split into three parts under three charge point ids, and the longest part took 187.7 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -133,6 +133,12 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.authorization.clear_cache_refused` | clear_cache | pass |  |
 | `v201.authorization.get_local_list_version` | get_local_list_version | pass |  |
 | `v201.authorization.group_token_stops` | - | pass |  |
+| `v201.authorization.local_list_blocked` | send_local_list_blocked | pass |  |
+| `v201.authorization.local_list_emptied` | send_local_list_empty | pass |  |
+| `v201.authorization.local_list_full` | send_local_list_full | pass |  |
+| `v201.authorization.local_list_group` | send_local_list_group | pass |  |
+| `v201.authorization.local_list_remove` | send_local_list_remove | pass |  |
+| `v201.authorization.local_list_update` | send_local_list_differential | pass |  |
 | `v201.authorization.master_stops_all` | - | pass |  |
 | `v201.authorization.master_stops_one` | - | pass |  |
 | `v201.authorization.start_without_authorize` | - | pass |  |
@@ -225,6 +231,14 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.remote_control.trigger_transaction_event` | trigger_transaction_event | pass |  |
 | `v201.remote_control.trigger_transaction_event_all` | trigger_transaction_event_all | pass |  |
 | `v201.remote_control.unlock_connector` | unlock_connector | pass |  |
+| `v201.reservation.any_evse` | reserve_now_station | pass |  |
+| `v201.reservation.cancelled` | reserve_now, cancel_reservation | pass |  |
+| `v201.reservation.connector_type` | reserve_now_connector_type | pass |  |
+| `v201.reservation.expired` | reserve_now_short | pass |  |
+| `v201.reservation.refused` | reserve_now | pass |  |
+| `v201.reservation.removed_on_fault` | reserve_now | pass |  |
+| `v201.reservation.used` | reserve_now | pass |  |
+| `v201.reservation.used_by_group` | reserve_now_parent | pass |  |
 | `v201.rpc.custom_data` | - | pass |  |
 | `v201.rpc.malformed_frame` | - | deviation | CitrineOS answers the truncated frame with an InternalError CallError. The scenario accepts the format and protocol error codes (OCPP-J 4.2.3). Recorded in [known_deviations.yaml](../nightly/known_deviations.yaml). |
 | `v201.rpc.unknown_action` | - | pass |  |

@@ -297,16 +297,16 @@ requirements:
   "C08": {status: planned}
   "C08.FR.01": {status: planned}
   "C08.FR.02": {status: planned}
-  "C09": {status: planned}
-  "C09.FR.02": {status: planned}
+  "C09": {}
+  "C09.FR.02": {}
   "C09.FR.03": {status: planned}
   "C09.FR.04": {status: planned}
   "C09.FR.05": {status: planned}
   "C09.FR.07": {status: planned}
-  "C09.FR.09": {status: planned}
+  "C09.FR.09": {}
   "C09.FR.10": {status: planned}
   "C09.FR.11": {status: planned}
-  "C09.FR.12": {status: planned}
+  "C09.FR.12": {}
   "C09.FR.13": {status: planned}
   "C10": {status: planned}
   "C10.FR.01": {status: planned}
@@ -364,8 +364,8 @@ requirements:
   "C16.FR.05": {status: planned}
   "C16.FR.07": {status: planned}
   "C16.FR.08": {status: planned}
-  "D01": {status: planned}
-  "D01.FR.01": {status: planned}
+  "D01": {}
+  "D01.FR.01": {}
   "D01.FR.02": {status: planned}
   "D01.FR.03": {status: planned}
   "D01.FR.04": {status: planned}
@@ -381,7 +381,7 @@ requirements:
   "D01.FR.17": {status: planned}
   "D01.FR.18": {status: planned}
   "D01.FR.19": {status: planned}
-  "D02": {status: planned}
+  "D02": {}
   "D02.FR.01": {status: planned}
   "D02.FR.02": {status: planned}
   "D02.FR.03": {status: planned}
@@ -707,7 +707,7 @@ requirements:
   "G05.FR.02": {status: planned}
   "G05.FR.03": {status: planned}
   "G05.FR.04": {status: planned}
-  "H01": {status: planned}
+  "H01": {}
   "H01.FR.01": {status: planned}
   "H01.FR.02": {status: planned}
   "H01.FR.03": {status: planned}
@@ -726,14 +726,14 @@ requirements:
   "H01.FR.20": {status: planned}
   "H01.FR.23": {status: planned}
   "H01.FR.24": {status: planned}
-  "H02": {status: planned}
+  "H02": {}
   "H02.FR.01": {status: planned}
   "H02.FR.02": {status: planned}
   "H02.FR.03": {status: planned}
   "H02.FR.04": {status: planned}
   "H02.FR.05": {status: planned}
   "H02.FR.06": {status: planned}
-  "H03": {status: planned}
+  "H03": {}
   "H03.FR.01": {status: planned}
   "H03.FR.02": {status: planned}
   "H03.FR.03": {status: planned}
@@ -744,7 +744,7 @@ requirements:
   "H03.FR.08": {status: planned}
   "H03.FR.09": {status: planned}
   "H03.FR.10": {status: planned}
-  "H04": {status: planned}
+  "H04": {}
   "H04.FR.01": {status: planned}
   "H04.FR.02": {status: planned}
   "H04.FR.03": {status: planned}

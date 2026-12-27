@@ -2051,7 +2051,9 @@ def refuses_the_token_after_report(status: str):
             a == "ReservationStatusUpdate" and p["reservationUpdateStatus"] == status
             for a, p in seen
         )
-        return {"idTokenInfo": {"status": "Invalid"}} if reported and action == "Authorize" else reply
+        if reported and action == "Authorize":
+            return {"idTokenInfo": {"status": "Invalid"}}
+        return reply
 
     return stateful(change)
 

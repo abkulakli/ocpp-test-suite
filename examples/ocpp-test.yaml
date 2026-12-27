@@ -165,6 +165,21 @@ hooks:
   # OCPP 2.0.1 only. get_security_log is also a 2.0.1 hook: it is listed once, under the OCPP 1.6
   # security extension above. If your CSMS needs another command for 2.0.1, keep a profile per
   # version (docs/profile.md).
+  # send_local_list_full, send_local_list_differential, reserve_now, reserve_now_short,
+  # reserve_now_station, reserve_now_parent and cancel_reservation are listed once, under OCPP 1.6
+  # above. 2.0.1 needs them in its own form: an EVSE for a connector, a group id token for a parent
+  # id (docs/profile.md).
+  send_local_list_remove: >-
+    curl -fsS -X POST "https://csms.example.com/admin/local-list?cp=$OCPP_CP_ID&type=Differential&remove=$OCPP_ID_TOKEN"
+  send_local_list_empty: >-
+    curl -fsS -X POST "https://csms.example.com/admin/local-list?cp=$OCPP_CP_ID&type=Full&empty=true"
+  # Name your own id_tokens.sibling and id_tokens.blocked in the next two.
+  send_local_list_group: >-
+    curl -fsS -X POST "https://csms.example.com/admin/local-list?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN&token=REPLACE-WITH-THE-SIBLING-TOKEN&with-group=true"
+  send_local_list_blocked: >-
+    curl -fsS -X POST "https://csms.example.com/admin/local-list?cp=$OCPP_CP_ID&token=REPLACE-WITH-THE-BLOCKED-TOKEN"
+  reserve_now_connector_type: >-
+    curl -fsS -X POST "https://csms.example.com/admin/reserve?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN&connector-type=cType2"
   # update_firmware is listed once, under OCPP 1.6 above. For 2.0.1 it has to send a location, a
   # signing certificate and a signature, a retrieve date of now and no install date.
   # The next two leave an update open. If your CSMS refuses a new update while one is pending,

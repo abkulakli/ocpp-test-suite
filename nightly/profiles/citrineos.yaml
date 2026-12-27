@@ -80,3 +80,15 @@ hooks:
   clear_customer: nightly/hooks/citrineos.sh clear_customer
   clear_and_report_customer: nightly/hooks/citrineos.sh clear_and_report_customer
   clear_and_report_customer_id: nightly/hooks/citrineos.sh clear_and_report_customer_id
+  send_local_list_full: nightly/hooks/citrineos.sh send_local_list_full
+  send_local_list_differential: nightly/hooks/citrineos.sh send_local_list_differential
+  send_local_list_remove: nightly/hooks/citrineos.sh send_local_list_remove
+  send_local_list_empty: nightly/hooks/citrineos.sh send_local_list_empty
+  send_local_list_group: nightly/hooks/citrineos.sh send_local_list_group
+  send_local_list_blocked: nightly/hooks/citrineos.sh send_local_list_blocked
+  reserve_now: nightly/hooks/citrineos.sh reserve_now
+  reserve_now_short: nightly/hooks/citrineos.sh reserve_now_short
+  reserve_now_station: nightly/hooks/citrineos.sh reserve_now_station
+  reserve_now_connector_type: nightly/hooks/citrineos.sh reserve_now_connector_type
+  reserve_now_parent: nightly/hooks/citrineos.sh reserve_now_parent
+  cancel_reservation: nightly/hooks/citrineos.sh cancel_reservation
