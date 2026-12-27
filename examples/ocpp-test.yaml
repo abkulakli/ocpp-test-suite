@@ -207,7 +207,8 @@ hooks:
   update_firmware_download_later: >-
     curl -fsS -X POST "https://csms.example.com/admin/update-firmware?cp=$OCPP_CP_ID&download=later"
   # For a local controller: publish a firmware file (the CSMS names a location and its MD5
-  # checksum) and stop publishing one (by its checksum).
+  # checksum) and stop publishing it. unpublish_firmware has to send the checksum that
+  # publish_firmware sent.
   publish_firmware: >-
     curl -fsS -X POST "https://csms.example.com/admin/publish-firmware?cp=$OCPP_CP_ID"
   unpublish_firmware: >-

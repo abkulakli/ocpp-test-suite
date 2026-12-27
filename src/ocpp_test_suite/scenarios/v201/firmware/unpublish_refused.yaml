@@ -1,27 +1,52 @@
-# Station setup assumed: it is a local controller. At the first request it has no published file.
-# At the second it has one, which a charging station is downloading, so it keeps publishing it.
-# The answer is the whole exchange: nothing changes in the publishing process, so no publish
-# status follows either refusal.
-# The suite checks that a checksum is filled in. It does not check which file it names.
+# Station setup assumed: it is a local controller. It publishes the file. At the first
+# request to unpublish it, a charging station is fetching the file, so it stays published.
+# By the second request the file is gone from the local controller, which then publishes
+# nothing. No publish status follows either answer: the answer is the whole exchange.
+# UnpublishFirmware has to carry the checksum of PublishFirmware, written the same way.
+# The suite does not check that the checksum is an MD5 value, and nothing is downloaded.
 id: v201.firmware.unpublish_refused
 title: A local controller does not unpublish a firmware file
 ocpp: "2.0.1"
-spec_refs: [L04]
-summary: The CSMS sends UnpublishFirmware twice and answers a Heartbeat after the local controller reports NoFirmware and after it reports DownloadOngoing.
+spec_refs: [L03, L04]
+summary: The CSMS has a firmware file published, sends UnpublishFirmware with the same checksum twice and answers a Heartbeat after the local controller reports DownloadOngoing and after it reports NoFirmware.
 tags: [remote, firmware]
-requires: [hooks.unpublish_firmware]
+requires: [hooks.publish_firmware, hooks.unpublish_firmware]
 steps:
   - include: _fragments/boot.yaml
-  - set_reply: UnpublishFirmware
+  # The station has to publish the file first: a CSMS may unpublish only what it saw published.
+  - set_reply: PublishFirmware
     reply:
-      status: NoFirmware
-  - trigger: unpublish_firmware
-  - await: UnpublishFirmware
+      status: Accepted
+  - trigger: publish_firmware
+  - await: PublishFirmware
     within: 30s
     match:
+      location:
+        $not_empty: true
       checksum:
         $not_empty: true
-  - send: Heartbeat
+  - capture:
+      request_id: $.requestId
+      checksum: $.checksum
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{request_id}}"
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: Downloaded
+      requestId: "{{request_id}}"
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: ChecksumVerified
+      requestId: "{{request_id}}"
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: Published
+      requestId: "{{request_id}}"
+      location:
+        - "https://local-controller.example.invalid/firmware.bin"
+        - "ftp://local-controller.example.invalid/firmware.bin"
   - set_reply: UnpublishFirmware
     reply:
       status: DownloadOngoing
@@ -29,6 +54,14 @@ steps:
   - await: UnpublishFirmware
     within: 30s
     match:
-      checksum:
-        $not_empty: true
+      checksum: "{{checksum}}"
+  - send: Heartbeat
+  - set_reply: UnpublishFirmware
+    reply:
+      status: NoFirmware
+  - trigger: unpublish_firmware
+  - await: UnpublishFirmware
+    within: 30s
+    match:
+      checksum: "{{checksum}}"
   - send: Heartbeat

@@ -1822,8 +1822,13 @@ def test_the_firmware_field_table_is_what_the_scenarios_ask_for():
 
 PUBLISH_STATUS = "PublishFirmwareStatusNotification"
 
+UNPUBLISHING = ("unpublished", "unpublish_refused")
+PUBLISHED_STATUSES = ("Downloading", "Downloaded", "ChecksumVerified", "Published")
+OTHER_CHECKSUM = "f" * 32
+
 #: The statuses the station reports in each publishing scenario, in order.
 PUBLISH_STATUSES = {
+    **dict.fromkeys(UNPUBLISHING, PUBLISHED_STATUSES),
     "published": ("Downloading", "Downloaded", "ChecksumVerified", "Published"),
     "publish_checksum_invalid": ("Downloading", "Downloaded", "InvalidChecksum"),
     "publish_failed": ("Downloading", "Downloaded", "ChecksumVerified", "PublishFailed"),
@@ -1855,6 +1860,11 @@ V201_HOOK_CASES += [
         ("unpublished", call_changed("UnpublishFirmware", lambda p: {"checksum": ""})),
         ("unpublished", no_answer_after("status", "Unpublished")),
         ("unpublish_refused", call_changed("UnpublishFirmware", lambda p: {"checksum": ""})),
+        ("unpublished", call_changed("UnpublishFirmware", lambda p: {"checksum": OTHER_CHECKSUM})),
+        (
+            "unpublish_refused",
+            call_changed("UnpublishFirmware", lambda p: {"checksum": OTHER_CHECKSUM}),
+        ),
         ("unpublish_refused", no_answer_after("status", "NoFirmware")),
         ("unpublish_refused", no_answer_after("status", "DownloadOngoing")),
     )
@@ -1895,8 +1905,7 @@ async def test_an_unanswered_publish_status_fails_at_that_report(name, number, s
             for name in PUBLISH_STATUSES
             for field in ("location", "checksum")
         ),
-        ("unpublished", "UnpublishFirmware", "checksum"),
-        ("unpublish_refused", "UnpublishFirmware", "checksum"),
+        *((name, "UnpublishFirmware", "checksum") for name in UNPUBLISHING),
     ],
 )
 async def test_an_empty_publishing_field_fails_at_that_call(name, action, field, tmp_path):
@@ -1930,6 +1939,97 @@ async def test_a_csms_that_unpublishes_only_once_fails_at_the_second_refusal(tmp
     assert result.status == "fail", result.reason
     assert "did not call UnpublishFirmware" in result.reason, result.reason
     assert adapter.calls("UnpublishFirmware", "from_csms") == 1
+
+
+def nth_unpublish_changed(number: int, **changes):
+    """Only the ``number``th UnpublishFirmware of a scenario is changed."""
+
+    async def script(station):
+        correct = station._csms_calls
+        sent = []
+
+        def calls(action, payload):
+            sent.append(action)
+            if action == "UnpublishFirmware" and sent.count(action) == number:
+                payload = {**payload, **changes}
+            correct(action, payload)
+
+        station._csms_calls = calls
+
+    return script
+
+
+@pytest.mark.parametrize(
+    ("name", "number"), [("unpublished", 1), ("unpublish_refused", 1), ("unpublish_refused", 2)]
+)
+async def test_unpublishing_another_file_fails_at_that_call(name, number, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][f"v201.firmware.{name}"], within=3)
+    csms = nth_unpublish_changed(number, checksum=OTHER_CHECKSUM)
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail", result.reason
+    assert result.reason.startswith("1 call(s) of UnpublishFirmware arrived, none matched")
+    assert "checksum" in result.reason, result.reason
+    assert adapter.calls("UnpublishFirmware", "from_csms") == number
+
+
+@pytest.mark.parametrize("name", UNPUBLISHING)
+async def test_a_csms_that_unpublishes_only_what_it_had_published_passes(name, tmp_path):
+    scenario = SCENARIOS["2.0.1"][f"v201.firmware.{name}"]
+    announced: dict[int, str] = {}
+    published: set[str] = set()
+
+    async def keeps_a_list(station):
+        correct_call, correct_reply = station._csms_calls, station.default_reply
+
+        def calls(action, payload):
+            if action == "PublishFirmware":
+                announced[payload["requestId"]] = payload["checksum"]
+            if action != "UnpublishFirmware" or payload["checksum"] in published:
+                correct_call(action, payload)
+
+        def reply_for(action, payload):
+            if action == PUBLISH_STATUS and payload["status"] == "Published":
+                published.add(announced[payload["requestId"]])
+            return correct_reply(action, payload)
+
+        station._csms_calls, station.reply_for = calls, reply_for
+
+    adapter = FakeAdapter(keeps_a_list, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason
+    assert published
+
+
+@pytest.mark.parametrize("name", UNPUBLISHING)
+async def test_an_unpublish_made_at_connect_does_not_count(name, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][f"v201.firmware.{name}"])
+    payload = own_call("UnpublishFirmware", "unpublish_firmware")
+
+    async def calls_at_connect(station):
+        station._csms_calls("UnpublishFirmware", payload)
+
+    adapter = FakeAdapter(calls_at_connect, queue_dir=tmp_path)
+    hooks = fake_hooks(scenario, "v201", tmp_path) | {"unpublish_firmware": "true"}
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "fail", result.reason
+    assert "did not call UnpublishFirmware" in result.reason, result.reason
+
+
+@pytest.mark.parametrize("hook", ["publish_firmware", "unpublish_firmware"])
+@pytest.mark.parametrize("name", UNPUBLISHING)
+async def test_unpublishing_needs_both_hooks(name, hook):
+    scenario = SCENARIOS["2.0.1"][f"v201.firmware.{name}"]
+    result = await run_scenario(
+        scenario, FakeAdapter(), spec("2.0.1"), profile(**{hook: "true"}), False, timing=FAST
+    )
+    assert result.status == "skipped", (result.status, result.reason)
+    missing = ({"publish_firmware", "unpublish_firmware"} - {hook}).pop()
+    assert f"hooks.{missing}" in result.reason, result.reason
 
 
 # -- certificates and customer data --------------------------------------------------------
@@ -2234,8 +2334,8 @@ V201_OWN_CALLS += [
         ("publish_checksum_invalid", "PublishFirmware", "publish_firmware"),
         ("publish_failed", "PublishFirmware", "publish_firmware"),
         ("publish_download_failed", "PublishFirmware", "publish_firmware"),
-        ("unpublished", "UnpublishFirmware", "unpublish_firmware"),
-        ("unpublish_refused", "UnpublishFirmware", "unpublish_firmware"),
+        ("unpublished", "PublishFirmware", "publish_firmware"),
+        ("unpublish_refused", "PublishFirmware", "publish_firmware"),
     )
 ]
 

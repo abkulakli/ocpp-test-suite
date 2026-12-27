@@ -70,7 +70,8 @@ id_token() {
   printf '{"idToken":"%s","type":"ISO14443"}' "$1"
 }
 
-# The MD5 of the stand-in image the publishing hooks name. Nothing downloads it.
+# The MD5 of a stand-in image. unpublish_firmware has to name the file publish_firmware
+# announced, so both send this value. Nothing downloads it.
 firmware_md5=e5f2ee65b8ce56c6d92b79b3ae976994
 
 # The three kinds of monitor a monitoring report can be asked for, and one monitored variable.
