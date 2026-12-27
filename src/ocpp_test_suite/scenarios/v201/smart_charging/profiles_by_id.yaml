@@ -24,6 +24,9 @@ steps:
       evseId: {$empty: true}
       chargingProfile:
         chargingProfileId: {$not_empty: true}
+        stackLevel: {$empty: true}
+        chargingProfilePurpose: {$empty: true}
+        chargingLimitSource: {$empty: true}
   - capture:
       profile_id: $.chargingProfile.chargingProfileId[0]
   - capture:

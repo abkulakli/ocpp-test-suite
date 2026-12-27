@@ -79,6 +79,15 @@ steps:
   - capture:
       rate_unit: $.chargingProfile.chargingSchedule[0].chargingRateUnit
       limit: $.chargingProfile.chargingSchedule[0].chargingSchedulePeriod[0].limit
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ChargingStateChanged
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
   - send: NotifyEVChargingSchedule
     payload:
       timeBase: "{{now}}"
@@ -101,7 +110,7 @@ steps:
       eventType: Ended
       timestamp: "{{now}}"
       triggerReason: StopAuthorized
-      seqNo: 1
+      seqNo: 2
       transactionInfo:
         transactionId: "{{transaction_id}}"
         chargingState: EVConnected

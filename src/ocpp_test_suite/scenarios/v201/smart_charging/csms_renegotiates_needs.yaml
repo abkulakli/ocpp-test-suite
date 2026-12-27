@@ -78,6 +78,15 @@ steps:
   # The profile the hook replaces.
   - capture:
       charging_profile_id: $.chargingProfile.id
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ChargingStateChanged
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
   - trigger: set_transaction_profile
   - await: SetChargingProfile
     within: 30s
@@ -141,7 +150,7 @@ steps:
       eventType: Ended
       timestamp: "{{now}}"
       triggerReason: StopAuthorized
-      seqNo: 1
+      seqNo: 2
       transactionInfo:
         transactionId: "{{transaction_id}}"
         chargingState: EVConnected

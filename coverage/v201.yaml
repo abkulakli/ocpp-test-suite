@@ -570,9 +570,9 @@ requirements:
   "F01.FR.06": {status: planned}
   "F01.FR.07": {status: planned}
   "F01.FR.08": {status: planned}
-  "F01.FR.09": {}
+  "F01.FR.09": {status: planned}
   "F01.FR.10": {status: planned}
-  "F01.FR.11": {}
+  "F01.FR.11": {status: planned}
   "F01.FR.12": {status: planned}
   "F01.FR.13": {status: planned}
   "F01.FR.14": {status: planned}
@@ -605,9 +605,9 @@ requirements:
   "F02.FR.14": {status: planned}
   "F02.FR.15": {status: planned}
   "F02.FR.16": {status: planned}
-  "F02.FR.17": {status: planned}
+  "F02.FR.17": {}
   "F02.FR.18": {status: planned}
-  "F02.FR.19": {status: planned}
+  "F02.FR.19": {}
   "F02.FR.20": {status: planned}
   "F02.FR.21": {status: planned}
   "F02.FR.22": {status: planned}

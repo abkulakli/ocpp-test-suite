@@ -739,6 +739,13 @@ def second_needs(payload) -> bool:
     return payload["chargingNeeds"]["acChargingParameters"]["energyAmount"] < 22000
 
 
+def refuses_the_charging_report():
+    """A CSMS that cannot take the event with which the station says that it charges."""
+    return broken(
+        "TransactionEvent", lambda r: None, lambda p: p.get("eventType") == "Updated"
+    )
+
+
 def wrong_vehicle_profile(send: int = 1):
     return (
         vehicle_profile(lambda p, profile: p.update(evseId=2), send),
@@ -766,18 +773,21 @@ WIRE_CASES += [
             needs_answered("Rejected"),
             broken("NotifyEVChargingNeeds", lambda r: None),
             broken("NotifyEVChargingSchedule", lambda r: None),
+            refuses_the_charging_report(),
             *wrong_vehicle_profile(),
         )),
         ("ev_schedule_over_limit", (
             vehicle_profiles("Started", "NotifyEVChargingSchedule"),
             vehicle_profiles("NotifyEVChargingNeeds"),
             broken("NotifyEVChargingSchedule", lambda r: None),
+            refuses_the_charging_report(),
             *wrong_vehicle_profile(send=2),
         )),
         ("ev_renegotiates", (
             vehicle_profiles("Started"),
             vehicle_profiles("NotifyEVChargingNeeds"),
             needs_answered("Rejected", second_needs),
+            refuses_the_charging_report(),
             *wrong_vehicle_profile(send=2),
         )),
     )
@@ -2678,12 +2688,17 @@ V201_HOOK_CASES += [
         ("profiles_by_id", (
             criteria_sent(chargingProfileId=None, chargingProfilePurpose="TxDefaultProfile"),
             request_changed("GetChargingProfiles", evseId=1),
+            criteria_sent(stackLevel=0),
+            criteria_sent(chargingProfilePurpose="TxDefaultProfile"),
+            criteria_sent(chargingLimitSource=["CSO"]),
             refuses_the_report(),
         )),
         ("profiles_by_source", (
             criteria_sent(chargingLimitSource=["CSO"]),
             criteria_sent(chargingLimitSource=None, stackLevel=0),
             criteria_sent(chargingProfileId=[1]),
+            criteria_sent(stackLevel=0),
+            criteria_sent(chargingProfilePurpose="TxDefaultProfile"),
             request_changed("GetChargingProfiles", evseId=0),
             refuses_the_report(),
         )),
@@ -2734,6 +2749,8 @@ V201_HOOK_CASES += [
         broken("ClearedChargingLimit", lambda r: None),
         criteria_sent(chargingLimitSource=["CSO"]),
         criteria_sent(chargingProfileId=[1]),
+        criteria_sent(stackLevel=0),
+        criteria_sent(chargingProfilePurpose="TxDefaultProfile"),
         request_changed("GetChargingProfiles", evseId=1),
         refuses_the_report(),
     )
@@ -2754,9 +2771,11 @@ V201_HOOK_CASES += [
     for name, cases in (
         ("csms_renegotiates", (
             broken("NotifyEVChargingSchedule", lambda r: None),
+            refuses_the_charging_report(),
             *wrong_vehicle_profile(send=2),
         )),
         ("csms_renegotiates_needs", (
+            refuses_the_charging_report(),
             *wrong_vehicle_profile(send=2),
             *wrong_vehicle_profile(send=3),
         )),

@@ -75,6 +75,15 @@ steps:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ChargingStateChanged
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
   - send: NotifyEVChargingNeeds
     payload:
       evseId: "{{profile.evse_id}}"
@@ -115,7 +124,7 @@ steps:
       eventType: Ended
       timestamp: "{{now}}"
       triggerReason: StopAuthorized
-      seqNo: 1
+      seqNo: 2
       transactionInfo:
         transactionId: "{{transaction_id}}"
         chargingState: EVConnected

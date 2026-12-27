@@ -25,6 +25,8 @@ steps:
       chargingProfile:
         chargingLimitSource: [EMS]
         chargingProfileId: {$empty: true}
+        stackLevel: {$empty: true}
+        chargingProfilePurpose: {$empty: true}
   - capture:
       request_id: $.requestId
   - send: ReportChargingProfiles
