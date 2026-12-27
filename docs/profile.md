@@ -316,7 +316,7 @@ The `id` of the profile is `OCPP_CHARGING_PROFILE_ID` when that is set. `smart_c
 
 Only `smart_charging.cleared_by_id` removes the profile it sets. The other default profiles and the maximum profile stay. Later scenarios and runs send profiles for the same EVSE and purpose again.
 
-Your CSMS must not send a second profile with the same stack level and purpose on the same EVSE under another id (K01.FR.06). A station also refuses a default profile whose stack level is already taken on EVSE 0 (K01.FR.52). For EVSE 0 it refuses a stack level that is taken on another EVSE (K01.FR.53).
+While a default or maximum profile is valid, your CSMS must not send a second one with the same stack level and purpose on the same EVSE under another id (K01.FR.06). A station also refuses a default profile whose stack level is already taken on EVSE 0 (K01.FR.53). For EVSE 0 it refuses a stack level that is taken on another EVSE (K01.FR.52).
 
 So when `OCPP_CHARGING_PROFILE_ID` is empty, the hook does one of these:
 
