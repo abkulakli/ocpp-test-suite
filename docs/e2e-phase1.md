@@ -123,7 +123,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 177 of 179 pass with each adapter and 2 are deviations. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 179 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 356.6 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 296.6 seconds. The two `csms_renegotiates` scenarios ran last, on their own, because one of them is a deviation that leaves its transaction open. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile.
 
-The monitoring scenarios and `v201.provisioning.report_custom` were added after those runs. Their rows come from runs with `ocpp-cp-simulator` only, and the counts in the paragraph above do not include them.
+The monitoring scenarios and `v201.provisioning.report_custom` were added after those runs. Their rows come from runs with `ocpp-cp-simulator` only, where all 15 passed twice in a row under one charge point id on 2026-12-27. The counts in the paragraph above do not include them.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -203,11 +203,14 @@ The monitoring scenarios and `v201.provisioning.report_custom` were added after 
 | `v201.metering.sampled_at_start` | - | pass |  |
 | `v201.metering.sampled_evse_unknown` | - | pass |  |
 | `v201.metering.sampled_signed` | - | pass |  |
+| `v201.monitoring.alert_cleared_after_reboot` | - | pass |  |
+| `v201.monitoring.alert_without_value` | - | pass |  |
 | `v201.monitoring.base` | set_monitoring_base | pass |  |
 | `v201.monitoring.clear_error` | clear_variable_monitoring | pass |  |
 | `v201.monitoring.clear_refused` | clear_variable_monitoring | pass |  |
 | `v201.monitoring.level` | set_monitoring_level | pass |  |
 | `v201.monitoring.level_refused` | set_monitoring_level | pass |  |
+| `v201.monitoring.periodic` | set_variable_monitoring_periodic | pass |  |
 | `v201.monitoring.report_all` | get_monitoring_report_all | pass |  |
 | `v201.monitoring.report_by_both` | get_monitoring_report_both | pass |  |
 | `v201.monitoring.report_by_criteria` | get_monitoring_report_criteria | pass |  |

@@ -49,7 +49,7 @@ Four more names are optional. A scenario that requires one of them is skipped wh
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 191 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 47 of the 194 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
 
 ## Optional features
 
@@ -283,6 +283,7 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `set_monitoring_base` | SetMonitoringBase with `monitoringBase` `All` | `monitoring.base` |
 | `set_variable_monitoring` | SetVariableMonitoring with one entry: a monitor of `type` `UpperThreshold` and `severity` 4 on the variable `Power` of `ChargingStation`, with a `value` of your choice and no `id` | `monitoring.set_one` |
 | `set_variable_monitoring_many` | One SetVariableMonitoring with two such entries: one for `Power` of `ChargingStation` and one for `Power` of `EVSE` with `evse.id` set to `OCPP_EVSE_ID` | `monitoring.set_many` |
+| `set_variable_monitoring_periodic` | SetVariableMonitoring with one entry: a monitor of `type` `Periodic` and `severity` 8 on the variable `Power` of `ChargingStation`, with an interval in seconds as `value` and no `id` | `monitoring.periodic` |
 | `set_monitoring_level` | SetMonitoringLevel with a `severity` from 0 to 9 | `monitoring.level`, `monitoring.level_refused` |
 | `clear_variable_monitoring` | ClearVariableMonitoring whose `id` holds `OCPP_MONITOR_ID` and nothing else | `monitoring.clear_refused`, `monitoring.clear_error` |
 
@@ -354,11 +355,15 @@ The `get_monitoring_report_` hooks and `get_report_custom` send what the table a
 
 The station answers `Accepted`. It then sends NotifyMonitoringReport, or NotifyReport for `get_report_custom`, with the `requestId` of your request: three parts in `monitoring.report_all`, two in `report_by_criteria`, `report_by_both` and `provisioning.report_custom`, and one in `report_by_variable`. Your CSMS has to answer each part. The monitors in the reports are invented, so no monitor has to exist first.
 
-In the monitor settings the station's answer names the `type` and `severity` of the table, so send those. It also answers for `Power` only, and for as many entries as the table says. Give the components no `instance`, `ChargingStation` no `evse` and `EVSE` no `connectorId`. In `monitoring.set_many` the station accepts the first monitor and rejects the second.
+In the monitor settings the station's answer names the `type` and `severity` of the table, so send those. It also answers for `Power` only, and for as many entries as the table says. Give the components and variables no `instance`, `ChargingStation` no `evse` and `EVSE` no `connectorId`. As with the reports, the suite cannot tell that a request has an entry too many. In `monitoring.set_many` the station accepts the first monitor and rejects the second.
 
-In `monitoring.clear_refused` and `monitoring.clear_error` your CSMS has not set the monitor it is told to remove. The id is the `evse_id` of your profile, which the scenario hands to the hook in `OCPP_MONITOR_ID`. The suite cannot make up another number that a hook would get. Your CSMS has to send ClearVariableMonitoring for it even though it has no record of it. The station rejects the request in the first scenario and answers it with a CallError in the second.
+In `monitoring.periodic` the station accepts the monitor under the id 301 and then sends two NotifyEvent messages for it at once, without waiting for the interval. Your CSMS has to answer each with an empty NotifyEventResponse.
 
-In `monitoring.base`, `set_one`, `set_many` and the two clearing scenarios a CSMS may send GetMonitoringReport by itself afterwards. The station rejects it, and a CSMS that sends none passes too.
+`monitoring.alert_without_value` and `monitoring.alert_cleared_after_reboot` need no hook. The station reports events of preconfigured monitors that your CSMS never set: a change of `SecurityCtrlr` `BasicAuthPassword` with an empty `actualValue` (monitor 12), and a `Power` alert of `ChargingStation` (monitor 13) that it clears after a reboot. Your CSMS has to answer every NotifyEvent with an empty response, and to accept the BootNotification after the reboot with `expected_boot_status`.
+
+In `monitoring.clear_refused` and `monitoring.clear_error` your CSMS has not set the monitor it is told to remove. The id is the `evse_id` of your profile (1 unless you set it), which the scenario hands to the hook in `OCPP_MONITOR_ID`. Your CSMS has to send ClearVariableMonitoring for it even though it has no record of it. The station rejects the request in the first scenario and answers it with a CallError in the second.
+
+In `monitoring.base`, `set_one`, `set_many`, `periodic` and the two clearing scenarios a CSMS may send GetMonitoringReport by itself afterwards. The station rejects it, and a CSMS that sends none passes too.
 
 ### Vehicle schedules
 

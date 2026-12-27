@@ -1,0 +1,58 @@
+id: v201.monitoring.alert_cleared_after_reboot
+title: A power alert raised before a reboot is cleared after it
+ocpp: "2.0.1"
+spec_refs: [N07, N07.FR.03]
+summary: The CSMS answers a threshold alert, accepts the station again after it reboots, and answers the event that clears the alert and a Heartbeat.
+tags: [monitoring, connection]
+steps:
+  - include: _fragments/boot.yaml
+  - send: NotifyEvent
+    payload:
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      eventData:
+        - eventId: 1
+          timestamp: "{{now}}"
+          trigger: Alerting
+          actualValue: "23000"
+          eventNotificationType: PreconfiguredMonitor
+          variableMonitoringId: 13
+          component: {name: ChargingStation}
+          variable: {name: Power}
+  - disconnect: true
+  - sleep: 2s
+  - reconnect: true
+  - send: BootNotification
+    payload:
+      reason: PowerUp
+      chargingStation:
+        vendorName: "{{station.vendor}}"
+        model: "{{station.model}}"
+        serialNumber: "{{station.serial}}"
+    resend_while_pending: true
+    expect:
+      match:
+        status: "{{profile.expected_boot_status}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Available
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: NotifyEvent
+    payload:
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      eventData:
+        - eventId: 2
+          timestamp: "{{now}}"
+          trigger: Alerting
+          actualValue: "7200"
+          cleared: true
+          eventNotificationType: PreconfiguredMonitor
+          variableMonitoringId: 13
+          component: {name: ChargingStation}
+          variable: {name: Power}
+  - send: Heartbeat

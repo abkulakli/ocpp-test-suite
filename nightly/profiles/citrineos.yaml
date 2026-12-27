@@ -123,3 +123,4 @@ hooks:
   set_variable_monitoring_many: nightly/hooks/citrineos.sh set_variable_monitoring_many
   set_monitoring_level: nightly/hooks/citrineos.sh set_monitoring_level
   clear_variable_monitoring: nightly/hooks/citrineos.sh clear_variable_monitoring
+  set_variable_monitoring_periodic: nightly/hooks/citrineos.sh set_variable_monitoring_periodic

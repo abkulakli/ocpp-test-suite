@@ -1,0 +1,61 @@
+id: v201.monitoring.periodic
+title: The station reports its power on a timer the CSMS set
+ocpp: "2.0.1"
+spec_refs: [N04, N08, N08.FR.02]
+summary: The CSMS sets a Periodic monitor of severity 8 on ChargingStation Power and answers both NotifyEvent messages of that monitor and a Heartbeat.
+tags: [remote, monitoring]
+requires: [hooks.set_variable_monitoring_periodic]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the monitors by itself afterwards.
+  - set_reply: GetMonitoringReport
+    reply:
+      status: Rejected
+  - set_reply: SetVariableMonitoring
+    reply:
+      setMonitoringResult:
+        - id: 301
+          status: Accepted
+          type: Periodic
+          severity: 8
+          component: {name: ChargingStation}
+          variable: {name: Power}
+  - trigger: set_variable_monitoring_periodic
+  - await: SetVariableMonitoring
+    within: 30s
+    match:
+      setMonitoringData:
+        - component: {name: ChargingStation, instance: {$empty: true}, evse: {$empty: true}}
+          variable: {name: Power, instance: {$empty: true}}
+          type: Periodic
+          severity: 8
+          id: {$empty: true}
+  - send: NotifyEvent
+    payload:
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      eventData:
+        - eventId: 1
+          timestamp: "{{now}}"
+          trigger: Periodic
+          actualValue: "7200"
+          eventNotificationType: CustomMonitor
+          variableMonitoringId: 301
+          component: {name: ChargingStation}
+          variable: {name: Power}
+  - send: NotifyEvent
+    payload:
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      eventData:
+        - eventId: 2
+          timestamp: "{{now}}"
+          trigger: Periodic
+          actualValue: "7350"
+          eventNotificationType: CustomMonitor
+          variableMonitoringId: 301
+          component: {name: ChargingStation}
+          variable: {name: Power}
+  - send: Heartbeat

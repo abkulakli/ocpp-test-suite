@@ -520,6 +520,9 @@ case "$hook" in
     component=$(printf '{"name":"EVSE","evse":{"id":%s}}' "$evse")
     evse_monitor=$(upper_threshold "$component")
     body=$(printf '{"setMonitoringData":[%s,%s]}' "$station_monitor" "$evse_monitor") ;;
+  set_variable_monitoring_periodic)
+    path=monitoring/setVariableMonitoring
+    body='{"setMonitoringData":[{"value":900,"type":"Periodic","severity":8,"component":{"name":"ChargingStation"},"variable":{"name":"Power"}}]}' ;;
   set_monitoring_level)
     path=monitoring/setMonitoringLevel
     body='{"severity":4}' ;;

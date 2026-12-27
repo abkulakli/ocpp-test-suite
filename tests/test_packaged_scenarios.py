@@ -559,6 +559,9 @@ V201_MONITORING_BATCH = [
     "v201.monitoring.level_refused",
     "v201.monitoring.clear_refused",
     "v201.monitoring.clear_error",
+    "v201.monitoring.periodic",
+    "v201.monitoring.alert_without_value",
+    "v201.monitoring.alert_cleared_after_reboot",
 ]
 
 V201_IDS = {
@@ -711,6 +714,7 @@ V201_ONLY_HOOKS = {
     "set_variable_monitoring_many",
     "set_monitoring_level",
     "clear_variable_monitoring",
+    "set_variable_monitoring_periodic",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -831,6 +835,8 @@ WIRE_ONLY_V201 = {
     "sampled_at_start",
     "lock_failure",
     "custom_data",
+    "alert_without_value",
+    "alert_cleared_after_reboot",
 }
 
 
@@ -859,7 +865,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 191
+    assert len(ids) == len(set(ids)) == 194
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 

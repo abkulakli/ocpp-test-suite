@@ -3091,6 +3091,63 @@ V201_OWN_CALLS += [
 ]
 
 
+def refuses_the_event(when=lambda p: True):
+    return broken("NotifyEvent", lambda r: None, when)
+
+
+def cleared(payload) -> bool:
+    return bool(payload["eventData"][0].get("cleared"))
+
+
+def rejects_the_boot_after_an_alert(action, payload, reply, seen):
+    if action == "BootNotification" and any(a == "NotifyEvent" for a, _ in seen):
+        return {**reply, "status": "Rejected"}
+    return reply
+
+
+V201_HOOK_CASES += [
+    ("v201.monitoring.periodic", case)
+    for case in (
+        monitor_changed(0, type="PeriodicClockAligned"),
+        monitor_changed(0, severity=4),
+        monitor_changed(0, component=_EVSE_1),
+        monitor_changed(0, variable={"name": "ACCurrent"}),
+        monitor_changed(0, id=7),
+        refuses_the_event(lambda p: p["eventData"][0]["eventId"] == 1),
+        refuses_the_event(lambda p: p["eventData"][0]["eventId"] == 2),
+        broken("NotifyEvent", lambda r: {"status": "Accepted"}),
+    )
+]
+
+
+V201_OWN_CALLS += [
+    (
+        "v201.monitoring.periodic",
+        "SetVariableMonitoring",
+        "set_variable_monitoring_periodic",
+    )
+]
+
+
+WIRE_CASES += [
+    ("2.0.1", f"v201.monitoring.{name}", csms, "fail")
+    for name, cases in (
+        ("alert_without_value", (
+            refuses_the_event(),
+            broken("NotifyEvent", lambda r: {"status": "Accepted"}),
+            broken("Heartbeat", lambda r: None),
+        )),
+        ("alert_cleared_after_reboot", (
+            refuses_the_event(lambda p: not cleared(p)),
+            refuses_the_event(cleared),
+            broken("NotifyEvent", lambda r: {"status": "Accepted"}, cleared),
+            stateful(rejects_the_boot_after_an_alert),
+        )),
+    )
+    for csms in cases
+]
+
+
 @pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES + V201_HOOK_CASES)
 async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csms, tmp_path):
     version = scenario_id.split(".")[0]

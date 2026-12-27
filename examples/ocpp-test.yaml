@@ -318,3 +318,5 @@ hooks:
   # The endpoint must send the request even for an id your CSMS has no record of.
   clear_variable_monitoring: >-
     curl -fsS -X POST "https://csms.example.com/admin/monitors/clear?cp=$OCPP_CP_ID&id=$OCPP_MONITOR_ID"
+  set_variable_monitoring_periodic: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitors?cp=$OCPP_CP_ID&type=Periodic&severity=8&variable=ChargingStation.Power&value=900"

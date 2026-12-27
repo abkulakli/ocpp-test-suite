@@ -1,0 +1,23 @@
+id: v201.monitoring.alert_without_value
+title: A change of a write-only setting is reported with no value
+ocpp: "2.0.1"
+spec_refs: [N07, N07.FR.03]
+summary: The station reports that SecurityCtrlr BasicAuthPassword changed, with an empty actualValue, and the CSMS answers the NotifyEvent and a Heartbeat.
+tags: [monitoring]
+steps:
+  - include: _fragments/boot.yaml
+  - send: NotifyEvent
+    payload:
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      eventData:
+        - eventId: 1
+          timestamp: "{{now}}"
+          trigger: Delta
+          actualValue: ""
+          eventNotificationType: PreconfiguredMonitor
+          variableMonitoringId: 12
+          component: {name: SecurityCtrlr}
+          variable: {name: BasicAuthPassword}
+  - send: Heartbeat
