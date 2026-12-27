@@ -272,7 +272,7 @@ class _Run:
         if taken is None:
             calls = [call for _, call in candidates()]
             if not calls:
-                since = " after the last send" if step.after_send else ""
+                since = " after the last send or trigger" if step.after_send else ""
                 raise _StepFailed(
                     f"the CSMS did not call {step.action}{since} within {_seconds(step.within)}"
                 )

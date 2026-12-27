@@ -561,6 +561,23 @@ def _seconds_ahead(stamp: str) -> float:
     return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() - time.time()
 
 
+@pytest.mark.parametrize(
+    ("hook", "seconds"),
+    [
+        ("reserve_now", 3600),
+        ("reserve_now_short", 50),
+        ("reserve_now_station", 3600),
+        ("reserve_now_connector_type", 3600),
+        ("reserve_now_parent", 3600),
+    ],
+)
+def test_citrineos_reservation_hooks_ask_for_the_documented_lifetime(fake_curl, hook, seconds):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    # The hook ran a moment ago, and its date has whole seconds.
+    assert seconds - 20 < _seconds_ahead(_body(args)["expiryDateTime"]) <= seconds
+
+
 @pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl is not installed")
 @pytest.mark.parametrize("hook", FIRMWARE_HOOKS)
 def test_citrineos_firmware_hooks_send_a_signed_update(fake_curl, tmp_path, hook):

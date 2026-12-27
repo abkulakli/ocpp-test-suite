@@ -1145,7 +1145,9 @@ async def test_hook_ids_are_empty_without_a_capture(tmp_path):
 
 async def test_an_await_after_send_timeout_says_no_call_came_after_the_last_send():
     result, _ = await run(boot(), Send("Heartbeat"), after_send(), behavior=CALL_ON_BOOT)
-    assert result.reason == "the CSMS did not call GetConfiguration after the last send within 0.3s"
+    assert result.reason == (
+        "the CSMS did not call GetConfiguration after the last send or trigger within 0.3s"
+    )
 
 
 async def test_a_plain_await_timeout_keeps_its_message():
