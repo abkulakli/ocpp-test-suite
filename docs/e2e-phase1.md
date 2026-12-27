@@ -201,8 +201,8 @@ The six local publishing scenarios (`v201.firmware.publish*` and `unpublish*`) w
 | `v201.firmware.published` | publish_firmware | pass |  |
 | `v201.firmware.replaced` | update_firmware | pass |  |
 | `v201.firmware.signature_invalid` | update_firmware | pass |  |
-| `v201.firmware.unpublish_refused` | unpublish_firmware | pass |  |
-| `v201.firmware.unpublished` | unpublish_firmware | pass |  |
+| `v201.firmware.unpublish_refused` | publish_firmware, unpublish_firmware | pass |  |
+| `v201.firmware.unpublished` | publish_firmware, unpublish_firmware | pass |  |
 | `v201.firmware.verification_failed` | update_firmware | pass |  |
 | `v201.firmware.waits_for_transaction` | update_firmware | pass |  |
 | `v201.metering.clock_at_end` | - | pass |  |
