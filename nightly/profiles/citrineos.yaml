@@ -131,3 +131,8 @@ hooks:
   set_display_message_transaction: nightly/hooks/citrineos.sh set_display_message_transaction
   set_display_message_scheduled: nightly/hooks/citrineos.sh set_display_message_scheduled
   set_display_message_scheduled_transaction: nightly/hooks/citrineos.sh set_display_message_scheduled_transaction
+  get_display_messages_all: nightly/hooks/citrineos.sh get_display_messages_all
+  get_display_messages_by_id: nightly/hooks/citrineos.sh get_display_messages_by_id
+  get_display_messages_by_priority: nightly/hooks/citrineos.sh get_display_messages_by_priority
+  get_display_messages_by_state: nightly/hooks/citrineos.sh get_display_messages_by_state
+  clear_display_message: nightly/hooks/citrineos.sh clear_display_message

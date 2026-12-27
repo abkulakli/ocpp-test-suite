@@ -3567,6 +3567,123 @@ V201_OWN_CALLS += [
 ]
 
 
+def messages_request(**changes):
+    return request_changed("GetDisplayMessages", **changes)
+
+
+def refuses_the_message_part(number: int):
+    """A CSMS that answers the ``number``-th NotifyDisplayMessages with a CallError."""
+
+    def change(action, payload, reply, seen):
+        parts = sum(a == "NotifyDisplayMessages" for a, _ in seen)
+        return None if action == "NotifyDisplayMessages" and parts == number else reply
+
+    return stateful(change)
+
+
+_GET_HEARTBEAT = heartbeat_lost_after("GetDisplayMessages")
+
+V201_HOOK_CASES += [
+    (f"v201.display.{name}", case)
+    for name, cases in (
+        ("list_all", (
+            messages_request(id=[4711]),
+            messages_request(priority="NormalCycle"),
+            messages_request(state="Idle"),
+            *(refuses_the_message_part(n) for n in range(3)),
+            message_changed(priority="InFront"),
+        )),
+        ("list_none", (
+            messages_request(id=[4711]),
+            messages_request(priority="NormalCycle"),
+            messages_request(state="Idle"),
+            _GET_HEARTBEAT,
+        )),
+        ("list_by_id", (
+            messages_request(id=None),
+            messages_request(id=[5]),
+            messages_request(priority="NormalCycle"),
+            messages_request(state="Idle"),
+            refuses_the_message_part(0),
+        )),
+        ("list_by_priority", (
+            messages_request(priority=None),
+            messages_request(priority="InFront"),
+            messages_request(id=[4711]),
+            messages_request(state="Idle"),
+            refuses_the_message_part(0),
+        )),
+        ("list_by_state", (
+            messages_request(state=None),
+            messages_request(state="Charging"),
+            messages_request(id=[4711]),
+            messages_request(priority="NormalCycle"),
+            refuses_the_message_part(0),
+            message_changed(state=None),
+        )),
+        ("list_no_match", (
+            messages_request(id=None),
+            messages_request(id=[5]),
+            messages_request(priority="NormalCycle"),
+            messages_request(state="Idle"),
+            _GET_HEARTBEAT,
+        )),
+        ("message_cleared", (
+            request_changed("ClearDisplayMessage", id=5),
+            message_changed(priority="InFront"),
+            heartbeat_lost_after("ClearDisplayMessage"),
+        )),
+        ("clear_unknown", (
+            request_changed("ClearDisplayMessage", id=5),
+            heartbeat_lost_after("ClearDisplayMessage"),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.display.{name}", action, hook)
+    for name, action, hook in (
+        ("list_all", "SetDisplayMessage", "set_display_message"),
+        ("list_none", "GetDisplayMessages", "get_display_messages_all"),
+        ("list_by_id", "SetDisplayMessage", "set_display_message"),
+        ("list_by_priority", "SetDisplayMessage", "set_display_message"),
+        ("list_by_state", "SetDisplayMessage", "set_display_message_state"),
+        ("list_no_match", "GetDisplayMessages", "get_display_messages_by_id"),
+        ("message_cleared", "SetDisplayMessage", "set_display_message"),
+        ("clear_unknown", "ClearDisplayMessage", "clear_display_message"),
+    )
+]
+
+
+@pytest.mark.parametrize(
+    "name", ["list_all", "list_by_id", "list_by_priority", "list_by_state"]
+)
+async def test_the_station_reports_the_message_the_csms_set(name, tmp_path):
+    scenario = SCENARIOS["2.0.1"][f"v201.display.{name}"]
+    hooks = fake_hooks(scenario, "v201", tmp_path)
+    reported = []
+
+    def note(action, payload, reply, seen):
+        if action == "NotifyDisplayMessages":
+            reported.append(payload)
+        return reply
+
+    adapter = FakeAdapter(stateful(note), queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "pass", result.reason
+    assert {part["requestId"] for part in reported} == {61}
+    more = [part["tbc"] for part in reported]
+    assert more == [True] * (len(more) - 1) + [False]
+    infos = [info for part in reported for info in part["messageInfo"]]
+    assert infos[0]["id"] == 4711
+    ids = [info["id"] for info in infos]
+    assert len(ids) == len(set(ids))
+
+
 def asks_for_the_messages_after_each_change():
     """A CSMS that asks for the station's messages once a set or clear was accepted."""
 

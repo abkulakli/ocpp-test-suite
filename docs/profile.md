@@ -293,6 +293,11 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `set_display_message_transaction` | SetDisplayMessage as above, with no `state` and the `transactionId` `OCPP_TRANSACTION_ID` | `display.message_for_transaction`, `display.transaction_unknown` |
 | `set_display_message_scheduled` | SetDisplayMessage as for `set_display_message`, with a `startDateTime` and a later `endDateTime`, both in the future | `display.message_scheduled` |
 | `set_display_message_scheduled_transaction` | SetDisplayMessage with the `transactionId` `OCPP_TRANSACTION_ID` and a `startDateTime` and a later `endDateTime`, both in the future | `display.message_scheduled_transaction` |
+| `get_display_messages_all` | GetDisplayMessages with a `requestId` and no `id`, `priority` or `state` | `display.list_all`, `display.list_none` |
+| `get_display_messages_by_id` | GetDisplayMessages whose `id` holds `OCPP_DISPLAY_MESSAGE_ID` and nothing else, with no `priority` or `state` | `display.list_by_id`, `display.list_no_match` |
+| `get_display_messages_by_priority` | GetDisplayMessages with `priority` `NormalCycle` and no `id` or `state` | `display.list_by_priority` |
+| `get_display_messages_by_state` | GetDisplayMessages with `state` `Idle` and no `id` or `priority` | `display.list_by_state` |
+| `clear_display_message` | ClearDisplayMessage with `id` `OCPP_DISPLAY_MESSAGE_ID` | `display.message_cleared`, `display.clear_unknown` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
@@ -443,6 +448,10 @@ Every message a set hook sends has a `priority` of `NormalCycle`, a `content` of
 `display.message_set` also checks that the `language` is `en-US`, in upper or lower case. A message that belongs to no transaction must have no `transactionId` (O01.FR.04), and every set scenario without a transaction checks that. The suite checks that the two times of a scheduled message lie in the future. It cannot tell that the end is after the start, so send it that way. It does not look at `display` or `format`.
 
 In the three scenarios with a transaction the station starts one with `id_tokens.valid` and ends it at the close, and your CSMS has to accept the token on both events. In `display.transaction_unknown` the station answers `UnknownTransaction` while the transaction runs.
+
+`display.list_all`, `list_by_id`, `list_by_priority`, `list_by_state` and `message_cleared` set a message first, so they need a set hook beside the one they are named after. A `get_display_messages_` hook gets no message of its own from your CSMS: the station reports the message your CSMS has just set, as your CSMS sent it, and in `list_all` and `list_by_priority` messages under the ids 900001 and 900002 that it makes up. It answers `Accepted` and sends NotifyDisplayMessages with the `requestId` of your request: three parts in `list_all`, two in `list_by_priority` and one in the other two. Your CSMS has to answer each. The suite cannot tell that a request has an `id` too many.
+
+In `display.list_none` and `display.list_no_match` the station answers `Unknown`. In `display.list_no_match` and `display.clear_unknown` your CSMS has not set the message it is asked about. The id is the `evse_id` of your profile (1 unless you set it), which the scenario hands to the hook in `OCPP_DISPLAY_MESSAGE_ID`. Your CSMS has to send the request even though it has no record of that message. In `display.clear_unknown` the station answers `Unknown`. Some admin APIs then answer the hook with an HTTP error although the request reached the station, and your hook must still exit 0: see the rule on exit codes under [how a hook runs](#how-a-hook-runs).
 
 After a message is set or cleared, a CSMS may ask the station for its messages with GetDisplayMessages. The station accepts and reports nothing, and a CSMS that does not ask passes too. During a transaction it may also send CostUpdated, which the station accepts.
 

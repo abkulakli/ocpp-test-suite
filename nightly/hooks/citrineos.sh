@@ -221,6 +221,12 @@ display_message() {
     "$number" "${1:-}"
 }
 
+# A GetDisplayMessages request. The argument holds the filters, each with its leading comma.
+display_messages_request() {
+  asked=$(date +%s) || return 1
+  printf '{"requestId":%s%s}' "$asked" "${1:-}"
+}
+
 # The start and the end of a message shown from one hour ahead for one hour.
 display_times() {
   begins=$(seconds_ahead 3600) || return 1
@@ -579,6 +585,23 @@ case "$hook" in
     running=${OCPP_TRANSACTION_ID:?no transaction is running}
     times=$(display_times)
     body=$(display_message ",\"transactionId\":\"$running\"$times") ;;
+  get_display_messages_all)
+    path=configuration/getDisplayMessages
+    body=$(display_messages_request) ;;
+  get_display_messages_by_id)
+    path=configuration/getDisplayMessages
+    number=${OCPP_DISPLAY_MESSAGE_ID:?no display message id}
+    body=$(display_messages_request ",\"id\":[$number]") ;;
+  get_display_messages_by_priority)
+    path=configuration/getDisplayMessages
+    body=$(display_messages_request ',"priority":"NormalCycle"') ;;
+  get_display_messages_by_state)
+    path=configuration/getDisplayMessages
+    body=$(display_messages_request ',"state":"Idle"') ;;
+  clear_display_message)
+    path=configuration/clearDisplayMessage
+    number=${OCPP_DISPLAY_MESSAGE_ID:?no display message id}
+    body=$(printf '{"id":%s}' "$number") ;;
   *)
     echo "citrineos.sh: unknown hook '$hook'" >&2
     exit 2 ;;

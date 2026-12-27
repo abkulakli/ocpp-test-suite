@@ -579,6 +579,14 @@ V201_DISPLAY_BATCH = [
     "v201.display.message_scheduled",
     "v201.display.message_scheduled_transaction",
     "v201.display.message_refused",
+    "v201.display.list_all",
+    "v201.display.list_none",
+    "v201.display.list_by_id",
+    "v201.display.list_by_priority",
+    "v201.display.list_by_state",
+    "v201.display.list_no_match",
+    "v201.display.message_cleared",
+    "v201.display.clear_unknown",
 ]
 
 V201_IDS = {
@@ -740,6 +748,11 @@ V201_ONLY_HOOKS = {
     "set_display_message_transaction",
     "set_display_message_scheduled",
     "set_display_message_scheduled_transaction",
+    "get_display_messages_all",
+    "get_display_messages_by_id",
+    "get_display_messages_by_priority",
+    "get_display_messages_by_state",
+    "clear_display_message",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -891,7 +904,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 208
+    assert len(ids) == len(set(ids)) == 216
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 

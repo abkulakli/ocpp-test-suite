@@ -183,6 +183,14 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.diagnostics.log_replaced` | get_log | pass |  |
 | `v201.diagnostics.log_status_notification` | - | pass |  |
 | `v201.diagnostics.security_log` | get_security_log | pass |  |
+| `v201.display.clear_unknown` | clear_display_message | pass |  |
+| `v201.display.list_all` | set_display_message, get_display_messages_all | pass |  |
+| `v201.display.list_by_id` | set_display_message, get_display_messages_by_id | pass |  |
+| `v201.display.list_by_priority` | set_display_message, get_display_messages_by_priority | pass |  |
+| `v201.display.list_by_state` | set_display_message_state, get_display_messages_by_state | pass |  |
+| `v201.display.list_no_match` | get_display_messages_by_id | pass |  |
+| `v201.display.list_none` | get_display_messages_all | pass |  |
+| `v201.display.message_cleared` | set_display_message, clear_display_message | pass |  |
 | `v201.display.message_for_state` | set_display_message_state | pass |  |
 | `v201.display.message_for_transaction` | set_display_message_transaction | pass |  |
 | `v201.display.message_refused` | set_display_message | pass |  |

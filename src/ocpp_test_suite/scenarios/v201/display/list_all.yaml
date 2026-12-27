@@ -1,0 +1,65 @@
+id: v201.display.list_all
+title: The CSMS takes a list of every message, sent in three parts
+ocpp: "2.0.1"
+spec_refs: [O03]
+summary: The CSMS sets a message, asks for all messages with no filter and answers all three parts of the report.
+tags: [remote, display]
+requires: [hooks.set_display_message, hooks.get_display_messages_all]
+steps:
+  - include: _fragments/boot.yaml
+  # The station will report the message the CSMS has just set.
+  # A CSMS may ask for the station's messages by itself once one was accepted.
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Accepted
+  - set_reply: SetDisplayMessage
+    reply:
+      status: Accepted
+  - trigger: set_display_message
+  - await: SetDisplayMessage
+    within: 30s
+    match:
+      message:
+        id: {$not_empty: true}
+        priority: NormalCycle
+        state: {$empty: true}
+        transactionId: {$empty: true}
+  - capture:
+      display_message_id: $.message.id
+  - capture:
+      shown_message: $.message
+  - send: Heartbeat
+  # A request the CSMS sends by itself has arrived by now and cannot pass for the hook's.
+  - sleep: 1s
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Accepted
+  - trigger: get_display_messages_all
+  - await: GetDisplayMessages
+    within: 30s
+    match:
+      requestId: {$not_empty: true}
+      id: {$empty: true}
+      priority: {$empty: true}
+      state: {$empty: true}
+  - capture:
+      report_request: $.requestId
+  - send: NotifyDisplayMessages
+    payload:
+      requestId: "{{report_request}}"
+      tbc: true
+      messageInfo:
+        - "{{shown_message}}"
+  - send: NotifyDisplayMessages
+    payload:
+      requestId: "{{report_request}}"
+      tbc: true
+      messageInfo:
+        - {id: 900001, priority: InFront, state: Idle, message: {format: UTF8, language: en-US, content: Station message}}
+  - send: NotifyDisplayMessages
+    payload:
+      requestId: "{{report_request}}"
+      tbc: false
+      messageInfo:
+        - {id: 900002, priority: AlwaysFront, state: Faulted, message: {format: UTF8, language: en-US, content: Station message}}
+  - send: Heartbeat

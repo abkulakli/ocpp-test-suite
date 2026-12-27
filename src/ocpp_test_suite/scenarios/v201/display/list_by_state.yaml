@@ -1,0 +1,53 @@
+id: v201.display.list_by_state
+title: The CSMS asks for the messages of one station state
+ocpp: "2.0.1"
+spec_refs: [O04]
+summary: The CSMS sets a message for an idle station, asks for the messages of that state and answers the report and a Heartbeat.
+tags: [remote, display]
+requires: [hooks.set_display_message_state, hooks.get_display_messages_by_state]
+steps:
+  - include: _fragments/boot.yaml
+  # The station will report the message the CSMS has just set.
+  # A CSMS may ask for the station's messages by itself once one was accepted.
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Accepted
+  - set_reply: SetDisplayMessage
+    reply:
+      status: Accepted
+  - trigger: set_display_message_state
+  - await: SetDisplayMessage
+    within: 30s
+    match:
+      message:
+        id: {$not_empty: true}
+        priority: NormalCycle
+        state: Idle
+        transactionId: {$empty: true}
+  - capture:
+      display_message_id: $.message.id
+  - capture:
+      shown_message: $.message
+  - send: Heartbeat
+  # A request the CSMS sends by itself has arrived by now and cannot pass for the hook's.
+  - sleep: 1s
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Accepted
+  - trigger: get_display_messages_by_state
+  - await: GetDisplayMessages
+    within: 30s
+    match:
+      requestId: {$not_empty: true}
+      id: {$empty: true}
+      priority: {$empty: true}
+      state: Idle
+  - capture:
+      report_request: $.requestId
+  - send: NotifyDisplayMessages
+    payload:
+      requestId: "{{report_request}}"
+      tbc: false
+      messageInfo:
+        - "{{shown_message}}"
+  - send: Heartbeat

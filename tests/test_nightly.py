@@ -734,6 +734,47 @@ def test_citrineos_transaction_message_hooks_need_a_transaction(fake_curl, hook)
 
 
 @pytest.mark.parametrize(
+    ("hook", "expected"),
+    [
+        ("get_display_messages_all", {}),
+        ("get_display_messages_by_id", {"id": [55]}),
+        ("get_display_messages_by_priority", {"priority": "NormalCycle"}),
+        ("get_display_messages_by_state", {"state": "Idle"}),
+    ],
+)
+def test_citrineos_get_display_messages_hooks_send_the_documented_request(
+    fake_curl, hook, expected
+):
+    env = {**CIT_ENV, "OCPP_DISPLAY_MESSAGE_ID": "55"}
+    done, args = fake_curl(CSMS["citrineos"][1], hook, env)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        "http://127.0.0.1:18080/ocpp/2.0.1/configuration/getDisplayMessages"
+        "?identifier=CP1&tenantId=1"
+    )
+    body = _body(args)
+    assert type(body["requestId"]) is int and 0 < body.pop("requestId") < 2**31
+    assert body == expected
+
+
+def test_citrineos_clear_display_message_hook_sends_the_documented_request(fake_curl):
+    env = {**CIT_ENV, "OCPP_DISPLAY_MESSAGE_ID": "55"}
+    done, args = fake_curl(CSMS["citrineos"][1], "clear_display_message", env)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        "http://127.0.0.1:18080/ocpp/2.0.1/configuration/clearDisplayMessage"
+        "?identifier=CP1&tenantId=1"
+    )
+    assert _body(args) == {"id": 55}
+
+
+@pytest.mark.parametrize("hook", ["get_display_messages_by_id", "clear_display_message"])
+def test_citrineos_display_message_hooks_send_nothing_without_an_id(fake_curl, hook):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode != 0 and args is None
+
+
+@pytest.mark.parametrize(
     ("hook", "path"),
     [("publish_firmware", "publishFirmware"), ("unpublish_firmware", "unpublishFirmware")],
 )
@@ -1277,7 +1318,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 335
+    assert len(results) == 343
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]

@@ -1,0 +1,59 @@
+id: v201.display.list_by_priority
+title: The CSMS asks for the messages of one priority
+ocpp: "2.0.1"
+spec_refs: [O04]
+summary: The CSMS sets a message of normal priority, asks for the messages of that priority and answers both parts of the report.
+tags: [remote, display]
+requires: [hooks.set_display_message, hooks.get_display_messages_by_priority]
+steps:
+  - include: _fragments/boot.yaml
+  # The station will report the message the CSMS has just set.
+  # A CSMS may ask for the station's messages by itself once one was accepted.
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Accepted
+  - set_reply: SetDisplayMessage
+    reply:
+      status: Accepted
+  - trigger: set_display_message
+  - await: SetDisplayMessage
+    within: 30s
+    match:
+      message:
+        id: {$not_empty: true}
+        priority: NormalCycle
+        state: {$empty: true}
+        transactionId: {$empty: true}
+  - capture:
+      display_message_id: $.message.id
+  - capture:
+      shown_message: $.message
+  - send: Heartbeat
+  # A request the CSMS sends by itself has arrived by now and cannot pass for the hook's.
+  - sleep: 1s
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Accepted
+  - trigger: get_display_messages_by_priority
+  - await: GetDisplayMessages
+    within: 30s
+    match:
+      requestId: {$not_empty: true}
+      id: {$empty: true}
+      priority: NormalCycle
+      state: {$empty: true}
+  - capture:
+      report_request: $.requestId
+  - send: NotifyDisplayMessages
+    payload:
+      requestId: "{{report_request}}"
+      tbc: true
+      messageInfo:
+        - "{{shown_message}}"
+  - send: NotifyDisplayMessages
+    payload:
+      requestId: "{{report_request}}"
+      tbc: false
+      messageInfo:
+        - {id: 900001, priority: NormalCycle, message: {format: UTF8, language: en-US, content: Station message}}
+  - send: Heartbeat
