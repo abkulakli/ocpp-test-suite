@@ -614,3 +614,39 @@ sides and exist for that purpose.
 | 90 | `isinstance(current, dict)` | test_templating::test_jsonpath_errors_name_the_step_that_leads_nowhere | test_executor::test_capture_feeds_later_templates | both values |
 | 94 | `isinstance(current, list)` | - | test_templating::test_jsonpath_index_and_key | one value |
 | 98 | `key is not None` | test_templating::test_jsonpath_errors_name_the_step_that_leads_nowhere | test_templating::test_jsonpath_errors_name_the_step_that_leads_nowhere | both values |
+
+## Conditions added after phase 1
+
+The figures and tables above are for the phase 1 code and were not measured again. Conditions
+added later are pinned on their own and listed here.
+
+### features, after_send and the hook ids
+
+```
+pinning rule 7 of 7 conditions (100%)
+both values  7 of 7 conditions (100%)
+```
+
+Measured on commit 19ab802 with `tools/mcdc_pin.py run --only executor.py:249 executor.py:250
+profile.py:78 profile.py:79 profile.py:124 profile.py:161 --tests tests/test_profile.py
+tests/test_executor.py tests/test_cli_run.py tests/test_loader.py`.
+
+A `-` in a row marked "both values" is a red test whose parameter id has spaces, which the
+harness does not record by name.
+
+#### executor.py
+
+| Line | Condition | Red when pinned True | Red when pinned False | Status |
+| --- | --- | --- | --- | --- |
+| 249 | `step.after_send` | test_executor::test_after_send_ignores_a_call_from_before_the_last_send | test_executor::test_after_send_ignores_a_call_from_before_the_last_send | both values |
+| 250 | `m is not None` | test_executor::test_set_reply_then_await_and_capture | test_executor::test_await_after_a_trigger_ignores_calls_that_arrived_before_it | both values |
+
+#### profile.py
+
+| Line | Condition | Red when pinned True | Red when pinned False | Status |
+| --- | --- | --- | --- | --- |
+| 78 | `head == "features"` | test_profile::test_has_hooks_and_tokens | test_profile::test_only_the_named_features_are_set | both values |
+| 79 | `dot` | test_profile::test_only_the_named_features_are_set | test_profile::test_only_the_named_features_are_set | both values |
+| 124 | `isinstance(value, list)` | - | test_profile::test_only_the_named_features_are_set | both values |
+| 124 | `all(item in FEATURES for item in value)` | test_profile::test_bad_features_are_a_setup_error_that_lists_the_allowed_names[[ev_schedule]] | test_profile::test_only_the_named_features_are_set | both values |
+| 161 | `key == "features"` | test_profile::test_loads_every_key | test_profile::test_only_the_named_features_are_set | both values |
