@@ -3802,6 +3802,37 @@ async def test_the_station_stopped_before_the_message_it_does_not_know(tmp_path)
     assert ended[0] < asked[0]
 
 
+@pytest.mark.parametrize(
+    ("name", "request_of_its_own"),
+    [
+        ("list_none", {"requestId": 7}),
+        ("list_no_match", {"requestId": 7, "id": [1]}),
+    ],
+)
+async def test_a_request_made_after_registration_cannot_pass_for_the_hook(
+    name, request_of_its_own
+):
+    """The CSMS sends it half a second after the station registered, and its hook does nothing."""
+    scenario = shrunk(SCENARIOS["2.0.1"][f"v201.display.{name}"])
+
+    async def script(station):
+        def after(action, payload):
+            if action == "StatusNotification":
+                loop = asyncio.get_running_loop()
+                loop.call_later(0.5, station._csms_calls, "GetDisplayMessages", request_of_its_own)
+
+        station.after_answer = after
+
+    hooks = {s.hook: "true" for s in scenario.steps if type(s).__name__ == "Trigger"}
+    adapter = FakeAdapter(script)
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    assert adapter.calls("GetDisplayMessages", "from_csms") == 1
+    assert result.status == "fail", result.reason
+    assert "did not call GetDisplayMessages" in result.reason
+
+
 def asks_for_the_messages_after_each_change():
     """A CSMS that asks for the station's messages once a set or clear was accepted."""
 

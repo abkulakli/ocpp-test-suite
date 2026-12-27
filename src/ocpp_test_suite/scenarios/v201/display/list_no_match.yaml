@@ -13,6 +13,8 @@ steps:
   - set_reply: GetDisplayMessages
     reply:
       status: Unknown
+  # A request the CSMS sends by itself has arrived by now and cannot pass for the hook's.
+  - sleep: 1s
   - trigger: get_display_messages_by_id
   - await: GetDisplayMessages
     within: 30s

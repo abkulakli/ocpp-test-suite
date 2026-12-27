@@ -1,5 +1,5 @@
 id: v201.display.clear_unknown
-title: Unknown is the answer to a removal of a message the station never got
+title: The CSMS tries to remove a message that was never set
 ocpp: "2.0.1"
 spec_refs: [O05]
 summary: The CSMS sends ClearDisplayMessage for the given id and, after the station answers Unknown, answers a Heartbeat.
