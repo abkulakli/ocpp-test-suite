@@ -7,7 +7,6 @@ tags: [remote, display]
 requires: [hooks.set_display_message, hooks.clear_display_message]
 steps:
   - include: _fragments/boot.yaml
-  # The station will report the message the CSMS has just set.
   # A CSMS may ask for the station's messages by itself once one was accepted.
   - set_reply: GetDisplayMessages
     reply:
@@ -26,10 +25,8 @@ steps:
         transactionId: {$empty: true}
   - capture:
       display_message_id: $.message.id
-  - capture:
-      shown_message: $.message
   - send: Heartbeat
-  # A request the CSMS sends by itself has arrived by now and cannot pass for the hook's.
+  # A GetDisplayMessages the CSMS sends by itself has arrived by now, before the reply changes.
   - sleep: 1s
   # The message was the station's only one.
   - set_reply: GetDisplayMessages

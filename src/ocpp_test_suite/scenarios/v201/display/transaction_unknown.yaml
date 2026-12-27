@@ -1,8 +1,10 @@
+# The transaction has stopped on the station, and the event that ends it has not been sent yet
+# when the message arrives. The CSMS cannot know this.
 id: v201.display.transaction_unknown
-title: The station does not know the transaction of a message
+title: A message arrives after the charging session has already stopped
 ocpp: "2.0.1"
 spec_refs: [O02]
-summary: After the station answers UnknownTransaction to a message for the running transaction, the CSMS answers a Heartbeat and accepts the event that ends the transaction.
+summary: The station has stopped the transaction and not yet reported it, so it answers UnknownTransaction to a message for it, and the CSMS answers a Heartbeat and accepts the late event that ends the transaction.
 tags: [remote, display, transaction]
 requires: [id_token.valid, hooks.set_display_message_transaction]
 steps:
@@ -11,6 +13,9 @@ steps:
     payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
   - capture:
       transaction_id: "{{uuid}}"
+  # A CSMS may send the running cost of the transaction by itself.
+  - set_reply: CostUpdated
+    reply: {}
   - send: TransactionEvent
     payload:
       eventType: Started
@@ -30,13 +35,13 @@ steps:
       match:
         idTokenInfo:
           status: Accepted
-  # A CSMS may send the running cost of the transaction by itself.
-  - set_reply: CostUpdated
-    reply: {}
-  # A CSMS may ask for the station's messages by itself once one was accepted.
+  # The transaction stops here. The station sends the event after it has answered the message.
+  - capture:
+      stopped_at: "{{now}}"
+  # A CSMS may ask for the station's messages by itself.
   - set_reply: GetDisplayMessages
     reply:
-      status: Accepted
+      status: Unknown
   - set_reply: SetDisplayMessage
     reply:
       status: UnknownTransaction
@@ -55,7 +60,7 @@ steps:
   - send: TransactionEvent
     payload:
       eventType: Ended
-      timestamp: "{{now}}"
+      timestamp: "{{stopped_at}}"
       triggerReason: StopAuthorized
       seqNo: 1
       transactionInfo:

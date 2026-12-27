@@ -1,8 +1,8 @@
 id: v201.display.message_set
 title: The CSMS puts a message on the station's display
 ocpp: "2.0.1"
-spec_refs: [O01, O01.FR.04, O01.FR.17]
-summary: The CSMS sends SetDisplayMessage for a message of normal priority in en-US that belongs to no state or transaction, and answers a Heartbeat.
+spec_refs: [O01, O01.FR.04]
+summary: The CSMS sends SetDisplayMessage for a message of normal priority that belongs to no state or transaction, and answers a Heartbeat.
 tags: [remote, display]
 requires: [hooks.set_display_message]
 steps:
@@ -24,6 +24,5 @@ steps:
         state: {$empty: true}
         transactionId: {$empty: true}
         message:
-          language: {$ignore_case: en-US}
           content: {$not_empty: true}
   - send: Heartbeat

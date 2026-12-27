@@ -11,6 +11,9 @@ steps:
     payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
   - capture:
       transaction_id: "{{uuid}}"
+  # A CSMS may send the running cost of the transaction by itself.
+  - set_reply: CostUpdated
+    reply: {}
   - send: TransactionEvent
     payload:
       eventType: Started
@@ -30,9 +33,6 @@ steps:
       match:
         idTokenInfo:
           status: Accepted
-  # A CSMS may send the running cost of the transaction by itself.
-  - set_reply: CostUpdated
-    reply: {}
   # A CSMS may ask for the station's messages by itself once one was accepted.
   - set_reply: GetDisplayMessages
     reply:

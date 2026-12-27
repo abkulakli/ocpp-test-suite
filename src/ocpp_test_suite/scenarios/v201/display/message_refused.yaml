@@ -4,13 +4,13 @@ ocpp: "2.0.1"
 spec_refs: [O01]
 summary: The station answers four SetDisplayMessage requests with NotSupportedPriority, NotSupportedMessageFormat, NotSupportedState and Rejected, and the CSMS answers a Heartbeat after each.
 tags: [remote, display]
-requires: [hooks.set_display_message]
+requires: [hooks.set_display_message, hooks.set_display_message_state]
 steps:
   - include: _fragments/boot.yaml
-  # A CSMS may ask for the station's messages by itself once one was accepted.
+  # A CSMS may ask for the station's messages by itself.
   - set_reply: GetDisplayMessages
     reply:
-      status: Accepted
+      status: Unknown
   - set_reply: SetDisplayMessage
     reply:
       status: NotSupportedPriority
@@ -44,14 +44,14 @@ steps:
   - set_reply: SetDisplayMessage
     reply:
       status: NotSupportedState
-  - trigger: set_display_message
+  - trigger: set_display_message_state
   - await: SetDisplayMessage
     within: 30s
     match:
       message:
         id: {$not_empty: true}
         priority: NormalCycle
-        state: {$empty: true}
+        state: Idle
         transactionId: {$empty: true}
         message:
           content: {$not_empty: true}

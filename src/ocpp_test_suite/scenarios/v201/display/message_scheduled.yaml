@@ -1,7 +1,7 @@
 id: v201.display.message_scheduled
 title: The CSMS schedules a message with a start and an end
 ocpp: "2.0.1"
-spec_refs: [O01, O01.FR.05]
+spec_refs: [O01]
 summary: The CSMS sends SetDisplayMessage with a start and an end that are both in the future and answers a Heartbeat.
 tags: [remote, display]
 requires: [hooks.set_display_message_scheduled]

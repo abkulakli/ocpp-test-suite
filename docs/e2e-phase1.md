@@ -197,7 +197,7 @@ The `v201.display.` and `v201.cost.` scenarios, 18 in all, were added after thos
 | `v201.display.message_cleared` | set_display_message, clear_display_message | pass |  |
 | `v201.display.message_for_state` | set_display_message_state | pass |  |
 | `v201.display.message_for_transaction` | set_display_message_transaction | pass |  |
-| `v201.display.message_refused` | set_display_message | pass |  |
+| `v201.display.message_refused` | set_display_message, set_display_message_state | pass |  |
 | `v201.display.message_replaced` | set_display_message | pass |  |
 | `v201.display.message_scheduled` | set_display_message_scheduled | pass |  |
 | `v201.display.message_scheduled_transaction` | set_display_message_scheduled_transaction | pass |  |

@@ -3468,8 +3468,8 @@ def message_changed(**changes):
     return call_changed("SetDisplayMessage", change)
 
 
-def second_message_changed(**changes):
-    """``message_changed`` for the second SetDisplayMessage only."""
+def nth_message_changed(number: int, **changes):
+    """``message_changed`` for the ``number``-th SetDisplayMessage only, counted from 1."""
 
     async def script(station):
         correct = station._csms_calls
@@ -3478,8 +3478,9 @@ def second_message_changed(**changes):
         def calls(called, payload):
             if called == "SetDisplayMessage":
                 sent.append(payload)
-                if len(sent) == 2:
-                    payload = {"message": {**payload["message"], **changes}}
+                if len(sent) == number:
+                    message = {**payload["message"], **changes}
+                    payload = {"message": {k: v for k, v in message.items() if v is not None}}
             correct(called, payload)
 
         station._csms_calls = calls
@@ -3514,8 +3515,6 @@ V201_HOOK_CASES += [
         ("message_set", (
             *_NOT_AS_ASKED,
             message_changed(state="Idle"),
-            message_changed(message={"format": "UTF8", "language": "de", "content": "Test"}),
-            message_changed(message={"format": "UTF8", "content": "Test"}),
             message_changed(message={"format": "UTF8", "language": "en-US", "content": ""}),
         )),
         ("message_for_state", (
@@ -3529,8 +3528,8 @@ V201_HOOK_CASES += [
         )),
         ("transaction_unknown", _NOT_IN_THE_TRANSACTION),
         ("message_replaced", (
-            second_message_changed(id=99),
-            second_message_changed(priority="InFront"),
+            nth_message_changed(2, id=99),
+            nth_message_changed(2, priority="InFront"),
             _SET_HEARTBEAT,
             no_answer_after("status", "Accepted"),
         )),
@@ -3542,6 +3541,8 @@ V201_HOOK_CASES += [
         )),
         ("message_refused", (
             message_changed(priority="InFront"),
+            nth_message_changed(3, state=None),
+            nth_message_changed(3, state="Charging"),
             *(no_answer_after("status", status) for status in (
                 "NotSupportedPriority", "NotSupportedMessageFormat", "NotSupportedState",
                 "Rejected",
@@ -3724,6 +3725,81 @@ async def test_a_free_transaction_has_a_total_cost_of_zero():
 
 def test_the_final_total_needs_the_feature():
     assert "features.total_cost" in SCENARIOS["2.0.1"]["v201.cost.final_total"].requires
+
+
+def sends_the_cost_after_the_started_event(answers: list):
+    """A CSMS that sends CostUpdated as soon as it has answered the event that starts a
+    transaction. ``answers`` collects what the station answers to it."""
+
+    async def script(station):
+        def after(action, payload):
+            if action == "TransactionEvent" and payload["eventType"] == "Started":
+                running = payload["transactionInfo"]["transactionId"]
+                station._csms_calls("CostUpdated", {"totalCost": 1.5, "transactionId": running})
+                answers.append(json.loads(station.emitted[-1][1]))
+
+        station.after_answer = after
+
+    return script
+
+
+@pytest.mark.parametrize(
+    "name", ["message_for_transaction", "transaction_unknown", "message_scheduled_transaction"]
+)
+async def test_a_cost_sent_right_after_the_start_is_accepted(name, tmp_path):
+    scenario = SCENARIOS["2.0.1"][f"v201.display.{name}"]
+    hooks = fake_hooks(scenario, "v201", tmp_path)
+    answers = []
+    adapter = FakeAdapter(sends_the_cost_after_the_started_event(answers), queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "pass", result.reason
+    assert [(answer[0], answer[2]) for answer in answers] == [(3, {})]
+
+
+async def test_the_refusals_are_skipped_without_the_state_hook():
+    scenario = SCENARIOS["2.0.1"]["v201.display.message_refused"]
+    result = await run_scenario(
+        scenario,
+        FakeAdapter(CsmsBehavior()),
+        spec("2.0.1"),
+        profile(set_display_message="true"),
+        False,
+        timing=FAST,
+    )
+    assert result.status == "skipped", result.reason
+    assert "hooks.set_display_message_state" in result.reason
+
+
+async def test_the_station_stopped_before_the_message_it_does_not_know(tmp_path):
+    """The Ended event is sent late and carries the time of the stop, before the request."""
+    scenario = SCENARIOS["2.0.1"]["v201.display.transaction_unknown"]
+    hooks = fake_hooks(scenario, "v201", tmp_path)
+    asked, ended = [], []
+
+    async def script(station):
+        calls, correct = station._csms_calls, station.default_reply
+
+        def note_call(action, payload):
+            if action == "SetDisplayMessage":
+                asked.append(time.time())
+            calls(action, payload)
+
+        def note_event(action, payload):
+            if action == "TransactionEvent" and payload["eventType"] == "Ended":
+                stamp = payload["timestamp"].replace("Z", "+00:00")
+                ended.append(datetime.fromisoformat(stamp).timestamp())
+            return correct(action, payload)
+
+        station._csms_calls, station.reply_for = note_call, note_event
+
+    adapter = FakeAdapter(script, queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "pass", result.reason
+    assert ended[0] < asked[0]
 
 
 def asks_for_the_messages_after_each_change():

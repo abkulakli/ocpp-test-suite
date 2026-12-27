@@ -241,11 +241,11 @@ A requirement counts as covered only when a scenario checks the CSMS's behavior 
 | L Firmware Management | 4 | 70 | 6% | 0 |
 | M ISO 15118 Certificate Management | 4 | 43 | 9% | 0 |
 | N Diagnostics | 15 | 126 | 12% | 0 |
-| O Display Message | 9 | 60 | 15% | 0 |
+| O Display Message | 7 | 60 | 12% | 0 |
 | P Data Transfer | 2 | 17 | 12% | 0 |
 | Generic requirements | 1 | 5 | 20% | 0 |
 | OCPP-J | 6 | 39 | 15% | 0 |
-| **Total** | 146 | 1351 | 11% | 0 |
+| **Total** | 144 | 1351 | 11% | 0 |
 
 #### OCPP 2.1
 

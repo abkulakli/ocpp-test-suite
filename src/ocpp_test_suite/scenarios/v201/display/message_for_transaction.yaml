@@ -1,5 +1,5 @@
 id: v201.display.message_for_transaction
-title: The CSMS sets a message for the running transaction
+title: A driver's charging session gets a text of its own
 ocpp: "2.0.1"
 spec_refs: [O02]
 summary: The CSMS sends SetDisplayMessage that names the running transaction and accepts the event that ends it.
@@ -11,6 +11,9 @@ steps:
     payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
   - capture:
       transaction_id: "{{uuid}}"
+  # A CSMS may send the running cost of the transaction by itself.
+  - set_reply: CostUpdated
+    reply: {}
   - send: TransactionEvent
     payload:
       eventType: Started
@@ -30,9 +33,6 @@ steps:
       match:
         idTokenInfo:
           status: Accepted
-  # A CSMS may send the running cost of the transaction by itself.
-  - set_reply: CostUpdated
-    reply: {}
   # A CSMS may ask for the station's messages by itself once one was accepted.
   - set_reply: GetDisplayMessages
     reply:
