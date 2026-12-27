@@ -112,7 +112,7 @@ def _same_text(wanted: Any, actual: Any) -> bool:
     return (
         isinstance(wanted, str)
         and isinstance(actual, str)
-        and wanted.casefold() == actual.casefold()
+        and wanted.lower() == actual.lower()
     )
 
 

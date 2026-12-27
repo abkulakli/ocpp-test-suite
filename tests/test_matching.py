@@ -119,6 +119,9 @@ def test_a_time_that_is_exactly_now_is_not_in_the_future(monkeypatch):
         # A placeholder can put something other than a string here.
         ({"k": {"$ignore_case": 5}}, {"k": "5"}, False),
         ({"k": {"$ignore_case": 5}}, {"k": 5}, False),
+        ({"k": {"$ignore_case": 5}}, {"k": {"$ignore_case": 5}}, False),
+        # Another letter is not another case.
+        ({"k": {"$ignore_case": "stra\u00dfe"}}, {"k": "STRASSE"}, False),
         ({"k": {"$ignore_case": "a"}}, {}, False),
         ({"k": {"$any_of": [{"$ignore_case": "ab"}, "x"]}}, {"k": "AB"}, True),
         ({"k": {"$any_of": [{"$ignore_case": "ab"}, "x"]}}, {"k": "X"}, False),
