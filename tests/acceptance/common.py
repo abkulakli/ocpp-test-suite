@@ -283,7 +283,7 @@ def write_profile(
         "connector_id": 1,
         "evse_id": 1,
         "second_evse_id": 2,
-        "features": ["contract_tokens", "external_limits", "ev_schedules"],
+        "features": ["contract_tokens", "external_limits", "ev_schedules", "total_cost"],
         "default_timeout": 3,
         "hooks": commands,
         "hooks_timeout": 10,
