@@ -143,7 +143,7 @@ def test_the_seed_refuses_a_valid_token_it_already_uses_for_another_role(tmp_pat
     assert f"seed.sh: {token} is already the" in done.stderr
 
 
-def test_the_two_citrineos_profiles_differ_only_in_the_hook_prefix_and_the_station_serial():
+def test_the_two_citrineos_profiles_differ_in_hook_prefix_station_serial_and_features():
     one = load_profile(NIGHTLY / "profiles" / "citrineos.yaml")
     two = load_profile(NIGHTLY / "profiles" / "citrineos-21.yaml")
     # 2.1 names no token the 2.0.1 profile does not have with the same value.
@@ -151,6 +151,8 @@ def test_the_two_citrineos_profiles_differ_only_in_the_hook_prefix_and_the_stati
     assert {"valid", "invalid"} <= set(two.id_tokens)
     assert one.id_token_type == two.id_token_type
     assert one.station["serial"] != two.station["serial"], "CitrineOS keeps one record per id"
+    # No 2.1 scenario requires an optional feature.
+    assert one.features and two.features == ()
     # Hooks no 2.1 scenario uses are in the 2.0.1 profile alone.
     shared = {k: v for k, v in one.hooks.items() if k not in V201_ONLY_HOOKS}
     assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in two.hooks.items()} == shared

@@ -121,7 +121,7 @@ Use `call_error: <code>` instead of `reply` to make the station answer with an e
 
 `within` is required on `await`. Only calls that arrive after the hook started count. The call's payload becomes available to a following `capture`. How hooks behave is in [profile.md](profile.md#trigger-hooks).
 
-`after_send: true` on an `await` counts only the calls that arrived after the last `send` or `send_raw` began. Use it when the CSMS should call because of that message, and an earlier call of the same action must not pass for it. A call that arrives before the CSMS answers the message counts. When a trigger also came earlier, the later of the two starting points applies. Without an earlier send the option changes nothing.
+`after_send: true` on an `await` counts only the calls that arrived after the last `send` or `send_raw`. For a `send` that means the calls logged after the station's own message; for a `send_raw`, the calls logged after the step began. A `BootNotification` that is sent again while the CSMS answers Pending counts from its first attempt. Use it when the CSMS should call because of that message, and an earlier call of the same action must not pass for it. A call that arrives before the CSMS answers the message counts. When a trigger also came earlier, the later of the two starting points applies. Without an earlier send the option changes nothing.
 
 ```yaml
 - send: NotifyEVChargingNeeds

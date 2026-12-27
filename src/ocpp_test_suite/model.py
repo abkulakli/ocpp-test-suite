@@ -68,8 +68,8 @@ class SetReply:
 class Await:
     """Expect the CSMS to call ``action`` within ``within`` seconds.
 
-    With ``after_send``, only calls that arrived after the last ``send`` or ``send_raw`` began
-    count. A CSMS may call before it answers, so the answer is not the starting point.
+    With ``after_send``, only calls that arrived after the last ``send`` or ``send_raw`` count.
+    A CSMS may call before it answers, so the answer is not the starting point.
     """
 
     action: str

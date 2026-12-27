@@ -995,8 +995,13 @@ class CallingAdapter(FakeAdapter):
         return handle
 
     async def send(self, handle, action, payload):
+        # Logged ahead of the station's frame but after the pre-send pull, as with a lagging log.
+        if self.when == "just before send" and action == "Heartbeat":
+            self._call(handle)
         uid = await super().send(handle, action, payload)
         if self.when == "after send" and action == "Heartbeat":
+            self._call(handle)
+        if self.when == "after first boot" and self.calls("BootNotification") == 1:
             self._call(handle)
         return uid
 
@@ -1056,6 +1061,41 @@ async def test_after_send_takes_the_later_of_the_trigger_and_send_marks():
 async def test_after_send_without_an_earlier_send_is_a_plain_await():
     result, _ = await run(after_send(), adapter=CallingAdapter("open"))
     assert result.status == "pass", result.reason
+
+
+async def test_after_send_ignores_a_call_logged_ahead_of_the_stations_own_frame():
+    steps = (boot(), Send("Heartbeat"))
+    result, _ = await run(*steps, after_send(), adapter=CallingAdapter("just before send"))
+    assert "did not call GetConfiguration" in result.reason, result.reason
+    plain, _ = await run(
+        *steps, Await("GetConfiguration", 0.3), adapter=CallingAdapter("just before send")
+    )
+    assert plain.status == "pass", plain.reason
+
+
+@pytest.mark.parametrize("setup", [True, False])
+async def test_after_send_counts_from_the_first_attempt_of_a_resent_boot(setup):
+    adapter = CallingAdapter("after first boot")
+    adapter.behavior = CsmsBehavior(boot_pending_times=1)
+    step = boot() if setup else Send("BootNotification", BOOT, resend_while_pending=True)
+    result, adapter = await run(step, after_send(), adapter=adapter)
+    assert adapter.calls("BootNotification") == 2
+    assert result.status == "pass", result.reason
+
+
+async def test_after_send_falls_back_to_the_pre_send_position_without_the_stations_frame():
+    class Unlogged(CallingAdapter):
+        async def frames(self, handle, after_seq):
+            frames = await super().frames(handle, after_seq)
+            return [f for f in frames if not (f.direction == "to_csms" and "Heartbeat" in f.text)]
+
+    steps = (boot(), Send("Heartbeat"), after_send())
+    during, _ = await run(*steps, adapter=Unlogged("just before send"))
+    assert during.status == "pass", during.reason
+    never = Unlogged("never")
+    never.behavior = CALL_ON_BOOT
+    before, _ = await run(*steps, adapter=never)
+    assert "did not call GetConfiguration" in before.reason, before.reason
 
 
 # -- ids a hook is given ------------------------------------------------------------------
