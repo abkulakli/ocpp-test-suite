@@ -111,22 +111,35 @@ The CitrineOS profile turns on every name of `features` (docs/profile.md). Citri
    nightly/check_handshake.sh wss://PUBLIC_HOST/HANDSHAKE-TUNNEL ocpp2.0.1
    ```
 
-5. Run the suite:
+5. Run the suite. `v201.smart_charging.csms_renegotiates_needs` is a known deviation of CitrineOS that leaves its transaction open, and every later scenario with the same token then fails with `ConcurrentTx`, so it runs last. `--select` cannot exclude and matches any part of an id, so both `csms_renegotiates` scenarios are left out of the first command: `--select v201.smart_charging.csms_renegotiates` would also run `csms_renegotiates_needs`.
 
    ```bash
+   selection=()
+   for id in $(ocpp-test list --ocpp 2.0.1 | awk '/^v201\./ && $1 !~ /csms_renegotiates/ {print $1}'); do
+     selection+=(--select "$id")
+   done
    ocpp-test run \
      --csms-url wss://PUBLIC_HOST \
      --cp-id OTSCIT201 --ocpp 2.0.1 \
      --profile nightly/profiles/citrineos.yaml \
-     --junit reports/citrineos.xml --html reports/citrineos.html
+     --junit reports/citrineos.xml --html reports/citrineos.html \
+     "${selection[@]}"
+   ocpp-test run \
+     --csms-url wss://PUBLIC_HOST \
+     --cp-id OTSCIT201 --ocpp 2.0.1 \
+     --profile nightly/profiles/citrineos.yaml \
+     --junit reports/citrineos-last.xml --html reports/citrineos-last.html \
+     --select v201.smart_charging.csms_renegotiates
    ```
+
+   The second command runs `csms_renegotiates` and then `csms_renegotiates_needs`. The transaction left open blocks its token until you close it in CitrineOS or delete the data with `down -v` ([Stopping everything](#stopping-everything)).
 
    The station adds its own id to the URL, so CitrineOS sees `/OTSCIT201`. If the simulator does not accept a URL without a path, use `wss://PUBLIC_HOST/` and note the finding.
 
 To shorten a run, split it with `--select` into parts that run at the same time:
 
 - Give each part its own charge point id and its own `valid`, `sibling` and `master` tokens. CitrineOS allows one open transaction per token and answers `ConcurrentTx` to a second one, so parts that share a token fail each other.
-- `v201.smart_charging.csms_renegotiates_needs` is a known deviation of CitrineOS and leaves its transaction open. In a run under one token, the scenarios that start a transaction after it then fail with `ConcurrentTx` too. Run it by itself with a `valid` token of its own, and read those later failures as a result of the first one.
+- Keep `csms_renegotiates_needs` out of the parts and run it last, as in step 5, or give it a `valid` token of its own.
 - Run only one part at a time through one `ocpp-cp-simulator` daemon. Two parts at once stopped with a refused reconnect that the adapter's retry did not outlast.
 
 ## Run: CitrineOS, OCPP 2.1
