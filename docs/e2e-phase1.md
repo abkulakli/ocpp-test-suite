@@ -183,6 +183,14 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.diagnostics.log_replaced` | get_log | pass |  |
 | `v201.diagnostics.log_status_notification` | - | pass |  |
 | `v201.diagnostics.security_log` | get_security_log | pass |  |
+| `v201.display.message_for_state` | set_display_message_state | pass |  |
+| `v201.display.message_for_transaction` | set_display_message_transaction | pass |  |
+| `v201.display.message_refused` | set_display_message | pass |  |
+| `v201.display.message_replaced` | set_display_message | pass |  |
+| `v201.display.message_scheduled` | set_display_message_scheduled | pass |  |
+| `v201.display.message_scheduled_transaction` | set_display_message_scheduled_transaction | pass |  |
+| `v201.display.message_set` | set_display_message | pass |  |
+| `v201.display.transaction_unknown` | set_display_message_transaction | pass |  |
 | `v201.firmware.certificate_invalid` | update_firmware | pass |  |
 | `v201.firmware.certificate_revoked` | update_firmware | pass |  |
 | `v201.firmware.download_failed` | update_firmware | pass |  |

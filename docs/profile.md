@@ -288,6 +288,11 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `set_variable_monitoring_periodic` | SetVariableMonitoring with one entry: a monitor of `type` `Periodic` and `severity` 8 on the variable `Power` of `ChargingStation`, with an interval in seconds as `value` and no `id` | `monitoring.periodic` |
 | `set_monitoring_level` | SetMonitoringLevel with a `severity` from 0 to 9 | `monitoring.level`, `monitoring.level_refused` |
 | `clear_variable_monitoring` | ClearVariableMonitoring whose `id` holds `OCPP_MONITOR_ID` and nothing else | `monitoring.clear_refused`, `monitoring.clear_error` |
+| `set_display_message` | SetDisplayMessage with a message of `priority` `NormalCycle`, `language` `en-US` and some `content`, with no `state` and no `transactionId`. Its `id` is `OCPP_DISPLAY_MESSAGE_ID`, or a new one when that is empty ([display messages](#display-messages-in-ocpp-201)) | `display.message_set`, `display.message_replaced`, `display.message_refused` |
+| `set_display_message_state` | SetDisplayMessage as above, with `state` `Idle` | `display.message_for_state` |
+| `set_display_message_transaction` | SetDisplayMessage as above, with no `state` and the `transactionId` `OCPP_TRANSACTION_ID` | `display.message_for_transaction`, `display.transaction_unknown` |
+| `set_display_message_scheduled` | SetDisplayMessage as for `set_display_message`, with a `startDateTime` and a later `endDateTime`, both in the future | `display.message_scheduled` |
+| `set_display_message_scheduled_transaction` | SetDisplayMessage with the `transactionId` `OCPP_TRANSACTION_ID` and a `startDateTime` and a later `endDateTime`, both in the future | `display.message_scheduled_transaction` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
@@ -428,6 +433,18 @@ The station accepts PublishFirmware and reports how the publishing goes with Pub
 `firmware.unpublished` and `firmware.unpublish_refused` need both hooks. Each runs `publish_firmware`, reports up to `Published` and then runs `unpublish_firmware`, whose `checksum` has to be the one in your PublishFirmware. A hook command receives no checksum from the suite, so both hooks have to know which file they mean.
 
 `firmware.unpublish_refused` runs `unpublish_firmware` twice. The station answers `DownloadOngoing` to the first request, because a charging station is fetching the file, and `NoFirmware` to the second, because the file is gone by then. It sends no status report after either, and expects an answer to a Heartbeat after each. Your CSMS has to send the second request although the first was refused.
+
+### Display messages in OCPP 2.0.1
+
+The `v201.display.` scenarios follow use cases O01 to O06. The station shows nothing: it accepts or refuses a request as the scenario tells it. Your CSMS has to answer a Heartbeat after a refusal.
+
+Every message a set hook sends has a `priority` of `NormalCycle`, a `content` of your choice and an `id`. Use `OCPP_DISPLAY_MESSAGE_ID` when it is set. When it is empty, pick an id that no other message has, a number from 0 up. `display.message_replaced` runs `set_display_message` twice and gives the second run the id of the first message, so your CSMS has to send SetDisplayMessage again under an id it has already used (O06). `display.message_refused` runs it four times, and the station answers `NotSupportedPriority`, `NotSupportedMessageFormat`, `NotSupportedState` and `Rejected`. Your CSMS has to send each of the four requests.
+
+`display.message_set` also checks that the `language` is `en-US`, in upper or lower case. A message that belongs to no transaction must have no `transactionId` (O01.FR.04), and every set scenario without a transaction checks that. The suite checks that the two times of a scheduled message lie in the future. It cannot tell that the end is after the start, so send it that way. It does not look at `display` or `format`.
+
+In the three scenarios with a transaction the station starts one with `id_tokens.valid` and ends it at the close, and your CSMS has to accept the token on both events. In `display.transaction_unknown` the station answers `UnknownTransaction` while the transaction runs.
+
+After a message is set or cleared, a CSMS may ask the station for its messages with GetDisplayMessages. The station accepts and reports nothing, and a CSMS that does not ask passes too. During a transaction it may also send CostUpdated, which the station accepts.
 
 ### Certificates in OCPP 2.0.1
 

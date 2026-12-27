@@ -213,6 +213,17 @@ hooks:
     curl -fsS -X POST "https://csms.example.com/admin/publish-firmware?cp=$OCPP_CP_ID"
   unpublish_firmware: >-
     curl -fsS -X POST "https://csms.example.com/admin/unpublish-firmware?cp=$OCPP_CP_ID"
+  # Display messages. An empty id asks your CSMS to choose one. date -d needs GNU date.
+  set_display_message: >-
+    curl -fsS -X POST "https://csms.example.com/admin/display-message?cp=$OCPP_CP_ID&priority=NormalCycle&language=en-US&content=Hello&id=$OCPP_DISPLAY_MESSAGE_ID"
+  set_display_message_state: >-
+    curl -fsS -X POST "https://csms.example.com/admin/display-message?cp=$OCPP_CP_ID&priority=NormalCycle&language=en-US&content=Hello&id=$OCPP_DISPLAY_MESSAGE_ID&state=Idle"
+  set_display_message_transaction: >-
+    curl -fsS -X POST "https://csms.example.com/admin/display-message?cp=$OCPP_CP_ID&priority=NormalCycle&language=en-US&content=Hello&id=$OCPP_DISPLAY_MESSAGE_ID&transaction=$OCPP_TRANSACTION_ID"
+  set_display_message_scheduled: >-
+    curl -fsS -X POST "https://csms.example.com/admin/display-message?cp=$OCPP_CP_ID&priority=NormalCycle&language=en-US&content=Hello&id=$OCPP_DISPLAY_MESSAGE_ID&start=$(date -u -d '+1 hour' +%FT%TZ)&end=$(date -u -d '+2 hours' +%FT%TZ)"
+  set_display_message_scheduled_transaction: >-
+    curl -fsS -X POST "https://csms.example.com/admin/display-message?cp=$OCPP_CP_ID&priority=NormalCycle&language=en-US&content=Hello&id=$OCPP_DISPLAY_MESSAGE_ID&transaction=$OCPP_TRANSACTION_ID&start=$(date -u -d '+1 hour' +%FT%TZ)&end=$(date -u -d '+2 hours' +%FT%TZ)"
   get_variables_many: >-
     curl -fsS "https://csms.example.com/admin/get-variables?cp=$OCPP_CP_ID&variable=OCPPCommCtrlr.HeartbeatInterval&variable=AuthCtrlr.Enabled"
   set_variables_many: >-

@@ -126,3 +126,8 @@ hooks:
   set_variable_monitoring_periodic: nightly/hooks/citrineos.sh set_variable_monitoring_periodic
   publish_firmware: nightly/hooks/citrineos.sh publish_firmware
   unpublish_firmware: nightly/hooks/citrineos.sh unpublish_firmware
+  set_display_message: nightly/hooks/citrineos.sh set_display_message
+  set_display_message_state: nightly/hooks/citrineos.sh set_display_message_state
+  set_display_message_transaction: nightly/hooks/citrineos.sh set_display_message_transaction
+  set_display_message_scheduled: nightly/hooks/citrineos.sh set_display_message_scheduled
+  set_display_message_scheduled_transaction: nightly/hooks/citrineos.sh set_display_message_scheduled_transaction

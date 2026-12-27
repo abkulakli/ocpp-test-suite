@@ -8,8 +8,8 @@
 set -eu
 : "${FAKE_CSMS_QUEUE:?FAKE_CSMS_QUEUE is not set}"
 : "${OCPP_CP_ID:?OCPP_CP_ID is not set}"
-printf '{"action":"%s","param":"%s","id_token":"%s","connector_id":"%s","evse_id":"%s","transaction_id":"%s","reservation_id":"%s","charging_profile_id":"%s","monitor_id":"%s"}\n' \
+printf '{"action":"%s","param":"%s","id_token":"%s","connector_id":"%s","evse_id":"%s","transaction_id":"%s","reservation_id":"%s","charging_profile_id":"%s","monitor_id":"%s","display_message_id":"%s"}\n' \
   "$1" "${2:-}" "${OCPP_ID_TOKEN:-}" "${OCPP_CONNECTOR_ID:-}" "${OCPP_EVSE_ID:-}" "${OCPP_TRANSACTION_ID:-}" \
   "${OCPP_RESERVATION_ID:-}" "${OCPP_CHARGING_PROFILE_ID:-}" \
-  "${OCPP_MONITOR_ID:-}" \
+  "${OCPP_MONITOR_ID:-}" "${OCPP_DISPLAY_MESSAGE_ID:-}" \
   >> "$FAKE_CSMS_QUEUE/$OCPP_CP_ID.jsonl"

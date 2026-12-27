@@ -570,7 +570,19 @@ V201_MONITORING_BATCH = [
     "v201.monitoring.alert_cleared_after_reboot",
 ]
 
+V201_DISPLAY_BATCH = [
+    "v201.display.message_set",
+    "v201.display.message_for_state",
+    "v201.display.message_for_transaction",
+    "v201.display.transaction_unknown",
+    "v201.display.message_replaced",
+    "v201.display.message_scheduled",
+    "v201.display.message_scheduled_transaction",
+    "v201.display.message_refused",
+]
+
 V201_IDS = {
+    *V201_DISPLAY_BATCH,
     *V201_MONITORING_BATCH,
     *V201_SCHEDULE_BATCH,
     *V201_CHARGING_PROFILE_BATCH,
@@ -723,6 +735,11 @@ V201_ONLY_HOOKS = {
     "set_variable_monitoring_periodic",
     "publish_firmware",
     "unpublish_firmware",
+    "set_display_message",
+    "set_display_message_state",
+    "set_display_message_transaction",
+    "set_display_message_scheduled",
+    "set_display_message_scheduled_transaction",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -736,6 +753,7 @@ PROFILE_KEYS_V201 = (
 
 #: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
 ONLY_IN_V201: set[str] = {
+    *V201_DISPLAY_BATCH,
     *V201_MONITORING_BATCH,
     *V201_TRANSACTION_FLOWS,
     *V201_WIRE_BATCH,
@@ -873,7 +891,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 200
+    assert len(ids) == len(set(ids)) == 208
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 

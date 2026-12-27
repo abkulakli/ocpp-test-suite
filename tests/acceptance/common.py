@@ -164,6 +164,14 @@ HOOKS = {
         "clear_variable_monitoring": ("ClearVariableMonitoring", "given-id"),
         "publish_firmware": ("PublishFirmware", ""),
         "unpublish_firmware": ("UnpublishFirmware", ""),
+        "set_display_message": ("SetDisplayMessage", "shown"),
+        "set_display_message_state": ("SetDisplayMessage", "shown-idle"),
+        "set_display_message_transaction": ("SetDisplayMessage", "in-transaction"),
+        "set_display_message_scheduled": ("SetDisplayMessage", "scheduled"),
+        "set_display_message_scheduled_transaction": (
+            "SetDisplayMessage",
+            "scheduled-in-transaction",
+        ),
     },
 }
 
@@ -171,7 +179,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 200, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 208, "v21": 35}
 
 
 @dataclass

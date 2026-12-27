@@ -3458,6 +3458,147 @@ async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csm
     assert "did not call" not in result.reason, (scenario_id, result.reason)
 
 
+def message_changed(**changes):
+    """A CSMS whose SetDisplayMessage message differs; ``None`` leaves a field out."""
+
+    def change(payload):
+        message = {**payload["message"], **changes}
+        return {"message": {k: v for k, v in message.items() if v is not None}}
+
+    return call_changed("SetDisplayMessage", change)
+
+
+def second_message_changed(**changes):
+    """``message_changed`` for the second SetDisplayMessage only."""
+
+    async def script(station):
+        correct = station._csms_calls
+        sent = []
+
+        def calls(called, payload):
+            if called == "SetDisplayMessage":
+                sent.append(payload)
+                if len(sent) == 2:
+                    payload = {"message": {**payload["message"], **changes}}
+            correct(called, payload)
+
+        station._csms_calls = calls
+
+    return script
+
+
+_PAST = "2020-01-01T00:00:00.000Z"
+_SET_HEARTBEAT = heartbeat_lost_after("SetDisplayMessage")
+_NOT_AS_ASKED = (
+    message_changed(priority="InFront"),
+    message_changed(transactionId="42"),
+    _SET_HEARTBEAT,
+)
+_NOT_IN_THE_TRANSACTION = (
+    message_changed(transactionId=None),
+    message_changed(transactionId="42"),
+    message_changed(priority="AlwaysFront"),
+    _SET_HEARTBEAT,
+)
+_NOT_SCHEDULED = (
+    message_changed(startDateTime=None),
+    message_changed(endDateTime=None),
+    message_changed(startDateTime=_PAST),
+    message_changed(endDateTime=_PAST),
+    _SET_HEARTBEAT,
+)
+
+V201_HOOK_CASES += [
+    (f"v201.display.{name}", case)
+    for name, cases in (
+        ("message_set", (
+            *_NOT_AS_ASKED,
+            message_changed(state="Idle"),
+            message_changed(message={"format": "UTF8", "language": "de", "content": "Test"}),
+            message_changed(message={"format": "UTF8", "content": "Test"}),
+            message_changed(message={"format": "UTF8", "language": "en-US", "content": ""}),
+        )),
+        ("message_for_state", (
+            *_NOT_AS_ASKED,
+            message_changed(state=None),
+            message_changed(state="Charging"),
+        )),
+        ("message_for_transaction", (
+            *_NOT_IN_THE_TRANSACTION,
+            broken("TransactionEvent", lambda r: None, lambda p: p["eventType"] == "Ended"),
+        )),
+        ("transaction_unknown", _NOT_IN_THE_TRANSACTION),
+        ("message_replaced", (
+            second_message_changed(id=99),
+            second_message_changed(priority="InFront"),
+            _SET_HEARTBEAT,
+            no_answer_after("status", "Accepted"),
+        )),
+        ("message_scheduled", (*_NOT_SCHEDULED, message_changed(transactionId="42"))),
+        ("message_scheduled_transaction", (
+            *_NOT_SCHEDULED,
+            message_changed(transactionId=None),
+            message_changed(transactionId="42"),
+        )),
+        ("message_refused", (
+            message_changed(priority="InFront"),
+            *(no_answer_after("status", status) for status in (
+                "NotSupportedPriority", "NotSupportedMessageFormat", "NotSupportedState",
+                "Rejected",
+            )),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.display.{name}", "SetDisplayMessage", hook)
+    for name, hook in (
+        ("message_set", "set_display_message"),
+        ("message_for_state", "set_display_message_state"),
+        ("message_for_transaction", "set_display_message_transaction"),
+        ("transaction_unknown", "set_display_message_transaction"),
+        ("message_replaced", "set_display_message"),
+        ("message_scheduled", "set_display_message_scheduled"),
+        ("message_scheduled_transaction", "set_display_message_scheduled_transaction"),
+        ("message_refused", "set_display_message"),
+    )
+]
+
+
+def asks_for_the_messages_after_each_change():
+    """A CSMS that asks for the station's messages once a set or clear was accepted."""
+
+    async def script(station):
+        correct = station._csms_calls
+
+        def calls(called, payload):
+            correct(called, payload)
+            if called in ("SetDisplayMessage", "ClearDisplayMessage"):
+                answer = json.loads(station.emitted[-1][1])
+                if answer[0] == 3 and answer[2]["status"] == "Accepted":
+                    correct("GetDisplayMessages", {"requestId": 9000})
+
+        station._csms_calls = calls
+
+    return script
+
+
+DISPLAY_SCENARIOS = sorted(i for i in SCENARIOS["2.0.1"] if i.startswith("v201.display."))
+
+
+@pytest.mark.parametrize("scenario_id", DISPLAY_SCENARIOS)
+async def test_a_csms_may_ask_for_the_messages_after_a_change(scenario_id, tmp_path):
+    scenario = SCENARIOS["2.0.1"][scenario_id]
+    hooks = fake_hooks(scenario, "v201", tmp_path)
+    adapter = FakeAdapter(asks_for_the_messages_after_each_change(), queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "pass", result.reason
+
+
 def hook_scenarios(ocpp: str) -> list[str]:
     """Every packaged scenario that triggers a hook and then awaits a CSMS call."""
     out = []
@@ -3542,6 +3683,17 @@ OTHER_PARAM = {
     "1001": "9999",
     "SecurityLog": "DiagnosticsLog",
     "many": "",
+    "shown": "shown-idle",
+    "shown-idle": "shown",
+    "in-transaction": "shown",
+    "scheduled": "shown",
+    "scheduled-in-transaction": "scheduled",
+    "messages-all": "messages-priority",
+    "messages-id": "messages-all",
+    "messages-priority": "messages-state",
+    "messages-state": "messages-priority",
+    "message-id": "other-message-id",
+    "running": "other-transaction",
     "JSON": "SOAP",
     "ConfigurationInventory": "FullInventory",
     "FullInventory": "ConfigurationInventory",
