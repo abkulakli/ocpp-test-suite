@@ -35,7 +35,7 @@ steps:
           type: UpperThreshold
           severity: 4
           id: {$empty: true}
-        - component: 
+        - component:
             name: EVSE
             instance: {$empty: true}
             evse: {id: "{{profile.evse_id}}", connectorId: {$empty: true}}
