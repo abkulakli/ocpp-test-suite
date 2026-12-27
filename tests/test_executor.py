@@ -1098,6 +1098,18 @@ async def test_after_send_falls_back_to_the_pre_send_position_without_the_statio
     assert "did not call GetConfiguration" in before.reason, before.reason
 
 
+async def test_after_send_keeps_the_first_attempts_position_without_the_stations_frames():
+    class Unlogged(CallingAdapter):
+        async def frames(self, handle, after_seq):
+            frames = await super().frames(handle, after_seq)
+            return [f for f in frames if not (f.direction == "to_csms" and "BootNoti" in f.text)]
+
+    adapter = Unlogged("after first boot")
+    adapter.behavior = CsmsBehavior(boot_pending_times=1)
+    result, _ = await run(boot(), after_send(), adapter=adapter)
+    assert result.status == "pass", result.reason
+
+
 # -- ids a hook is given ------------------------------------------------------------------
 
 HOOK_IDS = ("OCPP_CHARGING_PROFILE_ID", "OCPP_DISPLAY_MESSAGE_ID", "OCPP_MONITOR_ID")
