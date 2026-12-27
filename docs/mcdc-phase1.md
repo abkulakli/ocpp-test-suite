@@ -623,13 +623,15 @@ added later are pinned on their own and listed here.
 ### features, after_send and the hook ids
 
 ```
-pinning rule 7 of 7 conditions (100%)
-both values  7 of 7 conditions (100%)
+pinning rule 9 of 9 conditions (100%)
+both values  9 of 9 conditions (100%)
 ```
 
-Measured on commit 19ab802 with `tools/mcdc_pin.py run --only executor.py:249 executor.py:250
+The `profile.py` rows were measured on commit 19ab802 with `tools/mcdc_pin.py run --only
 profile.py:78 profile.py:79 profile.py:124 profile.py:161 --tests tests/test_profile.py
-tests/test_executor.py tests/test_cli_run.py tests/test_loader.py`.
+tests/test_executor.py tests/test_cli_run.py tests/test_loader.py`. The `executor.py` rows were
+measured on commit bc52814 with `--only executor.py:257 executor.py:258 executor.py:347
+executor.py:351 --tests tests/test_executor.py`.
 
 A `-` in a row marked "both values" is a red test whose parameter id has spaces, which the
 harness does not record by name.
@@ -638,8 +640,10 @@ harness does not record by name.
 
 | Line | Condition | Red when pinned True | Red when pinned False | Status |
 | --- | --- | --- | --- | --- |
-| 249 | `step.after_send` | test_executor::test_after_send_ignores_a_call_from_before_the_last_send | test_executor::test_after_send_ignores_a_call_from_before_the_last_send | both values |
-| 250 | `m is not None` | test_executor::test_set_reply_then_await_and_capture | test_executor::test_await_after_a_trigger_ignores_calls_that_arrived_before_it | both values |
+| 257 | `step.after_send` | test_executor::test_after_send_ignores_a_call_from_before_the_last_send | test_executor::test_after_send_ignores_a_call_from_before_the_last_send | both values |
+| 258 | `m is not None` | test_executor::test_set_reply_then_await_and_capture | test_executor::test_await_after_a_trigger_ignores_calls_that_arrived_before_it | both values |
+| 347 | `first_attempt` | test_executor::test_after_send_keeps_the_first_attempts_position_without_the_stations_frames | test_executor::test_after_send_counts_from_the_first_attempt_of_a_resent_boot[True] | both values |
+| 351 | `first_attempt` | test_executor::test_after_send_counts_from_the_first_attempt_of_a_resent_boot[True] | test_executor::test_after_send_ignores_a_call_logged_ahead_of_the_stations_own_frame | both values |
 
 #### profile.py
 
