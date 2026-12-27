@@ -345,6 +345,95 @@ def test_citrineos_hooks_send_the_documented_request(fake_curl, hook, path, expe
     assert _body(args) == expected
 
 
+def _token(value: str) -> dict:
+    return {"idToken": value, "type": "ISO14443"}
+
+
+GROUP_TOKEN = {"idToken": "C0DE0001", "type": "Central"}
+LIST_ENTRY = {"idToken": _token("A1B2C3D4"), "idTokenInfo": {"status": "Accepted"}}
+RESERVATION = {"id": 77, "idToken": _token("A1B2C3D4")}
+
+
+@pytest.mark.parametrize(
+    ("hook", "path", "expected"),
+    [
+        ("get_local_list_version", "getLocalListVersion", {}),
+        (
+            "send_local_list_full",
+            "sendLocalList",
+            {"updateType": "Full", "localAuthorizationList": [LIST_ENTRY]},
+        ),
+        (
+            "send_local_list_differential",
+            "sendLocalList",
+            {"updateType": "Differential", "localAuthorizationList": [LIST_ENTRY]},
+        ),
+        (
+            "send_local_list_remove",
+            "sendLocalList",
+            {
+                "updateType": "Differential",
+                "localAuthorizationList": [{"idToken": _token("A1B2C3D4")}],
+            },
+        ),
+        ("send_local_list_empty", "sendLocalList", {"updateType": "Full"}),
+        (
+            "send_local_list_group",
+            "sendLocalList",
+            {
+                "updateType": "Full",
+                "localAuthorizationList": [
+                    {
+                        "idToken": _token(token),
+                        "idTokenInfo": {"status": "Accepted", "groupIdToken": GROUP_TOKEN},
+                    }
+                    for token in ("A1B2C3D4", "A1B2C3D5")
+                ],
+            },
+        ),
+        (
+            "send_local_list_blocked",
+            "sendLocalList",
+            {
+                "updateType": "Full",
+                "localAuthorizationList": [
+                    {"idToken": _token("B10CBEEF"), "idTokenInfo": {"status": "Blocked"}}
+                ],
+            },
+        ),
+        ("reserve_now", "reserveNow", {**RESERVATION, "evseId": 2}),
+        ("reserve_now_short", "reserveNow", {**RESERVATION, "evseId": 2}),
+        ("reserve_now_station", "reserveNow", RESERVATION),
+        ("reserve_now_connector_type", "reserveNow", {**RESERVATION, "connectorType": "cType2"}),
+        (
+            "reserve_now_parent",
+            "reserveNow",
+            {**RESERVATION, "evseId": 2, "groupIdToken": GROUP_TOKEN},
+        ),
+        ("cancel_reservation", "cancelReservation", {"reservationId": 77}),
+    ],
+)
+def test_citrineos_list_and_reservation_hooks_send_the_documented_request(
+    fake_curl, hook, path, expected
+):
+    env = {**CIT_ENV, "OCPP_RESERVATION_ID": "77"}
+    done, args = fake_curl(CSMS["citrineos"][1], hook, env)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        f"http://127.0.0.1:18080/ocpp/2.0.1/evdriver/{path}?identifier=CP1&tenantId=1"
+    )
+    body = _body(args)
+    # The two values that come from the clock: present and of the right form.
+    if path == "sendLocalList":
+        version = body.pop("versionNumber")
+        assert type(version) is int and version > 0
+    if path == "reserveNow":
+        expiry = body.pop("expiryDateTime")
+        assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z", expiry), expiry
+        assert _seconds_ahead(expiry) > 0
+    assert body == expected
+
+
 @pytest.mark.parametrize(
     ("hook", "path", "key", "value"),
     [
