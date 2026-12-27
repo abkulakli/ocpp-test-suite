@@ -2911,6 +2911,95 @@ async def test_a_clear_sent_before_the_profile_does_not_count_for_the_clear_hook
         assert "did not call ClearChargingProfile" in result.reason
 
 
+def monitoring_report(**changes):
+    return request_changed("GetMonitoringReport", **changes)
+
+
+def only_first(action: str, *fields: str):
+    """A CSMS whose ``action`` carries only the first item of each of ``fields``."""
+    return call_changed(action, lambda p: {**p, **{f: p[f][:1] for f in fields}})
+
+
+def first_element(action: str, field: str, **changes):
+    """A CSMS whose first ``field`` element of ``action`` differs in ``changes``."""
+
+    def change(payload):
+        first, *rest = payload[field]
+        return {**payload, field: [{**first, **changes}, *rest]}
+
+    return call_changed(action, change)
+
+
+def refuses_the_part(action: str, number: int):
+    return broken(action, lambda r: None, lambda p: p["seqNo"] == number)
+
+
+_POWER = {"component": {"name": "ChargingStation"}, "variable": {"name": "Power"}}
+_CRITERIA = ["ThresholdMonitoring", "DeltaMonitoring", "PeriodicMonitoring"]
+
+V201_HOOK_CASES += [
+    (f"v201.{name}", case)
+    for name, cases in (
+        ("monitoring.report_all", (
+            monitoring_report(monitoringCriteria=_CRITERIA),
+            monitoring_report(componentVariable=[_POWER]),
+            *(refuses_the_part("NotifyMonitoringReport", n) for n in range(3)),
+        )),
+        ("monitoring.report_by_criteria", (
+            monitoring_report(monitoringCriteria=None),
+            *(monitoring_report(monitoringCriteria=[c for c in _CRITERIA if c != left_out])
+              for left_out in _CRITERIA),
+            monitoring_report(componentVariable=[_POWER]),
+            refuses_the_part("NotifyMonitoringReport", 1),
+        )),
+        ("monitoring.report_by_variable", (
+            monitoring_report(componentVariable=None),
+            monitoring_report(monitoringCriteria=["ThresholdMonitoring"]),
+            first_element("GetMonitoringReport", "componentVariable",
+                          component={"name": "EVSE", "evse": {"id": 1}}),
+            first_element("GetMonitoringReport", "componentVariable",
+                          component={"name": "ChargingStation", "evse": {"id": 1}}),
+            first_element("GetMonitoringReport", "componentVariable",
+                          variable={"name": "ACCurrent"}),
+            first_element("GetMonitoringReport", "componentVariable",
+                          variable={"name": "Power", "instance": "Offered"}),
+            refuses_the_part("NotifyMonitoringReport", 0),
+        )),
+        ("monitoring.report_by_both", (
+            monitoring_report(monitoringCriteria=None),
+            monitoring_report(componentVariable=None),
+            only_first("GetMonitoringReport", "monitoringCriteria"),
+            only_first("GetMonitoringReport", "componentVariable"),
+            call_changed("GetMonitoringReport", lambda p: {**p, "componentVariable": [
+                _POWER, {**_POWER, "component": {"name": "EVSE", "evse": {"id": 2}}}]}),
+            refuses_the_part("NotifyMonitoringReport", 1),
+        )),
+        ("provisioning.report_custom", (
+            request_changed("GetReport", componentCriteria=None),
+            request_changed("GetReport", componentVariable=None),
+            only_first("GetReport", "componentCriteria"),
+            only_first("GetReport", "componentVariable"),
+            first_element("GetReport", "componentVariable", variable={"name": "Power"}),
+            refuses_the_part("NotifyReport", 0),
+            refuses_the_part("NotifyReport", 1),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.{name}", action, hook)
+    for name, action, hook in (
+        ("monitoring.report_all", "GetMonitoringReport", "get_monitoring_report_all"),
+        ("monitoring.report_by_criteria", "GetMonitoringReport", "get_monitoring_report_criteria"),
+        ("monitoring.report_by_variable", "GetMonitoringReport", "get_monitoring_report_variable"),
+        ("monitoring.report_by_both", "GetMonitoringReport", "get_monitoring_report_both"),
+        ("provisioning.report_custom", "GetReport", "get_report_custom"),
+    )
+]
+
+
 @pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES + V201_HOOK_CASES)
 async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csms, tmp_path):
     version = scenario_id.split(".")[0]
@@ -3045,6 +3134,10 @@ OTHER_PARAM = {
     "level": "evse",
     "ids": "source",
     "source": "ids",
+    "unfiltered": "criteria",
+    "criteria": "variable",
+    "variable": "both",
+    "both": "unfiltered",
     "of-transaction": "no-transaction",
     "no-transaction": "of-transaction",
 }

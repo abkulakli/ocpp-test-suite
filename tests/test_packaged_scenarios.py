@@ -545,7 +545,17 @@ V201_SCHEDULE_BATCH = [
     "v201.smart_charging.csms_renegotiates_needs",
 ]
 
+#: Monitoring: reports, settings and events, and the custom report.
+V201_MONITORING_BATCH = [
+    "v201.monitoring.report_all",
+    "v201.monitoring.report_by_criteria",
+    "v201.monitoring.report_by_variable",
+    "v201.monitoring.report_by_both",
+    "v201.provisioning.report_custom",
+]
+
 V201_IDS = {
+    *V201_MONITORING_BATCH,
     *V201_SCHEDULE_BATCH,
     *V201_CHARGING_PROFILE_BATCH,
     *V201_LOCAL_LIST_BATCH,
@@ -684,6 +694,11 @@ V201_ONLY_HOOKS = {
     "get_charging_profiles_by_source",
     "request_start_with_profile",
     "get_composite_schedule_station",
+    "get_monitoring_report_all",
+    "get_monitoring_report_criteria",
+    "get_monitoring_report_variable",
+    "get_monitoring_report_both",
+    "get_report_custom",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -697,6 +712,7 @@ PROFILE_KEYS_V201 = (
 
 #: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
 ONLY_IN_V201: set[str] = {
+    *V201_MONITORING_BATCH,
     *V201_TRANSACTION_FLOWS,
     *V201_WIRE_BATCH,
     *V201_HOOK_BATCH,
@@ -831,7 +847,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 179
+    assert len(ids) == len(set(ids)) == 184
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 

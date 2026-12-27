@@ -123,6 +123,8 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 177 of 179 pass with each adapter and 2 are deviations. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 179 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 356.6 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 296.6 seconds. The two `csms_renegotiates` scenarios ran last, on their own, because one of them is a deviation that leaves its transaction open. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile.
 
+The monitoring scenarios and `v201.provisioning.report_custom` were added after those runs. Their rows come from runs with `ocpp-cp-simulator` only, and the counts in the paragraph above do not include them.
+
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
 | `v201.authorization.authorize_blocked` | - | pass |  |
@@ -201,6 +203,10 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.metering.sampled_at_start` | - | pass |  |
 | `v201.metering.sampled_evse_unknown` | - | pass |  |
 | `v201.metering.sampled_signed` | - | pass |  |
+| `v201.monitoring.report_all` | get_monitoring_report_all | pass |  |
+| `v201.monitoring.report_by_both` | get_monitoring_report_both | pass |  |
+| `v201.monitoring.report_by_criteria` | get_monitoring_report_criteria | pass |  |
+| `v201.monitoring.report_by_variable` | get_monitoring_report_variable | pass |  |
 | `v201.provisioning.boot_accepted` | - | pass |  |
 | `v201.provisioning.change_availability` | change_availability_inoperative, change_availability_operative | pass |  |
 | `v201.provisioning.data_transfer_from_csms` | data_transfer | pass |  |
@@ -212,6 +218,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.provisioning.network_profile` | set_network_profile | pass |  |
 | `v201.provisioning.network_profile_failed` | set_network_profile | pass |  |
 | `v201.provisioning.report_configuration` | get_report_configuration | pass |  |
+| `v201.provisioning.report_custom` | get_report_custom | pass |  |
 | `v201.provisioning.report_full` | get_report_full | pass |  |
 | `v201.provisioning.report_summary` | get_base_report | pass |  |
 | `v201.provisioning.reset_evse` | reset_evse_on_idle | pass |  |

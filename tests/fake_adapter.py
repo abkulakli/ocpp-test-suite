@@ -144,7 +144,7 @@ _KNOWN_STATION_ACTIONS = {
     "v201": {
         "BootNotification", "Heartbeat", "StatusNotification", "Authorize", "TransactionEvent",
         "MeterValues", "DataTransfer", "NotifyReport", "FirmwareStatusNotification",
-        "NotifyCustomerInformation", "ReservationStatusUpdate",
+        "NotifyCustomerInformation", "ReservationStatusUpdate", "NotifyMonitoringReport",
         "LogStatusNotification", "SecurityEventNotification", "NotifyEvent",
         "ReportChargingProfiles", "NotifyChargingLimit", "ClearedChargingLimit",
         "NotifyEVChargingNeeds", "NotifyEVChargingSchedule",
@@ -386,6 +386,35 @@ def _v201_get_profiles(param: str, cmd: dict) -> dict:
     return {"requestId": 45, **requests.get(param, {"evseId": evse, "chargingProfile": default})}
 
 
+_CRITERIA = ["ThresholdMonitoring", "DeltaMonitoring", "PeriodicMonitoring"]
+
+
+def _v201_monitoring(action: str, param: str, cmd: dict) -> dict:
+    """The monitoring and custom report requests; the parameter names the hook."""
+    evse = int(cmd.get("evse_id") or 1)
+    station = {"name": "ChargingStation"}
+    one_evse = {"name": "EVSE", "evse": {"id": evse}}
+    if action == "GetReport":
+        state = {"name": "AvailabilityState"}
+        return {
+            "requestId": 52,
+            "componentCriteria": ["Active", "Available", "Enabled", "Problem"],
+            "componentVariable": [
+                {"component": station, "variable": state},
+                {"component": one_evse, "variable": state},
+            ],
+        }
+    power = {"component": station, "variable": {"name": "Power"}}
+    request: dict = {"requestId": 51}
+    if param in ("criteria", "both"):
+        request["monitoringCriteria"] = list(_CRITERIA)
+    if param == "variable":
+        request["componentVariable"] = [power]
+    if param == "both":
+        request["componentVariable"] = [power, {**power, "component": one_evse}]
+    return request
+
+
 def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
     """Build the CSMS-initiated call for one hook command line."""
     action = cmd["action"]
@@ -545,6 +574,8 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
         }
     if version == "v201" and action in _V201_CUSTOMER_CALLS:
         payloads[action] = _V201_CUSTOMER_CALLS[action](param, token)
+    if version == "v201" and action in ("GetMonitoringReport", "GetReport"):
+        payloads[action] = _v201_monitoring(action, param, cmd)
     if version == "v201" and action == "SendLocalList":
         payloads[action] = _v201_local_list(param, token)
     if version == "v201" and action == "ReserveNow":

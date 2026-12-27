@@ -1,0 +1,57 @@
+id: v201.monitoring.report_all
+title: The CSMS takes a report of every monitor, sent in three parts
+ocpp: "2.0.1"
+spec_refs: [N02]
+summary: The CSMS asks for the monitors with no filter and answers all three parts of a report on the station and its EVSE.
+tags: [remote, monitoring]
+requires: [hooks.get_monitoring_report_all]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetMonitoringReport
+    reply:
+      status: Accepted
+  - trigger: get_monitoring_report_all
+  - await: GetMonitoringReport
+    within: 30s
+    match:
+      monitoringCriteria: {$empty: true}
+      componentVariable: {$empty: true}
+  - capture:
+      report_request: $.requestId
+  - send: NotifyMonitoringReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: true
+      monitor:
+        - component: {name: ChargingStation}
+          variable: {name: Power}
+          variableMonitoring: [{id: 101, transaction: false, value: 11000, type: UpperThreshold, severity: 4}]
+        - component: {name: ChargingStation}
+          variable: {name: Power}
+          variableMonitoring: [{id: 104, transaction: false, value: 100, type: LowerThreshold, severity: 5}]
+  - send: NotifyMonitoringReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 1
+      tbc: true
+      monitor:
+        - component: {name: ChargingStation}
+          variable: {name: Power}
+          variableMonitoring: [{id: 102, transaction: false, value: 500, type: Delta, severity: 6}]
+        - component: {name: ChargingStation}
+          variable: {name: Power}
+          variableMonitoring: [{id: 103, transaction: false, value: 900, type: Periodic, severity: 8}]
+  - send: NotifyMonitoringReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 2
+      tbc: false
+      monitor:
+        - component: {name: EVSE, evse: {id: "{{profile.evse_id}}"}}
+          variable: {name: Power}
+          variableMonitoring: [{id: 105, transaction: false, value: 900, type: PeriodicClockAligned, severity: 7}]
+  - send: Heartbeat

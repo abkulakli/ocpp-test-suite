@@ -162,7 +162,7 @@ requirements:
   "B07.FR.12": {status: planned}
   "B07.FR.13": {status: planned}
   "B07.FR.14": {status: planned}
-  "B08": {status: planned}
+  "B08": {}
   "B08.FR.01": {status: planned}
   "B08.FR.02": {status: planned}
   "B08.FR.03": {status: planned}
@@ -1140,7 +1140,7 @@ requirements:
   "N01.FR.21": {status: planned}
   "N01.FR.22": {status: planned}
   "N01.FR.23": {status: planned}
-  "N02": {status: planned}
+  "N02": {}
   "N02.FR.01": {status: planned}
   "N02.FR.02": {status: planned}
   "N02.FR.03": {status: planned}

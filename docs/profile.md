@@ -49,7 +49,7 @@ Four more names are optional. A scenario that requires one of them is skipped wh
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 179 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 184 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
 
 ## Optional features
 
@@ -275,6 +275,11 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `get_charging_profiles_by_source` | GetChargingProfiles whose `chargingLimitSource` names `EMS`, with no `chargingProfileId`, `stackLevel` or `chargingProfilePurpose`, and no `evseId` | `smart_charging.profiles_by_source`, `smart_charging.external_limit_reported` |
 | `request_start_with_profile` | RequestStartTransaction with `evseId` set to `OCPP_EVSE_ID`, a token your CSMS accepts and a `chargingProfile` of purpose `TxProfile` with no `transactionId` ([charging profiles](#charging-profiles-in-ocpp-201)) | `smart_charging.start_with_profile` |
 | `get_composite_schedule_station` | GetCompositeSchedule with `evseId` 0 | `smart_charging.composite_schedule_station` |
+| `get_monitoring_report_all` | GetMonitoringReport with a `requestId` and neither `monitoringCriteria` nor `componentVariable` | `monitoring.report_all` |
+| `get_monitoring_report_criteria` | GetMonitoringReport whose `monitoringCriteria` holds `ThresholdMonitoring`, `DeltaMonitoring` and `PeriodicMonitoring`, with no `componentVariable` | `monitoring.report_by_criteria` |
+| `get_monitoring_report_variable` | GetMonitoringReport whose `componentVariable` is the variable `Power` of the component `ChargingStation`, with no `monitoringCriteria` | `monitoring.report_by_variable` |
+| `get_monitoring_report_both` | GetMonitoringReport with all three `monitoringCriteria` and two `componentVariable` entries: `Power` of `ChargingStation`, and `Power` of `EVSE` with `evse.id` set to `OCPP_EVSE_ID` | `monitoring.report_by_both` |
+| `get_report_custom` | GetReport whose `componentCriteria` holds `Active`, `Available`, `Enabled` and `Problem`, with two `componentVariable` entries: `AvailabilityState` of `ChargingStation`, and `AvailabilityState` of `EVSE` with `evse.id` set to `OCPP_EVSE_ID` | `provisioning.report_custom` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
@@ -337,6 +342,12 @@ The `get_charging_profiles_` hooks have your CSMS ask what is installed. The sta
 `clear_charging_profile_criteria` and `clear_charging_profile` must send their request even when your CSMS has no profile on record for the station.
 
 After a profile is set or cleared, a CSMS may ask the station for its profiles with GetChargingProfiles; the station answers `NoProfiles`, and a CSMS that does not ask passes too. It may also send ClearChargingProfile before it sets a profile; the station accepts that.
+
+### Monitoring and custom reports in OCPP 2.0.1
+
+The `get_monitoring_report_` hooks and `get_report_custom` send what the table above says. Names are written as shown. Give a component no `instance`, give `ChargingStation` no `evse`, and give `EVSE` no `connectorId`. The variables have no `instance`. Name no other variables: the station's report is made up for these only. The suite cannot tell that a request has an entry too many.
+
+The station answers `Accepted`. It then sends NotifyMonitoringReport, or NotifyReport for `get_report_custom`, with the `requestId` of your request: three parts in `monitoring.report_all`, two in `report_by_criteria`, `report_by_both` and `provisioning.report_custom`, and one in `report_by_variable`. Your CSMS has to answer each part. The monitors in the reports are invented, so no monitor has to exist first.
 
 ### Vehicle schedules
 

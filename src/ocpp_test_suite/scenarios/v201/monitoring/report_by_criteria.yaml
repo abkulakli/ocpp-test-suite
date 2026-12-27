@@ -1,0 +1,44 @@
+id: v201.monitoring.report_by_criteria
+title: A monitoring report is narrowed down by kind of monitor
+ocpp: "2.0.1"
+spec_refs: [N02]
+summary: The CSMS asks for threshold, delta and periodic monitors without naming a variable, answers both parts of the report and then a Heartbeat.
+tags: [remote, monitoring]
+requires: [hooks.get_monitoring_report_criteria]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetMonitoringReport
+    reply:
+      status: Accepted
+  - trigger: get_monitoring_report_criteria
+  - await: GetMonitoringReport
+    within: 30s
+    match:
+      monitoringCriteria: [ThresholdMonitoring, DeltaMonitoring, PeriodicMonitoring]
+      componentVariable: {$empty: true}
+  - capture:
+      report_request: $.requestId
+  - send: NotifyMonitoringReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: true
+      monitor:
+        - component: {name: ChargingStation}
+          variable: {name: Power}
+          variableMonitoring: [{id: 101, transaction: false, value: 11000, type: UpperThreshold, severity: 4}]
+        - component: {name: ChargingStation}
+          variable: {name: Power}
+          variableMonitoring: [{id: 102, transaction: false, value: 500, type: Delta, severity: 6}]
+  - send: NotifyMonitoringReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 1
+      tbc: false
+      monitor:
+        - component: {name: ChargingStation}
+          variable: {name: Power}
+          variableMonitoring: [{id: 103, transaction: false, value: 900, type: Periodic, severity: 8}]
+  - send: Heartbeat

@@ -70,6 +70,10 @@ id_token() {
   printf '{"idToken":"%s","type":"ISO14443"}' "$1"
 }
 
+# The three kinds of monitor a monitoring report can be asked for, and one monitored variable.
+every_criterion='["ThresholdMonitoring","DeltaMonitoring","PeriodicMonitoring"]'
+station_power='{"component":{"name":"ChargingStation"},"variable":{"name":"Power"}}'
+
 # The group of the valid and the sibling token, as nightly/citrineos/seed.sh adds it.
 group_token='{"idToken":"C0DE0001","type":"Central"}'
 
@@ -476,6 +480,28 @@ case "$hook" in
     key_hash=$(printf '97531864%.0s' 1 2 3 4 5 6 7 8)
     reference=$(printf '"customerCertificate":{"hashAlgorithm":"SHA256","issuerNameHash":"%s","issuerKeyHash":"%s","serialNumber":"7001"}' "$name_hash" "$key_hash")
     body=$(customer_information true true "$reference") ;;
+  get_monitoring_report_all)
+    path=reporting/getMonitoringReport
+    body=$(printf '{"requestId":%s}' "$(date +%s)") ;;
+  get_monitoring_report_criteria)
+    path=reporting/getMonitoringReport
+    number=$(date +%s)
+    body=$(printf '{"requestId":%s,"monitoringCriteria":%s}' "$number" "$every_criterion") ;;
+  get_monitoring_report_variable)
+    path=reporting/getMonitoringReport
+    number=$(date +%s)
+    body=$(printf '{"requestId":%s,"componentVariable":[%s]}' "$number" "$station_power") ;;
+  get_monitoring_report_both)
+    path=reporting/getMonitoringReport
+    number=$(date +%s)
+    evse_power=$(printf '{"component":{"name":"EVSE","evse":{"id":%s}},"variable":{"name":"Power"}}' "$evse")
+    body=$(printf '{"requestId":%s,"monitoringCriteria":%s,"componentVariable":[%s,%s]}' "$number" "$every_criterion" "$station_power" "$evse_power") ;;
+  get_report_custom)
+    path=reporting/getReport
+    number=$(date +%s)
+    station_state='{"component":{"name":"ChargingStation"},"variable":{"name":"AvailabilityState"}}'
+    evse_state=$(printf '{"component":{"name":"EVSE","evse":{"id":%s}},"variable":{"name":"AvailabilityState"}}' "$evse")
+    body=$(printf '{"requestId":%s,"componentCriteria":["Active","Available","Enabled","Problem"],"componentVariable":[%s,%s]}' "$number" "$station_state" "$evse_state") ;;
   *)
     echo "citrineos.sh: unknown hook '$hook'" >&2
     exit 2 ;;

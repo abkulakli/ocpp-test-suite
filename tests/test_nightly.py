@@ -565,6 +565,62 @@ def test_citrineos_get_charging_profiles_hooks_send_the_documented_request(
     assert body == expected
 
 
+_CS_POWER = {"component": {"name": "ChargingStation"}, "variable": {"name": "Power"}}
+_EVSE_2 = {"name": "EVSE", "evse": {"id": 2}}
+_EVERY_CRITERION = ["ThresholdMonitoring", "DeltaMonitoring", "PeriodicMonitoring"]
+
+
+@pytest.mark.parametrize(
+    ("hook", "path", "expected"),
+    [
+        ("get_monitoring_report_all", "getMonitoringReport", {}),
+        (
+            "get_monitoring_report_criteria",
+            "getMonitoringReport",
+            {"monitoringCriteria": _EVERY_CRITERION},
+        ),
+        (
+            "get_monitoring_report_variable",
+            "getMonitoringReport",
+            {"componentVariable": [_CS_POWER]},
+        ),
+        (
+            "get_monitoring_report_both",
+            "getMonitoringReport",
+            {
+                "monitoringCriteria": _EVERY_CRITERION,
+                "componentVariable": [_CS_POWER, {**_CS_POWER, "component": _EVSE_2}],
+            },
+        ),
+        (
+            "get_report_custom",
+            "getReport",
+            {
+                "componentCriteria": ["Active", "Available", "Enabled", "Problem"],
+                "componentVariable": [
+                    {
+                        "component": {"name": "ChargingStation"},
+                        "variable": {"name": "AvailabilityState"},
+                    },
+                    {"component": _EVSE_2, "variable": {"name": "AvailabilityState"}},
+                ],
+            },
+        ),
+    ],
+)
+def test_citrineos_monitoring_report_hooks_send_the_documented_request(
+    fake_curl, hook, path, expected
+):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        f"http://127.0.0.1:18080/ocpp/2.0.1/reporting/{path}?identifier=CP1&tenantId=1"
+    )
+    body = _body(args)
+    assert type(body["requestId"]) is int and 0 < body.pop("requestId") < 2**31
+    assert body == expected
+
+
 def test_citrineos_composite_schedule_hook_for_the_station_names_evse_0(fake_curl):
     done, args = fake_curl(CSMS["citrineos"][1], "get_composite_schedule_station", CIT_ENV)
     assert done.returncode == 0, done.stderr
@@ -1055,7 +1111,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 306
+    assert len(results) == 311
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]
