@@ -75,11 +75,9 @@ steps:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
-  # The first schedule of the profile: the vehicle plans in its unit and, below, at its limit.
+  # The profile the hook replaces.
   - capture:
       charging_profile_id: $.chargingProfile.id
-      rate_unit: $.chargingProfile.chargingSchedule[0].chargingRateUnit
-      limit: $.chargingProfile.chargingSchedule[0].chargingSchedulePeriod[0].limit
   - trigger: set_transaction_profile
   - await: SetChargingProfile
     within: 30s
@@ -101,7 +99,7 @@ steps:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
-  # The first schedule of the profile: the vehicle plans in its unit and, below, at its limit.
+  # The vehicle plans in the unit of the new profile and at its first limit.
   - capture:
       rate_unit: $.chargingProfile.chargingSchedule[0].chargingRateUnit
       limit: $.chargingProfile.chargingSchedule[0].chargingSchedulePeriod[0].limit
@@ -118,6 +116,8 @@ steps:
     expect:
       match:
         # The status says the message was processed; it does not approve the schedule.
+        # Rejected passes too: a profile with several periods may later drop below its first
+        # limit, and the vehicle's one period then exceeds it (K16.FR.07).
         status:
           $any_of: [Accepted, Rejected]
   - send: TransactionEvent

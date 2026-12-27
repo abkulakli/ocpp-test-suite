@@ -1000,6 +1000,7 @@ def test_known_deviations_entries_have_the_documented_shape():
     entries = yaml.safe_load((NIGHTLY / "known_deviations.yaml").read_text(encoding="utf-8"))
     assert [(e["scenario"], e["csms"]) for e in entries] == [
         ("v201.rpc.malformed_frame", "CitrineOS 2.1.0"),
+        ("v201.smart_charging.csms_renegotiates_needs", "CitrineOS 2.1.0"),
         ("v21.rpc.malformed_frame", "CitrineOS 2.1.0"),
     ]
     known = {s.id for ocpp in ("1.6", "2.0.1", "2.1") for s in collect_scenarios(ocpp)}

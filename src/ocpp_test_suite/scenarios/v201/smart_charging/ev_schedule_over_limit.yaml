@@ -75,11 +75,9 @@ steps:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
-  # The first schedule of the profile: the vehicle plans in its unit and, below, at its limit.
+  # The vehicle's schedule is in the unit of the profile.
   - capture:
-      charging_profile_id: $.chargingProfile.id
       rate_unit: $.chargingProfile.chargingSchedule[0].chargingRateUnit
-      limit: $.chargingProfile.chargingSchedule[0].chargingSchedulePeriod[0].limit
   - send: NotifyEVChargingSchedule
     payload:
       timeBase: "{{now}}"

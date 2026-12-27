@@ -75,9 +75,8 @@ steps:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
-  # The first schedule of the profile: the vehicle plans in its unit and, below, at its limit.
+  # The vehicle plans in the unit of the first schedule and at its first limit.
   - capture:
-      charging_profile_id: $.chargingProfile.id
       rate_unit: $.chargingProfile.chargingSchedule[0].chargingRateUnit
       limit: $.chargingProfile.chargingSchedule[0].chargingSchedulePeriod[0].limit
   - send: NotifyEVChargingSchedule
@@ -93,6 +92,8 @@ steps:
     expect:
       match:
         # The status says the message was processed; it does not approve the schedule.
+        # Rejected passes too: a profile with several periods may later drop below its first
+        # limit, and the vehicle's one period then exceeds it (K15.FR.12).
         status:
           $any_of: [Accepted, Rejected]
   - send: TransactionEvent

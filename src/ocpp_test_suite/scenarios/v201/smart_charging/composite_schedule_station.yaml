@@ -2,7 +2,7 @@ id: v201.smart_charging.composite_schedule_station
 title: The expected draw of the whole station is asked for
 ocpp: "2.0.1"
 spec_refs: [K08]
-summary: The CSMS sends GetCompositeSchedule for EVSE 0, takes the schedule the station returns and answers a Heartbeat.
+summary: The CSMS sends GetCompositeSchedule for EVSE 0 and answers a Heartbeat.
 tags: [remote, smart_charging]
 requires: [hooks.get_composite_schedule_station]
 steps:

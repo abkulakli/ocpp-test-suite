@@ -24,6 +24,14 @@
     scenario accepts the format and protocol error codes that OCPP-J 4.2.3 lists for a frame
     that cannot be parsed. The connection stays usable afterwards.
 
+- scenario: v201.smart_charging.csms_renegotiates_needs
+  csms: "CitrineOS 2.1.0"
+  reason: >-
+    CitrineOS answers the second NotifyEVChargingNeeds with Rejected and sends no
+    SetChargingProfile, because the 32 A the vehicle still asks for is above the 12 A of the
+    profile CitrineOS had just sent. The scenario accepts any status and requires the new
+    TxProfile that K16.FR.12 asks for.
+
 - scenario: v21.rpc.malformed_frame
   csms: "CitrineOS 2.1.0"
   reason: >-

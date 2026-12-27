@@ -272,7 +272,7 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `get_charging_profiles_evse` | GetChargingProfiles with `evseId` set to `OCPP_EVSE_ID` whose `chargingProfile` names `chargingProfilePurpose` `TxDefaultProfile` and no `chargingProfileId`, `stackLevel` or `chargingLimitSource` | `smart_charging.profiles_of_evse` |
 | `get_charging_profiles_evse_level` | GetChargingProfiles with `evseId` set to `OCPP_EVSE_ID` whose `chargingProfile` names `chargingProfilePurpose` `TxDefaultProfile` and a `stackLevel`, and no `chargingProfileId` or `chargingLimitSource` | `smart_charging.profiles_of_evse_level` |
 | `get_charging_profiles_by_id` | GetChargingProfiles with no `evseId` whose `chargingProfile` names at least one `chargingProfileId`. Any number will do: the station reports a profile under the first one | `smart_charging.profiles_by_id` |
-| `get_charging_profiles_by_source` | GetChargingProfiles whose `chargingLimitSource` names `EMS`, with no `chargingProfileId`. An `evseId` is up to you | `smart_charging.profiles_by_source`, `smart_charging.external_limit_reported` |
+| `get_charging_profiles_by_source` | GetChargingProfiles whose `chargingLimitSource` names `EMS`, with no `chargingProfileId` and no `evseId` | `smart_charging.profiles_by_source`, `smart_charging.external_limit_reported` |
 | `request_start_with_profile` | RequestStartTransaction with `evseId` set to `OCPP_EVSE_ID`, a token your CSMS accepts and a `chargingProfile` of purpose `TxProfile` with no `transactionId` ([charging profiles](#charging-profiles-in-ocpp-201)) | `smart_charging.start_with_profile` |
 | `get_composite_schedule_station` | GetCompositeSchedule with `evseId` 0 | `smart_charging.composite_schedule_station` |
 
@@ -347,9 +347,9 @@ The station accepts every profile, answers `NoProfiles` to GetChargingProfiles a
 | `ev_schedule_over_limit` | sends NotifyEVChargingSchedule with one period at a limit of 1000000 | answers `Accepted` or `Rejected`, and sends another `TxProfile` within 60 seconds |
 | `ev_renegotiates` | sends NotifyEVChargingNeeds again, with `energyAmount` 8000 and `evMaxCurrent` 16 | answers `Accepted` or `Processing`, and sends another `TxProfile` within 60 seconds |
 | `csms_renegotiates` | waits for the hook `set_transaction_profile`, then sends the vehicle's schedule at the first limit of that profile | sends the `TxProfile` within 30 seconds of the hook, and answers `Accepted` or `Rejected` |
-| `csms_renegotiates_needs` | waits for the same hook, then sends NotifyEVChargingNeeds with `energyAmount` 8000 and `evMaxCurrent` 8 | sends the hook's `TxProfile`, answers the needs with `Accepted` or `Processing` and sends one more `TxProfile` within 60 seconds |
+| `csms_renegotiates_needs` | waits for the same hook, then sends its NotifyEVChargingNeeds again, with `energyAmount` 20000 | sends the hook's `TxProfile`, answers the needs with any status and sends one more `TxProfile` within 60 seconds (K16.FR.12) |
 
-The status of a NotifyEVChargingSchedule answer says that the message was processed, so both values pass.
+The status of a NotifyEVChargingSchedule answer says that the message was processed, so both values pass. `ev_schedule_over_limit` does not compare the limits of the new profile with those of the vehicle or of the earlier profile.
 
 In the last two scenarios `OCPP_CHARGING_PROFILE_ID` holds the id of the profile your CSMS sent for the vehicle. `set_transaction_profile` should use it, so that its profile replaces that one. Under another id it needs a stack level of its own, because two `TxProfile`s of one transaction may not share a stack level (K01.FR.39).
 

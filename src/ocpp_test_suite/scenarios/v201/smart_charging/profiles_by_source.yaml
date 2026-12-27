@@ -2,7 +2,7 @@ id: v201.smart_charging.profiles_by_source
 title: The CSMS asks what an energy management system has limited
 ocpp: "2.0.1"
 spec_refs: [K09, K09.FR.03]
-summary: The CSMS sends GetChargingProfiles that names the limit source EMS and no profile id, answers the report and then a Heartbeat.
+summary: The CSMS sends GetChargingProfiles that names the limit source EMS and neither a profile id nor an EVSE, answers the report and then a Heartbeat.
 tags: [remote, smart_charging]
 requires: [hooks.get_charging_profiles_by_source]
 steps:
@@ -21,6 +21,7 @@ steps:
   - await: GetChargingProfiles
     within: 30s
     match:
+      evseId: {$empty: true}
       chargingProfile:
         chargingLimitSource: [EMS]
         chargingProfileId: {$empty: true}

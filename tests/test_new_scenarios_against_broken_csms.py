@@ -734,8 +734,9 @@ def needs_answered(status: str, when=lambda p: True):
     return broken("NotifyEVChargingNeeds", lambda r: {"status": status}, when)
 
 
-def lower_needs(payload) -> bool:
-    return payload["chargingNeeds"]["acChargingParameters"]["evMaxCurrent"] < 32
+def second_needs(payload) -> bool:
+    """The later NotifyEVChargingNeeds of a session asks for less energy than the first."""
+    return payload["chargingNeeds"]["acChargingParameters"]["energyAmount"] < 22000
 
 
 def wrong_vehicle_profile(send: int = 1):
@@ -776,7 +777,7 @@ WIRE_CASES += [
         ("ev_renegotiates", (
             vehicle_profiles("Started"),
             vehicle_profiles("NotifyEVChargingNeeds"),
-            needs_answered("Rejected", lower_needs),
+            needs_answered("Rejected", second_needs),
             *wrong_vehicle_profile(send=2),
         )),
     )
@@ -2683,6 +2684,7 @@ V201_HOOK_CASES += [
             criteria_sent(chargingLimitSource=["CSO"]),
             criteria_sent(chargingLimitSource=None, stackLevel=0),
             criteria_sent(chargingProfileId=[1]),
+            request_changed("GetChargingProfiles", evseId=0),
             refuses_the_report(),
         )),
         ("start_with_profile", (
@@ -2732,6 +2734,7 @@ V201_HOOK_CASES += [
         broken("ClearedChargingLimit", lambda r: None),
         criteria_sent(chargingLimitSource=["CSO"]),
         criteria_sent(chargingProfileId=[1]),
+        request_changed("GetChargingProfiles", evseId=1),
         refuses_the_report(),
     )
 ]
@@ -2754,7 +2757,6 @@ V201_HOOK_CASES += [
             *wrong_vehicle_profile(send=2),
         )),
         ("csms_renegotiates_needs", (
-            needs_answered("Rejected", lower_needs),
             *wrong_vehicle_profile(send=2),
             *wrong_vehicle_profile(send=3),
         )),
@@ -2776,16 +2778,33 @@ async def test_a_profile_only_at_the_start_does_not_answer_the_needs(name, sends
     assert "did not call SetChargingProfile" in result.reason
 
 
-async def test_the_profile_of_the_hook_does_not_answer_the_second_needs(tmp_path):
+async def renegotiates_needs(csms, tmp_path):
     scenario = shrunk(SCENARIOS["2.0.1"]["v201.smart_charging.csms_renegotiates_needs"], within=1)
     hooks = fake_hooks(scenario, "v201", tmp_path)
-    csms = vehicle_profiles("NotifyEVChargingNeeds")
-    result = await run_scenario(
-        scenario, FakeAdapter(csms, queue_dir=tmp_path), spec("2.0.1"), profile(**hooks), False,
-        timing=FAST,
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    return await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
     )
+
+
+@pytest.mark.parametrize("status", ["Accepted", "Rejected"])
+async def test_the_profile_of_the_hook_does_not_answer_the_second_needs(status, tmp_path):
+    only_the_first = vehicle_profiles("NotifyEVChargingNeeds")
+    answers = needs_answered(status, second_needs)
+
+    async def csms(station):
+        await only_the_first(station)
+        await answers(station)
+
+    result = await renegotiates_needs(csms, tmp_path)
     assert result.status == "fail"
     assert "did not call SetChargingProfile after the last send" in result.reason
+
+
+@pytest.mark.parametrize("status", ["Accepted", "Rejected", "Processing"])
+async def test_a_csms_may_answer_the_second_needs_with_any_status(status, tmp_path):
+    result = await renegotiates_needs(needs_answered(status, second_needs), tmp_path)
+    assert result.status == "pass", result.reason
 
 
 @pytest.mark.parametrize("name", ["csms_renegotiates", "csms_renegotiates_needs"])
