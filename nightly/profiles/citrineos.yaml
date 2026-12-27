@@ -106,3 +106,10 @@ hooks:
   clear_charging_profile: nightly/hooks/citrineos.sh clear_charging_profile
   clear_charging_profile_criteria: nightly/hooks/citrineos.sh clear_charging_profile_criteria
   replace_default_profile: nightly/hooks/citrineos.sh replace_default_profile
+  get_charging_profiles_station: nightly/hooks/citrineos.sh get_charging_profiles_station
+  get_charging_profiles_evse: nightly/hooks/citrineos.sh get_charging_profiles_evse
+  get_charging_profiles_evse_level: nightly/hooks/citrineos.sh get_charging_profiles_evse_level
+  get_charging_profiles_by_id: nightly/hooks/citrineos.sh get_charging_profiles_by_id
+  get_charging_profiles_by_source: nightly/hooks/citrineos.sh get_charging_profiles_by_source
+  request_start_with_profile: nightly/hooks/citrineos.sh request_start_with_profile
+  get_composite_schedule_station: nightly/hooks/citrineos.sh get_composite_schedule_station

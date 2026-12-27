@@ -49,7 +49,7 @@ Four more names are optional. A scenario that requires one of them is skipped wh
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 163 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 171 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
 
 ## Optional features
 
@@ -268,6 +268,13 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `set_transaction_profile` (name also used by OCPP 1.6) | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxProfile` whose `transactionId` is `OCPP_TRANSACTION_ID` | `smart_charging.transaction_profile`, `smart_charging.profile_refused` |
 | `clear_charging_profile` (name also used by OCPP 1.6) | ClearChargingProfile with `chargingProfileId` set to `OCPP_CHARGING_PROFILE_ID`; a `chargingProfileCriteria` next to it is not needed | `smart_charging.cleared_by_id` |
 | `clear_charging_profile_criteria` | ClearChargingProfile with no `chargingProfileId`, and `chargingProfileCriteria` that names `chargingProfilePurpose` `TxDefaultProfile` and a `stackLevel`; an `evseId` is up to you | `smart_charging.cleared_by_criteria`, `smart_charging.nothing_to_clear` |
+| `get_charging_profiles_station` | GetChargingProfiles with `evseId` 0 whose `chargingProfile` names `chargingProfilePurpose` `ChargingStationMaxProfile` and no `chargingProfileId`, `stackLevel` or `chargingLimitSource` | `smart_charging.profiles_of_station` |
+| `get_charging_profiles_evse` | GetChargingProfiles with `evseId` set to `OCPP_EVSE_ID` whose `chargingProfile` names `chargingProfilePurpose` `TxDefaultProfile` and no `chargingProfileId`, `stackLevel` or `chargingLimitSource` | `smart_charging.profiles_of_evse` |
+| `get_charging_profiles_evse_level` | GetChargingProfiles with `evseId` set to `OCPP_EVSE_ID` whose `chargingProfile` names `chargingProfilePurpose` `TxDefaultProfile` and a `stackLevel`, and no `chargingProfileId` or `chargingLimitSource` | `smart_charging.profiles_of_evse_level` |
+| `get_charging_profiles_by_id` | GetChargingProfiles with no `evseId` whose `chargingProfile` names at least one `chargingProfileId`. Any number will do: the station reports a profile under the first one | `smart_charging.profiles_by_id` |
+| `get_charging_profiles_by_source` | GetChargingProfiles whose `chargingLimitSource` names `EMS`, with no `chargingProfileId`. An `evseId` is up to you | `smart_charging.profiles_by_source` |
+| `request_start_with_profile` | RequestStartTransaction with `evseId` set to `OCPP_EVSE_ID`, a token your CSMS accepts and a `chargingProfile` of purpose `TxProfile` with no `transactionId` ([charging profiles](#charging-profiles-in-ocpp-201)) | `smart_charging.start_with_profile` |
+| `get_composite_schedule_station` | GetCompositeSchedule with `evseId` 0 | `smart_charging.composite_schedule_station` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
@@ -299,7 +306,7 @@ A reservation hook uses `OCPP_RESERVATION_ID` when it is set, and a new id when 
 
 ### Charging profiles in OCPP 2.0.1
 
-The `v201.smart_charging.` scenarios follow use case K01. The simulator accepts or refuses a profile as the scenario tells it and charges nothing differently, so the limits in a profile are yours to choose. Every profile a hook sends must meet these:
+The `v201.smart_charging.` scenarios cover use cases K01, K05 and K08 to K10. The simulator accepts or refuses a profile as the scenario tells it and charges nothing differently, so the limits in a profile are yours to choose. Every profile a hook sends must meet these:
 
 - Each schedule has a period with `startPeriod` 0.
 - A profile of kind `Absolute` or `Recurring` has a `startSchedule`. A `Relative` one has none.
@@ -314,6 +321,10 @@ Only `smart_charging.cleared_by_id` removes the profile it sets; the other defau
 - Have your CSMS drop the older profile first.
 
 Give the default profile for EVSE 0 another stack level than the one for a single EVSE, and the schedules of each request ids your CSMS accepts. `clear_charging_profile_criteria` names the stack level of the profile for one EVSE. No scenario checks the stack level of a profile it has your CSMS set. The check for a period at `startPeriod` 0 passes when any period starts there; it does not check that it is the first one.
+
+The `get_charging_profiles_` hooks have your CSMS ask what is installed. The station answers `Accepted` and reports profiles it makes up to match the request, so no profile has to exist first. `smart_charging.profiles_of_evse` gets two reports, the first with `tbc` `true`. Your CSMS has to answer each. A `requestId` is yours to choose.
+
+`smart_charging.composite_schedule` runs the hook `get_composite_schedule`, and `smart_charging.composite_schedule_station` runs `get_composite_schedule_station`. In both the station answers `Accepted` with a one-hour schedule in amperes.
 
 `clear_charging_profile_criteria` and `clear_charging_profile` must send their request even when your CSMS has no profile on record for the station.
 

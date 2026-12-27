@@ -2494,6 +2494,118 @@ V201_OWN_CALLS += [
 ]
 
 
+def request_changed(action: str, **changes):
+    """``call_changed`` for top-level fields; ``None`` leaves a field out."""
+
+    def change(payload):
+        changed = {**payload, **changes}
+        return {k: v for k, v in changed.items() if v is not None}
+
+    return call_changed(action, change)
+
+
+def criteria_sent(**changes):
+    """A CSMS whose GetChargingProfiles criteria differ; ``None`` leaves a field out."""
+
+    def change(payload):
+        criteria = {**payload["chargingProfile"], **changes}
+        kept = {k: v for k, v in criteria.items() if v is not None}
+        return {**payload, "chargingProfile": kept}
+
+    return call_changed("GetChargingProfiles", change)
+
+
+def refuses_the_report(when=lambda p: True):
+    return broken("ReportChargingProfiles", lambda r: None, when)
+
+
+def start_profile(change):
+    """A CSMS whose RequestStartTransaction profile is changed in place by ``change``."""
+
+    def apply(payload):
+        changed = copy.deepcopy(payload)
+        change(changed["chargingProfile"])
+        return changed
+
+    return call_changed("RequestStartTransaction", apply)
+
+
+V201_HOOK_CASES += [
+    (f"v201.smart_charging.{name}", case)
+    for name, cases in (
+        ("profiles_of_station", (
+            request_changed("GetChargingProfiles", evseId=1),
+            request_changed("GetChargingProfiles", evseId=None),
+            criteria_sent(chargingProfilePurpose="TxDefaultProfile"),
+            criteria_sent(chargingProfileId=[1]),
+            refuses_the_report(),
+            no_heartbeat_once_answered("GetChargingProfiles"),
+        )),
+        ("profiles_of_evse", (
+            request_changed("GetChargingProfiles", evseId=0),
+            criteria_sent(chargingProfilePurpose="ChargingStationMaxProfile"),
+            criteria_sent(stackLevel=0),
+            criteria_sent(chargingLimitSource=["CSO"]),
+            refuses_the_report(lambda p: p.get("tbc") is True),
+            refuses_the_report(lambda p: p.get("tbc") is False),
+        )),
+        ("profiles_of_evse_level", (
+            criteria_sent(stackLevel=None),
+            criteria_sent(chargingProfilePurpose=None),
+            request_changed("GetChargingProfiles", evseId=2),
+            refuses_the_report(),
+        )),
+        ("profiles_by_id", (
+            criteria_sent(chargingProfileId=None, chargingProfilePurpose="TxDefaultProfile"),
+            request_changed("GetChargingProfiles", evseId=1),
+            refuses_the_report(),
+        )),
+        ("profiles_by_source", (
+            criteria_sent(chargingLimitSource=["CSO"]),
+            criteria_sent(chargingLimitSource=None, stackLevel=0),
+            criteria_sent(chargingProfileId=[1]),
+            refuses_the_report(),
+        )),
+        ("start_with_profile", (
+            start_profile(lambda p: p.update(chargingProfilePurpose="TxDefaultProfile")),
+            start_profile(lambda p: p.update(transactionId="tx-1")),
+            start_profile(lambda p: p.update(chargingProfileKind="Absolute")),
+            start_profile(
+                lambda p: p["chargingSchedule"][0].update(chargingSchedulePeriod=LATE_PERIOD)
+            ),
+            request_changed("RequestStartTransaction", chargingProfile=None),
+            request_changed("RequestStartTransaction", evseId=None),
+            broken("TransactionEvent", lambda r: INVALID_ANSWER, lambda p: p.get("seqNo") == 0),
+            broken("TransactionEvent", lambda r: None, lambda p: p.get("eventType") == "Ended"),
+        )),
+        ("composite_schedule", (
+            request_changed("GetCompositeSchedule", evseId=0),
+            no_heartbeat_once_answered("GetCompositeSchedule"),
+        )),
+        ("composite_schedule_station", (
+            request_changed("GetCompositeSchedule", evseId=1),
+            no_heartbeat_once_answered("GetCompositeSchedule"),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.smart_charging.{name}", action, hook)
+    for name, action, hook in (
+        ("profiles_of_station", "GetChargingProfiles", "get_charging_profiles_station"),
+        ("profiles_of_evse", "GetChargingProfiles", "get_charging_profiles_evse"),
+        ("profiles_of_evse_level", "GetChargingProfiles", "get_charging_profiles_evse_level"),
+        ("profiles_by_id", "GetChargingProfiles", "get_charging_profiles_by_id"),
+        ("profiles_by_source", "GetChargingProfiles", "get_charging_profiles_by_source"),
+        ("start_with_profile", "RequestStartTransaction", "request_start_with_profile"),
+        ("composite_schedule", "GetCompositeSchedule", "get_composite_schedule"),
+        ("composite_schedule_station", "GetCompositeSchedule", "get_composite_schedule_station"),
+    )
+]
+
+
 def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:
     """Hook commands that make the fake CSMS send the call each trigger step is for."""
     from acceptance.common import HOOKS  # the hook name -> fake CSMS call table
@@ -2656,6 +2768,10 @@ OTHER_PARAM = {
     "v2g-root": "mo-root",
     "mo-root": "v2g-root",
     "v2g-chain": "v2g-root",
+    "evse": "station",
+    "level": "evse",
+    "ids": "source",
+    "source": "ids",
     "of-transaction": "no-transaction",
     "no-transaction": "of-transaction",
 }

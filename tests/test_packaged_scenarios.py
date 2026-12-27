@@ -524,7 +524,21 @@ V201_CHARGING_PROFILE_BATCH = [
     "v201.smart_charging.nothing_to_clear",
 ]
 
+#: Reading profiles back, a remote start with a profile, composite schedules, external limits and
+#: schedules agreed with the vehicle.
+V201_SCHEDULE_BATCH = [
+    "v201.smart_charging.profiles_of_station",
+    "v201.smart_charging.profiles_of_evse",
+    "v201.smart_charging.profiles_of_evse_level",
+    "v201.smart_charging.profiles_by_id",
+    "v201.smart_charging.profiles_by_source",
+    "v201.smart_charging.start_with_profile",
+    "v201.smart_charging.composite_schedule",
+    "v201.smart_charging.composite_schedule_station",
+]
+
 V201_IDS = {
+    *V201_SCHEDULE_BATCH,
     *V201_CHARGING_PROFILE_BATCH,
     *V201_LOCAL_LIST_BATCH,
     *V201_RESERVATION_BATCH,
@@ -655,6 +669,13 @@ V201_ONLY_HOOKS = {
     "replace_default_profile",
     "clear_charging_profile",
     "clear_charging_profile_criteria",
+    "get_charging_profiles_station",
+    "get_charging_profiles_evse",
+    "get_charging_profiles_evse_level",
+    "get_charging_profiles_by_id",
+    "get_charging_profiles_by_source",
+    "request_start_with_profile",
+    "get_composite_schedule_station",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -677,6 +698,7 @@ ONLY_IN_V201: set[str] = {
     *V201_LOCAL_LIST_BATCH,
     *V201_RESERVATION_BATCH,
     *V201_CHARGING_PROFILE_BATCH,
+    *V201_SCHEDULE_BATCH,
 }
 
 
@@ -800,7 +822,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 163
+    assert len(ids) == len(set(ids)) == 171
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
@@ -853,6 +875,7 @@ PROFILE_SET_HOOKS = {
     "set_recurring_profile",
     "set_transaction_profile",
     "replace_default_profile",
+    "request_start_with_profile",
 }
 
 
@@ -878,7 +901,7 @@ def test_v201_a_scenario_that_sets_a_profile_accepts_a_clear_before_the_hook(v20
             if isinstance(step, SetReply) and step.action == "ClearChargingProfile"
         ]
         assert replies == [{"status": "Accepted"}], s.id
-    assert checked == 8
+    assert checked == 9
 
 
 def test_v201_the_second_send_of_a_replaced_profile_has_its_own_hook(v201):

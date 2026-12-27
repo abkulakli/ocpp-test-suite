@@ -570,9 +570,9 @@ requirements:
   "F01.FR.06": {status: planned}
   "F01.FR.07": {status: planned}
   "F01.FR.08": {status: planned}
-  "F01.FR.09": {status: planned}
+  "F01.FR.09": {}
   "F01.FR.10": {status: planned}
-  "F01.FR.11": {status: planned}
+  "F01.FR.11": {}
   "F01.FR.12": {status: planned}
   "F01.FR.13": {status: planned}
   "F01.FR.14": {status: planned}
@@ -893,9 +893,9 @@ requirements:
   "K04.FR.03": {status: planned}
   "K04.FR.04": {status: planned}
   "K04.FR.05": {status: planned}
-  "K05": {status: planned}
+  "K05": {}
   "K05.FR.01": {status: planned}
-  "K05.FR.02": {status: planned}
+  "K05.FR.02": {}
   "K05.FR.03": {status: planned}
   "K05.FR.04": {status: planned}
   "K05.FR.05": {status: planned}
@@ -904,7 +904,7 @@ requirements:
   "K06.FR.02": {status: planned}
   "K07": {status: planned}
   "K07.FR.01": {status: planned}
-  "K08": {status: planned}
+  "K08": {}
   "K08.FR.01": {status: planned}
   "K08.FR.02": {status: planned}
   "K08.FR.03": {status: planned}
@@ -912,10 +912,10 @@ requirements:
   "K08.FR.05": {status: planned}
   "K08.FR.06": {status: planned}
   "K08.FR.07": {status: planned}
-  "K09": {status: planned}
+  "K09": {}
   "K09.FR.01": {status: planned}
   "K09.FR.02": {status: planned}
-  "K09.FR.03": {status: planned}
+  "K09.FR.03": {}
   "K09.FR.04": {status: planned}
   "K09.FR.05": {status: planned}
   "K09.FR.06": {status: planned}

@@ -277,3 +277,19 @@ hooks:
   # fields given in docs/profile.md, not only the serial number.
   clear_and_report_customer_certificate: >-
     curl -fsS -X POST "https://csms.example.com/admin/customer-information?cp=$OCPP_CP_ID&certificate-serial=7001&report=true&clear=true"
+  # Reading profiles back. EMS is the limit source of an energy management system.
+  get_charging_profiles_station: >-
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profiles?cp=$OCPP_CP_ID&evse=0&purpose=ChargingStationMaxProfile"
+  get_charging_profiles_evse: >-
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profiles?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&purpose=TxDefaultProfile"
+  get_charging_profiles_evse_level: >-
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profiles?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&purpose=TxDefaultProfile&stack-level=0"
+  get_charging_profiles_by_id: >-
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profiles?cp=$OCPP_CP_ID&id=1"
+  get_charging_profiles_by_source: >-
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profiles?cp=$OCPP_CP_ID&source=EMS"
+  # The profile is a TxProfile and names no transaction.
+  request_start_with_profile: >-
+    curl -fsS -X POST "https://csms.example.com/admin/request-start?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&token=$OCPP_ID_TOKEN&profile=1"
+  get_composite_schedule_station: >-
+    curl -fsS "https://csms.example.com/admin/composite-schedule?cp=$OCPP_CP_ID&evse=0&duration=3600"

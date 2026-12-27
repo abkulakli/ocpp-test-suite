@@ -147,6 +147,13 @@ charging_profile() {
     "$1" "$number" "$level" "$2" "$3" "${5:-}" "$schedule" "$start" "$4"
 }
 
+# A GetChargingProfiles request. The arguments are the criteria and further members, each with
+# its trailing comma.
+charging_profiles_request() {
+  asked=$(date +%s) || return 1
+  printf '{"requestId":%s,%s"chargingProfile":{%s}}' "$asked" "${2:-}" "$1"
+}
+
 # A CustomerInformation request. The arguments are the report flag, the clear flag and the JSON
 # member that names the customer.
 customer_information() {
@@ -420,6 +427,33 @@ case "$hook" in
   clear_charging_profile_criteria)
     path=smartcharging/clearChargingProfile
     body='{"chargingProfileCriteria":{"chargingProfilePurpose":"TxDefaultProfile","stackLevel":0}}' ;;
+  get_charging_profiles_station)
+    path=smartcharging/getChargingProfiles
+    body=$(charging_profiles_request '"chargingProfilePurpose":"ChargingStationMaxProfile"' '"evseId":0,') ;;
+  get_charging_profiles_evse)
+    path=smartcharging/getChargingProfiles
+    body=$(charging_profiles_request '"chargingProfilePurpose":"TxDefaultProfile"' "\"evseId\":$evse,") ;;
+  get_charging_profiles_evse_level)
+    path=smartcharging/getChargingProfiles
+    body=$(charging_profiles_request '"chargingProfilePurpose":"TxDefaultProfile","stackLevel":0' "\"evseId\":$evse,") ;;
+  get_charging_profiles_by_id)
+    path=smartcharging/getChargingProfiles
+    # The id set_default_profile uses for this EVSE.
+    number=${OCPP_CHARGING_PROFILE_ID:-$((1000 + evse))}
+    body=$(charging_profiles_request "\"chargingProfileId\":[$number]") ;;
+  get_charging_profiles_by_source)
+    path=smartcharging/getChargingProfiles
+    body=$(charging_profiles_request '"chargingLimitSource":["EMS"]') ;;
+  request_start_with_profile)
+    path=evdriver/requestStartTransaction
+    holder=$(id_token "${OCPP_ID_TOKEN:?no id token}")
+    started=$(date +%s)
+    profile=$(charging_profile "$evse" TxProfile Relative 12)
+    # The profile builder's object, with the start request's members put in front.
+    body=$(printf '{"remoteStartId":%s,"idToken":%s,%s' "$started" "$holder" "${profile#?}") ;;
+  get_composite_schedule_station)
+    path=smartcharging/getCompositeSchedule
+    body='{"duration":3600,"evseId":0}' ;;
   report_customer)
     path=reporting/customerInformation
     reference=$(token_reference)

@@ -1,0 +1,49 @@
+id: v201.smart_charging.profiles_by_id
+title: A charging profile is fetched by its number
+ocpp: "2.0.1"
+spec_refs: [K09, K09.FR.03]
+summary: The CSMS sends GetChargingProfiles with a profile id and no EVSE, answers the report that holds that profile and then a Heartbeat.
+tags: [remote, smart_charging]
+requires: [hooks.get_charging_profiles_by_id]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may set or clear a profile once it has read the report.
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: GetChargingProfiles
+    reply:
+      status: Accepted
+  - trigger: get_charging_profiles_by_id
+  - await: GetChargingProfiles
+    within: 30s
+    match:
+      evseId: {$empty: true}
+      chargingProfile:
+        chargingProfileId: {$not_empty: true}
+  - capture:
+      profile_id: $.chargingProfile.chargingProfileId[0]
+  - capture:
+      request_id: $.requestId
+  - send: ReportChargingProfiles
+    payload:
+      requestId: "{{request_id}}"
+      chargingLimitSource: CSO
+      evseId: "{{profile.evse_id}}"
+      tbc: false
+      chargingProfile:
+        - id: "{{profile_id}}"
+          stackLevel: 0
+          chargingProfilePurpose: TxDefaultProfile
+          chargingProfileKind: Absolute
+          chargingSchedule:
+            - id: 1
+              startSchedule: "{{now}}"
+              chargingRateUnit: A
+              chargingSchedulePeriod:
+                - startPeriod: 0
+                  limit: 16
+  - send: Heartbeat

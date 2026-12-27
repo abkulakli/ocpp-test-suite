@@ -144,6 +144,13 @@ HOOKS = {
         "replace_default_profile": ("SetChargingProfile", "TxDefaultProfile"),
         "clear_charging_profile": ("ClearChargingProfile", "by-id"),
         "clear_charging_profile_criteria": ("ClearChargingProfile", "by-criteria"),
+        "get_charging_profiles_station": ("GetChargingProfiles", "station"),
+        "get_charging_profiles_evse": ("GetChargingProfiles", "evse"),
+        "get_charging_profiles_evse_level": ("GetChargingProfiles", "level"),
+        "get_charging_profiles_by_id": ("GetChargingProfiles", "ids"),
+        "get_charging_profiles_by_source": ("GetChargingProfiles", "source"),
+        "request_start_with_profile": ("RequestStartTransaction", "profile"),
+        "get_composite_schedule_station": ("GetCompositeSchedule", "station"),
     },
 }
 
@@ -151,7 +158,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 163, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 171, "v21": 35}
 
 
 @dataclass

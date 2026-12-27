@@ -146,6 +146,7 @@ _KNOWN_STATION_ACTIONS = {
         "MeterValues", "DataTransfer", "NotifyReport", "FirmwareStatusNotification",
         "NotifyCustomerInformation", "ReservationStatusUpdate",
         "LogStatusNotification", "SecurityEventNotification", "NotifyEvent",
+        "ReportChargingProfiles",
     },
 }  # fmt: skip
 
@@ -369,6 +370,21 @@ def _v201_set_profile(param: str, cmd: dict, tx) -> dict:
     return {"evseId": 0 if whole else int(cmd.get("evse_id") or 1), "chargingProfile": profile}
 
 
+def _v201_get_profiles(param: str, cmd: dict) -> dict:
+    """GetChargingProfiles as the OCPP 2.0.1 hooks ask for it; the parameter names the hook."""
+    evse = int(cmd.get("evse_id") or 1)
+    default = {"chargingProfilePurpose": "TxDefaultProfile"}
+    station = {"chargingProfilePurpose": "ChargingStationMaxProfile"}
+    number = int(cmd.get("charging_profile_id") or 1001)
+    requests = {
+        "station": {"evseId": 0, "chargingProfile": station},
+        "level": {"evseId": evse, "chargingProfile": {**default, "stackLevel": 0}},
+        "ids": {"chargingProfile": {"chargingProfileId": [number]}},
+        "source": {"chargingProfile": {"chargingLimitSource": ["EMS"]}},
+    }
+    return {"requestId": 45, **requests.get(param, {"evseId": evse, "chargingProfile": default})}
+
+
 def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
     """Build the CSMS-initiated call for one hook command line."""
     action = cmd["action"]
@@ -534,6 +550,14 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
         payloads[action] = _v201_reservation(param, token, cmd)
     if version == "v201" and action == "SetChargingProfile":
         payloads[action] = _v201_set_profile(param, cmd, tx)
+    if version == "v201" and action == "GetChargingProfiles":
+        payloads[action] = _v201_get_profiles(param, cmd)
+    if version == "v201" and action == "RequestStartTransaction" and param == "profile":
+        profile = _v201_set_profile("TxProfile", cmd, None)["chargingProfile"]
+        del profile["transactionId"]
+        payloads[action] = {**payloads[action], "chargingProfile": profile}
+    if version == "v201" and action == "GetCompositeSchedule" and param == "station":
+        payloads[action] = {"duration": 3600, "evseId": 0}
     if version == "v201" and action == "ClearChargingProfile":
         payloads[action] = (
             {"chargingProfileId": int(cmd.get("charging_profile_id") or 1)}

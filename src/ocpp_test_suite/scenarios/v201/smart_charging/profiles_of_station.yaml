@@ -1,0 +1,50 @@
+id: v201.smart_charging.profiles_of_station
+title: The ceiling of the whole station is read back
+ocpp: "2.0.1"
+spec_refs: [K09, K09.FR.03]
+summary: The CSMS sends GetChargingProfiles for EVSE 0 with the purpose ChargingStationMaxProfile, answers the report that follows and then a Heartbeat.
+tags: [remote, smart_charging]
+requires: [hooks.get_charging_profiles_station]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may set or clear a profile once it has read the report.
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: GetChargingProfiles
+    reply:
+      status: Accepted
+  - trigger: get_charging_profiles_station
+  - await: GetChargingProfiles
+    within: 30s
+    match:
+      evseId: 0
+      chargingProfile:
+        chargingProfilePurpose: ChargingStationMaxProfile
+        chargingProfileId: {$empty: true}
+        stackLevel: {$empty: true}
+        chargingLimitSource: {$empty: true}
+  - capture:
+      request_id: $.requestId
+  - send: ReportChargingProfiles
+    payload:
+      requestId: "{{request_id}}"
+      chargingLimitSource: CSO
+      evseId: 0
+      tbc: false
+      chargingProfile:
+        - id: 2000
+          stackLevel: 0
+          chargingProfilePurpose: ChargingStationMaxProfile
+          chargingProfileKind: Absolute
+          chargingSchedule:
+            - id: 2000
+              startSchedule: "{{now}}"
+              chargingRateUnit: A
+              chargingSchedulePeriod:
+                - startPeriod: 0
+                  limit: 32
+  - send: Heartbeat

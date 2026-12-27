@@ -1,0 +1,47 @@
+id: v201.smart_charging.profiles_by_source
+title: The CSMS asks what an energy management system has limited
+ocpp: "2.0.1"
+spec_refs: [K09, K09.FR.03]
+summary: The CSMS sends GetChargingProfiles that names the limit source EMS and no profile id, answers the report and then a Heartbeat.
+tags: [remote, smart_charging]
+requires: [hooks.get_charging_profiles_by_source]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may set or clear a profile once it has read the report.
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: GetChargingProfiles
+    reply:
+      status: Accepted
+  - trigger: get_charging_profiles_by_source
+  - await: GetChargingProfiles
+    within: 30s
+    match:
+      chargingProfile:
+        chargingLimitSource: [EMS]
+        chargingProfileId: {$empty: true}
+  - capture:
+      request_id: $.requestId
+  - send: ReportChargingProfiles
+    payload:
+      requestId: "{{request_id}}"
+      chargingLimitSource: EMS
+      evseId: 0
+      tbc: false
+      chargingProfile:
+        - id: -1
+          stackLevel: 0
+          chargingProfilePurpose: ChargingStationExternalConstraints
+          chargingProfileKind: Absolute
+          chargingSchedule:
+            - id: -1
+              startSchedule: "{{now}}"
+              chargingRateUnit: A
+              chargingSchedulePeriod:
+                - startPeriod: 0
+                  limit: 20
+  - send: Heartbeat

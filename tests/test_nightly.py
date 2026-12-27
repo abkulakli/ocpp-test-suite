@@ -529,6 +529,69 @@ def test_citrineos_replace_hook_sends_nothing_without_an_id(fake_curl):
 @pytest.mark.parametrize(
     ("hook", "expected"),
     [
+        (
+            "get_charging_profiles_station",
+            {
+                "evseId": 0,
+                "chargingProfile": {"chargingProfilePurpose": "ChargingStationMaxProfile"},
+            },
+        ),
+        (
+            "get_charging_profiles_evse",
+            {"evseId": 2, "chargingProfile": {"chargingProfilePurpose": "TxDefaultProfile"}},
+        ),
+        (
+            "get_charging_profiles_evse_level",
+            {
+                "evseId": 2,
+                "chargingProfile": {"chargingProfilePurpose": "TxDefaultProfile", "stackLevel": 0},
+            },
+        ),
+        ("get_charging_profiles_by_id", {"chargingProfile": {"chargingProfileId": [1002]}}),
+        ("get_charging_profiles_by_source", {"chargingProfile": {"chargingLimitSource": ["EMS"]}}),
+    ],
+)
+def test_citrineos_get_charging_profiles_hooks_send_the_documented_request(
+    fake_curl, hook, expected
+):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        "http://127.0.0.1:18080/ocpp/2.0.1/smartcharging/getChargingProfiles"
+        "?identifier=CP1&tenantId=1"
+    )
+    body = _body(args)
+    assert type(body["requestId"]) is int and 0 < body.pop("requestId") < 2**31
+    assert body == expected
+
+
+def test_citrineos_composite_schedule_hook_for_the_station_names_evse_0(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "get_composite_schedule_station", CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args).split("?")[0].endswith("/smartcharging/getCompositeSchedule")
+    assert _body(args) == {"duration": 3600, "evseId": 0}
+
+
+def test_citrineos_start_with_profile_hook_sends_the_documented_request(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "request_start_with_profile", CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args).split("?")[0].endswith("/evdriver/requestStartTransaction")
+    body = _body(args)
+    assert type(body.pop("remoteStartId")) is int
+    profile = body["chargingProfile"]
+    (schedule,) = profile["chargingSchedule"]
+    for number in (profile.pop("id"), schedule.pop("id")):
+        assert type(number) is int and 0 < number < 2**31
+    assert body == {
+        "evseId": 2,
+        "idToken": {"idToken": CIT_ENV["OCPP_ID_TOKEN"], "type": "ISO14443"},
+        "chargingProfile": _profile("TxProfile", "Relative", 12),
+    }
+
+
+@pytest.mark.parametrize(
+    ("hook", "expected"),
+    [
         ("clear_charging_profile", {"chargingProfileId": 55}),
         (
             "clear_charging_profile_criteria",
@@ -959,7 +1022,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 290
+    assert len(results) == 298
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]

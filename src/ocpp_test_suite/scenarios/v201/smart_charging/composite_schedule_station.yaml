@@ -1,0 +1,26 @@
+id: v201.smart_charging.composite_schedule_station
+title: The expected draw of the whole station is asked for
+ocpp: "2.0.1"
+spec_refs: [K08]
+summary: The CSMS sends GetCompositeSchedule for EVSE 0, takes the schedule the station returns and answers a Heartbeat.
+tags: [remote, smart_charging]
+requires: [hooks.get_composite_schedule_station]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetCompositeSchedule
+    reply:
+      status: Accepted
+      schedule:
+        evseId: 0
+        duration: 3600
+        scheduleStart: "{{now}}"
+        chargingRateUnit: A
+        chargingSchedulePeriod:
+          - startPeriod: 0
+            limit: 32
+  - trigger: get_composite_schedule_station
+  - await: GetCompositeSchedule
+    within: 30s
+    match:
+      evseId: 0
+  - send: Heartbeat
