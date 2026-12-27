@@ -1955,6 +1955,225 @@ async def test_a_csms_may_let_the_token_lapse_with_a_remote_start_no_cable_follo
     assert result.status == "pass", result.reason
 
 
+# -- local list and reservation (OCPP 2.0.1) -----------------------------------------
+
+LIST_GROUP = {"idToken": "PARENT-1", "type": "Central"}
+PAST = "2020-01-01T00:00:00.000Z"
+OTHER_DRIVER = {"idToken": "SOMEBODY-ELSE", "type": "ISO14443"}
+
+
+def fields_changed(action: str, **changed):
+    """``action`` with fields of its own; ``None`` leaves a field out."""
+
+    def change(payload):
+        merged = {**payload, **changed}
+        return {k: v for k, v in merged.items() if v is not None}
+
+    return call_changed(action, change)
+
+
+def list_changed(**changed):
+    return fields_changed("SendLocalList", **changed)
+
+
+def reservation(**changed):
+    return fields_changed("ReserveNow", **changed)
+
+
+def list_entries(change):
+    """A SendLocalList whose entries pass through ``change``; ``None`` drops an entry."""
+
+    def rewrite(payload):
+        entries = [change(e) for e in payload["localAuthorizationList"]]
+        return {**payload, "localAuthorizationList": [e for e in entries if e is not None]}
+
+    return call_changed("SendLocalList", rewrite)
+
+
+def entry_info(token=None, **info):
+    """Entries (only the one of ``token``, when given) with other ``idTokenInfo`` fields."""
+
+    def change(entry):
+        if token is not None and entry["idToken"]["idToken"] != token:
+            return entry
+        merged = {**entry.get("idTokenInfo", {}), **info}
+        return {**entry, "idTokenInfo": {k: v for k, v in merged.items() if v is not None}}
+
+    return list_entries(change)
+
+
+def entry_without_info(entry):
+    return {"idToken": entry["idToken"]}
+
+
+def entry_of_another_token(entry):
+    return {**entry, "idToken": {**entry["idToken"], "idToken": "SOMEBODY-ELSE"}}
+
+
+def entry_of_another_type(entry):
+    return {**entry, "idToken": {**entry["idToken"], "type": "Central"}}
+
+
+def without_entry(token):
+    return list_entries(lambda e: None if e["idToken"]["idToken"] == token else e)
+
+
+def wrong_reservation():
+    """Faults every reservation for the valid token has in common."""
+    return (reservation(expiryDateTime=PAST), reservation(idToken=OTHER_DRIVER))
+
+
+def refuses_the_reserved_transaction():
+    return broken(
+        "TransactionEvent",
+        lambda r: {"idTokenInfo": {"status": "Invalid"}},
+        lambda p: "reservationId" in p,
+    )
+
+
+def no_answer_to_the_reserved_transaction():
+    return broken("TransactionEvent", lambda r: None, lambda p: "reservationId" in p)
+
+
+def refuses_the_report(status: str):
+    return broken(
+        "ReservationStatusUpdate",
+        lambda r: None,
+        lambda p: p["reservationUpdateStatus"] == status,
+    )
+
+
+def refuses_the_token_after_report(status: str):
+    """Once the reservation is reported over, the CSMS no longer accepts the token."""
+
+    def change(action, payload, reply, seen):
+        reported = any(
+            a == "ReservationStatusUpdate" and p["reservationUpdateStatus"] == status
+            for a, p in seen
+        )
+        return {"idTokenInfo": {"status": "Invalid"}} if reported and action == "Authorize" else reply
+
+    return stateful(change)
+
+
+def sibling_answer(action: str, change, when=lambda payload: True):
+    """The answer to ``action`` for the second token of the group has its idTokenInfo changed."""
+    return broken(
+        action,
+        lambda r: {**r, "idTokenInfo": change(r["idTokenInfo"])},
+        lambda p: (p.get("idToken") or {}).get("idToken") == SIBLING and when(p),
+    )
+
+
+def foreign_group(info):
+    return {**info, "groupIdToken": {"idToken": "OTHER-GROUP", "type": "Central"}}
+
+
+V201_HOOK_CASES += [
+    (f"v201.authorization.local_list_{name}", case)
+    for name, cases in (
+        ("full", (
+            list_changed(updateType="Differential"), list_entries(entry_without_info),
+            list_entries(entry_of_another_token), list_entries(entry_of_another_type),
+            entry_info(status="Invalid"), no_answer_after("status", "Accepted"),
+        )),
+        ("update", (
+            list_changed(updateType="Full"), list_entries(entry_without_info),
+            list_entries(entry_of_another_token), entry_info(status="Blocked"),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("remove", (
+            list_changed(updateType="Full"), entry_info(status="Accepted"),
+            list_entries(entry_of_another_token), no_answer_after("status", "Accepted"),
+        )),
+        ("emptied", (
+            list_changed(updateType="Differential"),
+            list_changed(localAuthorizationList=[
+                {"idToken": {"idToken": VALID, "type": "ISO14443"},
+                 "idTokenInfo": {"status": "Accepted"}},
+            ]),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("group", (
+            entry_info(groupIdToken=None),
+            entry_info(VALID, groupIdToken={**LIST_GROUP, "idToken": "OTHER-GROUP"}),
+            entry_info(SIBLING, groupIdToken={**LIST_GROUP, "idToken": "OTHER-GROUP"}),
+            entry_info(SIBLING, status="Invalid"), without_entry(SIBLING), without_entry(VALID),
+            sibling_answer("TransactionEvent", no_group),
+            sibling_answer("TransactionEvent", refused),
+        )),
+        ("blocked", (
+            entry_info(status="Accepted"), list_entries(entry_of_another_token),
+            list_entries(entry_without_info),
+            token_answer(accepted, BLOCKED, "Authorize"),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_HOOK_CASES += [
+    (f"v201.reservation.{name}", case)
+    for name, cases in (
+        ("used", (
+            *wrong_reservation(), reservation(evseId=2), reservation(evseId=None),
+            reservation(idToken={"idToken": VALID, "type": "Central"}),
+            refuses_the_reserved_transaction(), no_answer_to_the_reserved_transaction(),
+        )),
+        ("expired", (
+            *wrong_reservation(), reservation(evseId=2), refuses_the_report("Expired"),
+            refuses_the_token_after_report("Expired"),
+        )),
+        ("any_evse", (
+            *wrong_reservation(), reservation(evseId=1), refuses_the_reserved_transaction(),
+            no_answer_to_the_reserved_transaction(),
+        )),
+        ("connector_type", (
+            *wrong_reservation(), reservation(evseId=1), reservation(connectorType=None),
+            refuses_the_reserved_transaction(), no_answer_to_the_reserved_transaction(),
+        )),
+        ("cancelled", (
+            *wrong_reservation(),
+            call_changed("CancelReservation", lambda p: {"reservationId": p["reservationId"] + 1}),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("used_by_group", (
+            *wrong_reservation(), reservation(groupIdToken=None),
+            reservation(groupIdToken={"idToken": "OTHER-GROUP", "type": "Central"}),
+            sibling_answer("Authorize", refused), sibling_answer("Authorize", no_group),
+            sibling_answer("TransactionEvent", foreign_group),
+            sibling_answer("TransactionEvent", refused, lambda p: "reservationId" in p),
+        )),
+        ("removed_on_fault", (
+            *wrong_reservation(), reservation(evseId=2), refuses_the_report("Removed"),
+            refuses_the_token_after_report("Removed"),
+        )),
+        ("refused", (
+            reservation(evseId=2), reservation(idToken=OTHER_DRIVER),
+            reservation(expiryDateTime=PAST), no_answer_after("status", "Rejected"),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.authorization.local_list_{name}", "SendLocalList", f"send_local_list_{hook}")
+    for name, hook in (
+        ("full", "full"), ("update", "differential"), ("remove", "remove"), ("emptied", "empty"),
+        ("group", "group"), ("blocked", "blocked"),
+    )
+] + [
+    (f"v201.reservation.{name}", "ReserveNow", hook)
+    for name, hook in (
+        ("used", "reserve_now"), ("expired", "reserve_now_short"),
+        ("any_evse", "reserve_now_station"), ("connector_type", "reserve_now_connector_type"),
+        ("cancelled", "reserve_now"), ("used_by_group", "reserve_now_parent"),
+        ("removed_on_fault", "reserve_now"), ("refused", "reserve_now"),
+    )
+]
+
+
 def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:
     """Hook commands that make the fake CSMS send the call each trigger step is for."""
     from acceptance.common import HOOKS  # the hook name -> fake CSMS call table
@@ -2050,6 +2269,11 @@ OTHER_PARAM = {
     "99": "1",
     "short": "",
     "station": "",
+    "connector_type": "",
+    "remove": "Differential",
+    "empty": "Full",
+    "group": "Full",
+    "blocked": "Full",
     "parent": "",
     "profile": "",
     "TxDefaultProfile": "TxProfile",

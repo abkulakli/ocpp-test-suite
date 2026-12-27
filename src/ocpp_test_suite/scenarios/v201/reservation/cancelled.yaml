@@ -1,0 +1,37 @@
+id: v201.reservation.cancelled
+title: The CSMS cancels a reservation
+ocpp: "2.0.1"
+spec_refs: [H01, H02]
+summary: The CSMS reserves the EVSE, then sends CancelReservation with the id of that reservation and answers the report that the EVSE is free.
+tags: [remote, reservation]
+requires: [id_token.valid, hooks.reserve_now, hooks.cancel_reservation]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: ReserveNow
+    reply:
+      status: Accepted
+  - trigger: reserve_now
+  - await: ReserveNow
+    within: 30s
+    match:
+      evseId: "{{profile.evse_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+      expiryDateTime:
+        $future: true
+  - capture:
+      reservation_id: $.id
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Reserved, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - set_reply: CancelReservation
+    reply:
+      status: Accepted
+  - trigger: cancel_reservation
+  - await: CancelReservation
+    within: 30s
+    match:
+      reservationId: "{{reservation_id}}"
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat

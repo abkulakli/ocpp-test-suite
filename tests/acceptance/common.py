@@ -115,6 +115,18 @@ HOOKS = {
         "clear_customer": ("CustomerInformation", "clear"),
         "clear_and_report_customer": ("CustomerInformation", "clear-report"),
         "clear_and_report_customer_id": ("CustomerInformation", "clear-report-id"),
+        "send_local_list_full": ("SendLocalList", "Full"),
+        "send_local_list_differential": ("SendLocalList", "Differential"),
+        "send_local_list_remove": ("SendLocalList", "remove"),
+        "send_local_list_empty": ("SendLocalList", "empty"),
+        "send_local_list_group": ("SendLocalList", "group"),
+        "send_local_list_blocked": ("SendLocalList", "blocked"),
+        "reserve_now": ("ReserveNow", ""),
+        "reserve_now_short": ("ReserveNow", "short"),
+        "reserve_now_station": ("ReserveNow", "station"),
+        "reserve_now_connector_type": ("ReserveNow", "connector_type"),
+        "reserve_now_parent": ("ReserveNow", "parent"),
+        "cancel_reservation": ("CancelReservation", ""),
     },
 }
 
@@ -122,7 +134,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 132, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 146, "v21": 35}
 
 
 @dataclass
