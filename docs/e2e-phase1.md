@@ -125,6 +125,8 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 The monitoring scenarios and `v201.provisioning.report_custom` were added after those runs. Their rows come from runs with `ocpp-cp-simulator` only, where all 15 passed twice in a row under one charge point id on 2026-12-27. The counts in the paragraph above do not include them.
 
+The six local publishing scenarios (`v201.firmware.publish*` and `unpublish*`) were also added after those runs. They passed twice in a row with `ocpp-cp-simulator` on 2026-12-27, each time under a new charge point id.
+
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
 | `v201.authorization.authorize_blocked` | - | pass |  |
@@ -193,8 +195,14 @@ The monitoring scenarios and `v201.provisioning.report_custom` were added after 
 | `v201.firmware.installation_failed` | update_firmware | pass |  |
 | `v201.firmware.installed` | update_firmware | pass |  |
 | `v201.firmware.not_replaced` | update_firmware | pass |  |
+| `v201.firmware.publish_checksum_invalid` | publish_firmware | pass |  |
+| `v201.firmware.publish_download_failed` | publish_firmware | pass |  |
+| `v201.firmware.publish_failed` | publish_firmware | pass |  |
+| `v201.firmware.published` | publish_firmware | pass |  |
 | `v201.firmware.replaced` | update_firmware | pass |  |
 | `v201.firmware.signature_invalid` | update_firmware | pass |  |
+| `v201.firmware.unpublish_refused` | unpublish_firmware | pass |  |
+| `v201.firmware.unpublished` | unpublish_firmware | pass |  |
 | `v201.firmware.verification_failed` | update_firmware | pass |  |
 | `v201.firmware.waits_for_transaction` | update_firmware | pass |  |
 | `v201.metering.clock_at_end` | - | pass |  |

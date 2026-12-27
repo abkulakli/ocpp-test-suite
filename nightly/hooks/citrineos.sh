@@ -70,6 +70,9 @@ id_token() {
   printf '{"idToken":"%s","type":"ISO14443"}' "$1"
 }
 
+# The MD5 of the stand-in image the publishing hooks name. Nothing downloads it.
+firmware_md5=e5f2ee65b8ce56c6d92b79b3ae976994
+
 # The three kinds of monitor a monitoring report can be asked for, and one monitored variable.
 every_criterion='["ThresholdMonitoring","DeltaMonitoring","PeriodicMonitoring"]'
 station_power='{"component":{"name":"ChargingStation"},"variable":{"name":"Power"}}'
@@ -328,6 +331,13 @@ case "$hook" in
   update_firmware_download_later)
     path=configuration/updateFirmware
     body=$(update_firmware 600) ;;
+  publish_firmware)
+    path=configuration/publishFirmware
+    number=$(date +%s)
+    body=$(printf '{"requestId":%s,"location":"https://download.example.invalid/firmware.bin","checksum":"%s"}' "$number" "$firmware_md5") ;;
+  unpublish_firmware)
+    path=configuration/unpublishFirmware
+    body=$(printf '{"checksum":"%s"}' "$firmware_md5") ;;
   install_csms_root)
     path=certificates/installCertificate
     body=$(install_certificate CSMSRootCertificate) ;;

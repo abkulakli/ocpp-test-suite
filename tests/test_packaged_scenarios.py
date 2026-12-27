@@ -462,6 +462,12 @@ V201_FIRMWARE_BATCH = [
     "v201.firmware.replaced",
     "v201.firmware.not_replaced",
     "v201.firmware.waits_for_transaction",
+    "v201.firmware.published",
+    "v201.firmware.publish_checksum_invalid",
+    "v201.firmware.publish_failed",
+    "v201.firmware.publish_download_failed",
+    "v201.firmware.unpublished",
+    "v201.firmware.unpublish_refused",
 ]
 
 V201_CUSTOMER_BATCH = [
@@ -715,6 +721,8 @@ V201_ONLY_HOOKS = {
     "set_monitoring_level",
     "clear_variable_monitoring",
     "set_variable_monitoring_periodic",
+    "publish_firmware",
+    "unpublish_firmware",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -865,7 +873,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 194
+    assert len(ids) == len(set(ids)) == 200
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 

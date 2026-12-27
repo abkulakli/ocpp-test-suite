@@ -124,3 +124,5 @@ hooks:
   set_monitoring_level: nightly/hooks/citrineos.sh set_monitoring_level
   clear_variable_monitoring: nightly/hooks/citrineos.sh clear_variable_monitoring
   set_variable_monitoring_periodic: nightly/hooks/citrineos.sh set_variable_monitoring_periodic
+  publish_firmware: nightly/hooks/citrineos.sh publish_firmware
+  unpublish_firmware: nightly/hooks/citrineos.sh unpublish_firmware

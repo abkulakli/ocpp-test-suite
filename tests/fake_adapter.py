@@ -130,6 +130,7 @@ def encode_error(uid: str, code: str, description: str = "", details: dict | Non
 _COMPONENT = {"name": "OCPPCommCtrlr"}
 _DATA_TRANSFER_CALL = {"vendorId": "org.example.ocpp-test-suite", "messageId": "Ping", "data": "x"}
 _VARIABLE = {"name": "HeartbeatInterval"}
+_FIRMWARE_MD5 = "0123456789abcdef0123456789abcdef"
 _SECOND_GET = {"component": {"name": "AuthCtrlr"}, "variable": {"name": "Enabled"}}
 _SECOND_SET = {"component": {"name": "SampledDataCtrlr"}, "variable": {"name": "TxUpdatedInterval"}}
 
@@ -148,6 +149,7 @@ _KNOWN_STATION_ACTIONS = {
         "LogStatusNotification", "SecurityEventNotification", "NotifyEvent",
         "ReportChargingProfiles", "NotifyChargingLimit", "ClearedChargingLimit",
         "NotifyEVChargingNeeds", "NotifyEVChargingSchedule",
+        "PublishFirmwareStatusNotification",
     },
 }  # fmt: skip
 
@@ -556,6 +558,12 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
             firmware["installDateTime"] = later
         payloads = {
             "UpdateFirmware": {"requestId": 43, "firmware": firmware},
+            "PublishFirmware": {
+                "requestId": 44,
+                "location": "https://download.example.invalid/firmware.bin",
+                "checksum": _FIRMWARE_MD5,
+            },
+            "UnpublishFirmware": {"checksum": _FIRMWARE_MD5},
             "GetTransactionStatus": status_of,
             "RequestStartTransaction": {
                 "idToken": {"idToken": token, "type": "ISO14443"},

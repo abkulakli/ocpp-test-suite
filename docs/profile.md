@@ -49,7 +49,7 @@ Four more names are optional. A scenario that requires one of them is skipped wh
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 47 of the 194 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 47 of the 200 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
 
 ## Optional features
 
@@ -231,6 +231,8 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `update_firmware` (name also used by OCPP 1.6) | UpdateFirmware with a `location`, a `signingCertificate` and a `signature`, a `retrieveDateTime` of now or at most 3 seconds ahead, and no `installDateTime` ([firmware updates](#firmware-updates-in-ocpp-201)) | `firmware.installed`, `firmware.certificate_revoked`, `firmware.certificate_invalid`, `firmware.signature_invalid`, `firmware.download_failed`, `firmware.verification_failed`, `firmware.installation_failed`, `firmware.replaced`, `firmware.not_replaced`, `firmware.waits_for_transaction` |
 | `update_firmware_install_later` | UpdateFirmware with a `location`, a `signingCertificate`, a `signature`, an `installDateTime` in the future and a `retrieveDateTime` of now or in the past | `firmware.install_scheduled` |
 | `update_firmware_download_later` | UpdateFirmware with a `location` and a `retrieveDateTime` in the future; an `installDateTime`, if there is one, must not be earlier than that | `firmware.download_scheduled` |
+| `publish_firmware` | PublishFirmware with a `location`, a `checksum` and a `requestId`; `retries` and `retryInterval` are up to you ([local publishing](#local-firmware-publishing-in-ocpp-201)) | `firmware.published`, `firmware.publish_checksum_invalid`, `firmware.publish_failed`, `firmware.publish_download_failed` |
+| `unpublish_firmware` | UnpublishFirmware with a `checksum`. One scenario runs it twice and needs a second request on the wire | `firmware.unpublished`, `firmware.unpublish_refused` |
 | `install_csms_root` | InstallCertificate for the type `CSMSRootCertificate`, with a certificate | `certificates.install_csms_root`, `certificates.install_failed` |
 | `install_manufacturer_root` (name also used by OCPP 1.6) | InstallCertificate for the type `ManufacturerRootCertificate`, with a certificate | `certificates.install_manufacturer_root` |
 | `install_v2g_root` | InstallCertificate for the type `V2GRootCertificate`, with a certificate | `certificates.install_v2g_root` |
@@ -416,6 +418,14 @@ A date "in the future" is compared with the clock of the machine that runs the s
 `firmware.replaced` and `firmware.not_replaced` run `update_firmware` twice, a little over a second apart, and need a CSMS that sends a second UpdateFirmware while the first is still running. Give the two requests different `requestId`s.
 
 `firmware.waits_for_transaction` needs a CSMS that sends UpdateFirmware while a transaction is running.
+
+### Local firmware publishing in OCPP 2.0.1
+
+The hooks `publish_firmware` and `unpublish_firmware` follow use cases L03 and L04. The station plays a local controller. It downloads nothing and reads no file, so the `location` may point anywhere (the CitrineOS hooks use a name under `example.invalid`), and the `checksum` is the MD5 of any stand-in file: 32 hexadecimal characters. Your CSMS chooses both, and the `requestId`, which the station sends back in every status report. The suite checks that `location` and `checksum` are filled in. It cannot tell that a checksum is not an MD5 value, or that `unpublish_firmware` names another file than the one `publish_firmware` announced. No scenario needs the file to be published by an earlier request.
+
+The station accepts PublishFirmware and reports how the publishing goes with PublishFirmwareStatusNotification, ending in `Published` (with two locations of its own), `InvalidChecksum`, `PublishFailed` or `DownloadFailed`. Your CSMS has to answer each report with an empty response and the Heartbeat at the end.
+
+`firmware.unpublish_refused` runs `unpublish_firmware` twice. The station answers `NoFirmware` to the first request and `DownloadOngoing` to the second, sends no status report after either, and expects an answer to a Heartbeat after each. Your CSMS has to send the second request although the first was refused. A CSMS that keeps its own list of published files and sends nothing for a file it does not know fails these scenarios.
 
 ### Certificates in OCPP 2.0.1
 

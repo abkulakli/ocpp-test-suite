@@ -1058,7 +1058,7 @@ requirements:
   "L02.FR.21": {status: planned}
   "L02.FR.22": {status: planned}
   "L02.FR.23": {status: planned}
-  "L03": {status: planned}
+  "L03": {}
   "L03.FR.01": {status: planned}
   "L03.FR.02": {status: planned}
   "L03.FR.03": {status: planned}
@@ -1070,7 +1070,7 @@ requirements:
   "L03.FR.09": {status: planned}
   "L03.FR.10": {status: planned}
   "L03.FR.11": {status: planned}
-  "L04": {status: planned}
+  "L04": {}
   "L04.FR.01": {status: planned}
   "L04.FR.02": {status: planned}
   "L04.FR.03": {status: planned}

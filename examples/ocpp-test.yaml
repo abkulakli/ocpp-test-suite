@@ -206,6 +206,12 @@ hooks:
     curl -fsS -X POST "https://csms.example.com/admin/update-firmware?cp=$OCPP_CP_ID&install=later"
   update_firmware_download_later: >-
     curl -fsS -X POST "https://csms.example.com/admin/update-firmware?cp=$OCPP_CP_ID&download=later"
+  # For a local controller: publish a firmware file (the CSMS names a location and its MD5
+  # checksum) and stop publishing one (by its checksum).
+  publish_firmware: >-
+    curl -fsS -X POST "https://csms.example.com/admin/publish-firmware?cp=$OCPP_CP_ID"
+  unpublish_firmware: >-
+    curl -fsS -X POST "https://csms.example.com/admin/unpublish-firmware?cp=$OCPP_CP_ID"
   get_variables_many: >-
     curl -fsS "https://csms.example.com/admin/get-variables?cp=$OCPP_CP_ID&variable=OCPPCommCtrlr.HeartbeatInterval&variable=AuthCtrlr.Enabled"
   set_variables_many: >-

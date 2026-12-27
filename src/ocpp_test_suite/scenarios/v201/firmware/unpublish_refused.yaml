@@ -1,0 +1,34 @@
+# Station setup assumed: it is a local controller. At the first request it has no published file.
+# At the second it has one, which a charging station is downloading, so it keeps publishing it.
+# The answer is the whole exchange: nothing changes in the publishing process, so no publish
+# status follows either refusal.
+# The suite checks that a checksum is filled in. It does not check which file it names.
+id: v201.firmware.unpublish_refused
+title: A local controller does not unpublish a firmware file
+ocpp: "2.0.1"
+spec_refs: [L04]
+summary: The CSMS sends UnpublishFirmware twice and answers a Heartbeat after the local controller reports NoFirmware and after it reports DownloadOngoing.
+tags: [remote, firmware]
+requires: [hooks.unpublish_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: UnpublishFirmware
+    reply:
+      status: NoFirmware
+  - trigger: unpublish_firmware
+  - await: UnpublishFirmware
+    within: 30s
+    match:
+      checksum:
+        $not_empty: true
+  - send: Heartbeat
+  - set_reply: UnpublishFirmware
+    reply:
+      status: DownloadOngoing
+  - trigger: unpublish_firmware
+  - await: UnpublishFirmware
+    within: 30s
+    match:
+      checksum:
+        $not_empty: true
+  - send: Heartbeat

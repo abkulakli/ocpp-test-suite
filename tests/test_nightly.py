@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -676,6 +677,35 @@ def test_citrineos_monitoring_hooks_send_the_documented_request(fake_curl, hook,
         f"http://127.0.0.1:18080/ocpp/2.0.1/monitoring/{path}?identifier=CP1&tenantId=1"
     )
     assert _body(args) == expected
+
+
+@pytest.mark.parametrize(
+    ("hook", "path"),
+    [("publish_firmware", "publishFirmware"), ("unpublish_firmware", "unpublishFirmware")],
+)
+def test_citrineos_publishing_hooks_send_the_documented_request(fake_curl, hook, path):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        f"http://127.0.0.1:18080/ocpp/2.0.1/configuration/{path}?identifier=CP1&tenantId=1"
+    )
+    body = _body(args)
+    # The MD5 of the stand-in image, the same in both hooks.
+    assert body.pop("checksum") == hashlib.md5(b"stand-in firmware image\n").hexdigest()
+    if hook == "publish_firmware":
+        assert type(body["requestId"]) is int and 0 < body.pop("requestId") < 2**31
+        assert body.pop("location").startswith("https://download.example.invalid/")
+    assert body == {}
+
+
+def test_citrineos_publish_hook_sends_nothing_without_a_request_id(fake_curl, tmp_path):
+    broken_bin = tmp_path / "no-date"
+    broken_bin.mkdir()
+    (broken_bin / "date").write_text("#!/bin/sh\nexit 1\n")
+    (broken_bin / "date").chmod(0o755)
+    path = f"{broken_bin}:{tmp_path / 'bin'}:{os.environ['PATH']}"
+    done, args = fake_curl(CSMS["citrineos"][1], "publish_firmware", {**CIT_ENV, "PATH": path})
+    assert done.returncode != 0 and args is None
 
 
 def test_citrineos_clear_monitor_hook_sends_nothing_without_an_id(fake_curl):

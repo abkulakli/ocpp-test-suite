@@ -1811,11 +1811,125 @@ def test_the_firmware_field_table_is_what_the_scenarios_ask_for():
             if isinstance(step, Await) and step.action == "UpdateFirmware"
         )
         for scenario_id, scenario in SCENARIOS["2.0.1"].items()
-        if scenario_id.startswith("v201.firmware.")
+        if scenario_id.startswith("v201.firmware.") and "publish" not in scenario_id
     }
     assert asked == {
         name: tuple(set(fields) for fields in awaits) for name, awaits in FIRMWARE_FIELDS.items()
     }
+
+
+# -- local firmware publishing ------------------------------------------------------------
+
+PUBLISH_STATUS = "PublishFirmwareStatusNotification"
+
+#: The statuses the station reports in each publishing scenario, in order.
+PUBLISH_STATUSES = {
+    "published": ("Downloading", "Downloaded", "ChecksumVerified", "Published"),
+    "publish_checksum_invalid": ("Downloading", "Downloaded", "InvalidChecksum"),
+    "publish_failed": ("Downloading", "Downloaded", "ChecksumVerified", "PublishFailed"),
+    "publish_download_failed": ("Downloading", "DownloadPaused", "Downloading", "DownloadFailed"),
+}
+
+
+def silent_on_publish(status: str):
+    return silent_on(PUBLISH_STATUS, lambda p: p["status"] == status)
+
+
+V201_HOOK_CASES += [
+    (f"v201.firmware.{name}", silent_on_publish(status))
+    for name, statuses in PUBLISH_STATUSES.items()
+    for status in dict.fromkeys(statuses)
+]
+V201_HOOK_CASES += [
+    (f"v201.firmware.{name}", call_changed("PublishFirmware", lambda p, f=field: {**p, f: ""}))
+    for name in PUBLISH_STATUSES
+    for field in ("location", "checksum")
+]
+V201_HOOK_CASES += [
+    (f"v201.firmware.{name}", no_answer_after("status", "Accepted"))
+    for name in PUBLISH_STATUSES
+]
+V201_HOOK_CASES += [
+    (f"v201.firmware.{name}", case)
+    for name, case in (
+        ("unpublished", call_changed("UnpublishFirmware", lambda p: {"checksum": ""})),
+        ("unpublished", no_answer_after("status", "Unpublished")),
+        ("unpublish_refused", call_changed("UnpublishFirmware", lambda p: {"checksum": ""})),
+        ("unpublish_refused", no_answer_after("status", "NoFirmware")),
+        ("unpublish_refused", no_answer_after("status", "DownloadOngoing")),
+    )
+]
+
+
+@pytest.mark.parametrize(
+    ("name", "number", "status"),
+    [
+        (name, number, status)
+        for name, statuses in PUBLISH_STATUSES.items()
+        for number, status in enumerate(statuses, start=1)
+    ],
+)
+async def test_an_unanswered_publish_status_fails_at_that_report(name, number, status, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][f"v201.firmware.{name}"])
+    sent: list[dict] = []
+
+    def nth(payload):
+        sent.append(payload)
+        return len(sent) == number
+
+    adapter = FakeAdapter(silent_on(PUBLISH_STATUS, nth), queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail", result.reason
+    assert PUBLISH_STATUS in result.reason, result.reason
+    assert [p["status"] for p in sent] == list(PUBLISH_STATUSES[name][:number])
+    assert {p["requestId"] for p in sent} == {44}
+    assert all(("location" in p) == (p["status"] == "Published") for p in sent)
+
+
+@pytest.mark.parametrize(
+    ("name", "action", "field"),
+    [
+        *(
+            (name, "PublishFirmware", field)
+            for name in PUBLISH_STATUSES
+            for field in ("location", "checksum")
+        ),
+        ("unpublished", "UnpublishFirmware", "checksum"),
+        ("unpublish_refused", "UnpublishFirmware", "checksum"),
+    ],
+)
+async def test_an_empty_publishing_field_fails_at_that_call(name, action, field, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][f"v201.firmware.{name}"], within=3)
+    csms = call_changed(action, lambda p: {**p, field: ""})
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail", result.reason
+    assert result.reason.startswith(f"1 call(s) of {action} arrived, none matched")
+    assert field in result.reason, result.reason
+
+
+async def test_a_csms_that_unpublishes_only_once_fails_at_the_second_refusal(tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"]["v201.firmware.unpublish_refused"], within=3)
+
+    async def only_once(station):
+        correct = station._csms_calls
+        sent = []
+
+        def calls(action, payload):
+            sent.append(action)
+            if sent.count("UnpublishFirmware") < 2:
+                correct(action, payload)
+
+        station._csms_calls = calls
+
+    adapter = FakeAdapter(only_once, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail", result.reason
+    assert "did not call UnpublishFirmware" in result.reason, result.reason
+    assert adapter.calls("UnpublishFirmware", "from_csms") == 1
 
 
 # -- certificates and customer data --------------------------------------------------------
@@ -2109,6 +2223,19 @@ V201_OWN_CALLS += [
         ("replaced", "update_firmware"),
         ("not_replaced", "update_firmware"),
         ("waits_for_transaction", "update_firmware"),
+    )
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.firmware.{name}", action, hook)
+    for name, action, hook in (
+        ("published", "PublishFirmware", "publish_firmware"),
+        ("publish_checksum_invalid", "PublishFirmware", "publish_firmware"),
+        ("publish_failed", "PublishFirmware", "publish_firmware"),
+        ("publish_download_failed", "PublishFirmware", "publish_firmware"),
+        ("unpublished", "UnpublishFirmware", "unpublish_firmware"),
+        ("unpublish_refused", "UnpublishFirmware", "unpublish_firmware"),
     )
 ]
 
@@ -3365,6 +3492,13 @@ NOT_REACHED_BY_THE_MUTATION = {
     "v201.firmware.replaced",
     "v201.firmware.not_replaced",
     "v201.firmware.waits_for_transaction",
+    # The local publishing hooks name no connector and no variant either.
+    "v201.firmware.published",
+    "v201.firmware.publish_checksum_invalid",
+    "v201.firmware.publish_failed",
+    "v201.firmware.publish_download_failed",
+    "v201.firmware.unpublished",
+    "v201.firmware.unpublish_refused",
 }
 
 

@@ -1,0 +1,22 @@
+# Station setup assumed: it is a local controller that publishes the file, and no charging
+# station is downloading it.
+# The suite checks that a checksum is filled in. It does not check which file it names.
+id: v201.firmware.unpublished
+title: The CSMS stops a local controller from publishing a firmware file
+ocpp: "2.0.1"
+spec_refs: [L04]
+summary: The CSMS sends UnpublishFirmware with a checksum, the local controller unpublishes the file and the CSMS answers a Heartbeat.
+tags: [remote, firmware]
+requires: [hooks.unpublish_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: UnpublishFirmware
+    reply:
+      status: Unpublished
+  - trigger: unpublish_firmware
+  - await: UnpublishFirmware
+    within: 30s
+    match:
+      checksum:
+        $not_empty: true
+  - send: Heartbeat
