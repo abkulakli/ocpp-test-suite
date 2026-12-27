@@ -34,13 +34,10 @@ steps:
       monitor:
         - component: {name: ChargingStation}
           variable: {name: Power}
-          variableMonitoring: [{id: 101, transaction: false, value: 11000, type: UpperThreshold, severity: 4}]
-        - component: {name: ChargingStation}
-          variable: {name: Power}
-          variableMonitoring: [{id: 102, transaction: false, value: 500, type: Delta, severity: 6}]
-        - component: {name: ChargingStation}
-          variable: {name: Power}
-          variableMonitoring: [{id: 103, transaction: false, value: 900, type: Periodic, severity: 8}]
+          variableMonitoring:
+            - {id: 101, transaction: false, value: 11000, type: UpperThreshold, severity: 4}
+            - {id: 102, transaction: false, value: 500, type: Delta, severity: 6}
+            - {id: 103, transaction: false, value: 900, type: Periodic, severity: 8}
   - send: NotifyMonitoringReport
     payload:
       requestId: "{{report_request}}"
@@ -50,8 +47,7 @@ steps:
       monitor:
         - component: {name: EVSE, evse: {id: "{{profile.evse_id}}"}}
           variable: {name: Power}
-          variableMonitoring: [{id: 201, transaction: false, value: 7400, type: UpperThreshold, severity: 4}]
-        - component: {name: EVSE, evse: {id: "{{profile.evse_id}}"}}
-          variable: {name: Power}
-          variableMonitoring: [{id: 202, transaction: false, value: 900, type: Periodic, severity: 8}]
+          variableMonitoring:
+            - {id: 201, transaction: false, value: 7400, type: UpperThreshold, severity: 4}
+            - {id: 202, transaction: false, value: 900, type: Periodic, severity: 8}
   - send: Heartbeat

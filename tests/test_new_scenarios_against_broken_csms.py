@@ -3148,6 +3148,50 @@ WIRE_CASES += [
 ]
 
 
+async def test_a_csms_may_ask_for_the_monitors_after_the_reboot():
+    """The station here forgets its set replies when it disconnects, as ocpp-cp-simulator does."""
+    answers = []
+
+    async def script(station):
+        boots = []
+
+        def after(action, payload):
+            if action == "BootNotification":
+                boots.append(action)
+                if len(boots) == 2:
+                    station._csms_calls("GetMonitoringReport", {"requestId": 5})
+                    answers.append(json.loads(station.emitted[-1][1])[2])
+
+        station.after_answer = after
+        close = station.close
+
+        def close_and_forget(code, reason):
+            station.overrides.clear()
+            close(code, reason)
+
+        station.close = close_and_forget
+
+    result = await verdict("2.0.1", "v201.monitoring.alert_cleared_after_reboot", script)
+    assert result.status == "pass", result.reason
+    assert answers == [{"status": "Rejected"}]
+
+
+@pytest.mark.parametrize("name", ["all", "by_criteria", "by_variable", "by_both"])
+def test_a_monitoring_report_part_names_a_component_and_variable_once(name):
+    scenario = SCENARIOS["2.0.1"][f"v201.monitoring.report_{name}"]
+    parts = [
+        step.payload["monitor"]
+        for step in scenario.steps
+        if getattr(step, "action", None) == "NotifyMonitoringReport"
+    ]
+    assert parts
+    for monitors in parts:
+        named = [
+            json.dumps([m["component"], m["variable"]], sort_keys=True) for m in monitors
+        ]
+        assert len(named) == len(set(named)), named
+
+
 @pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES + V201_HOOK_CASES)
 async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csms, tmp_path):
     version = scenario_id.split(".")[0]

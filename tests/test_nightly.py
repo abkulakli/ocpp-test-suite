@@ -683,6 +683,26 @@ def test_citrineos_clear_monitor_hook_sends_nothing_without_an_id(fake_curl):
     assert done.returncode != 0 and args is None
 
 
+@pytest.mark.parametrize(
+    "hook",
+    [
+        "get_monitoring_report_all",
+        "get_monitoring_report_criteria",
+        "get_monitoring_report_variable",
+        "get_monitoring_report_both",
+        "get_report_custom",
+    ],
+)
+def test_citrineos_report_hooks_send_nothing_without_a_request_id(fake_curl, tmp_path, hook):
+    broken_bin = tmp_path / "no-date"
+    broken_bin.mkdir()
+    (broken_bin / "date").write_text("#!/bin/sh\nexit 1\n")
+    (broken_bin / "date").chmod(0o755)
+    path = f"{broken_bin}:{tmp_path / 'bin'}:{os.environ['PATH']}"
+    done, args = fake_curl(CSMS["citrineos"][1], hook, {**CIT_ENV, "PATH": path})
+    assert done.returncode != 0 and args is None
+
+
 def test_citrineos_composite_schedule_hook_for_the_station_names_evse_0(fake_curl):
     done, args = fake_curl(CSMS["citrineos"][1], "get_composite_schedule_station", CIT_ENV)
     assert done.returncode == 0, done.stderr

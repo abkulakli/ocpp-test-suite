@@ -487,7 +487,8 @@ case "$hook" in
     body=$(customer_information true true "$reference") ;;
   get_monitoring_report_all)
     path=reporting/getMonitoringReport
-    body=$(printf '{"requestId":%s}' "$(date +%s)") ;;
+    number=$(date +%s)
+    body=$(printf '{"requestId":%s}' "$number") ;;
   get_monitoring_report_criteria)
     path=reporting/getMonitoringReport
     number=$(date +%s)

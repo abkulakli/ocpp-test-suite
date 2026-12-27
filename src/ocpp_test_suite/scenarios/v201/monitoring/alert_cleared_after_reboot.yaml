@@ -20,9 +20,17 @@ steps:
           variableMonitoringId: 13
           component: {name: ChargingStation}
           variable: {name: Power}
+  # A CSMS may ask for the monitors by itself after the reboot.
+  - set_reply: GetMonitoringReport
+    reply:
+      status: Rejected
   - disconnect: true
   - sleep: 2s
   - reconnect: true
+  # ocpp-cp-simulator drops the replies it was given when it disconnects.
+  - set_reply: GetMonitoringReport
+    reply:
+      status: Rejected
   - send: BootNotification
     payload:
       reason: PowerUp

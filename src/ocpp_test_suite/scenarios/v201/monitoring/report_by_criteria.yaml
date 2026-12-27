@@ -27,10 +27,9 @@ steps:
       monitor:
         - component: {name: ChargingStation}
           variable: {name: Power}
-          variableMonitoring: [{id: 101, transaction: false, value: 11000, type: UpperThreshold, severity: 4}]
-        - component: {name: ChargingStation}
-          variable: {name: Power}
-          variableMonitoring: [{id: 102, transaction: false, value: 500, type: Delta, severity: 6}]
+          variableMonitoring:
+            - {id: 101, transaction: false, value: 11000, type: UpperThreshold, severity: 4}
+            - {id: 102, transaction: false, value: 500, type: Delta, severity: 6}
   - send: NotifyMonitoringReport
     payload:
       requestId: "{{report_request}}"
