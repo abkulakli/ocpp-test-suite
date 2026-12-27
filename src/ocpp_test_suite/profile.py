@@ -24,6 +24,9 @@ ID_TOKEN_TYPES = (
     "NoAuthorization",
 )
 
+#: The optional parts of OCPP 2.0.1 a profile can say its CSMS implements, under ``features``.
+FEATURES = ("external_limits", "ev_schedules", "contract_tokens", "total_cost")
+
 _DEFAULT_STATION = {"vendor": "OpenOCPPTest", "model": "VirtualCP", "serial": "OTS-0001"}
 
 #: The only keys ``station`` accepts: a typo there would otherwise go unnoticed. ``id_tokens``
@@ -46,6 +49,8 @@ class Profile:
     id_token_type: str = "ISO14443"
     #: A second EVSE the CSMS accepts beside ``evse_id``; scenarios that need two require it.
     second_evse_id: int | None = None
+    #: Which of :data:`FEATURES` the CSMS implements.
+    features: tuple[str, ...] = ()
 
     def context(self) -> dict[str, Any]:
         """Names a scenario can use in ``{{...}}`` placeholders.
@@ -67,7 +72,11 @@ class Profile:
         }
 
     def has(self, requirement: str) -> bool:
-        """Whether a ``requires`` key (``hooks.remote_start``, ``id_token.valid``) is set."""
+        """Whether a ``requires`` key (``hooks.remote_start``, ``id_token.valid``,
+        ``features.ev_schedules``) is set."""
+        head, dot, name = requirement.partition(".")
+        if head == "features":  # a list of names, not a dictionary to walk into
+            return name in self.features if dot else bool(self.features)
         current: Any = {
             "station": self.station,
             "id_token": self.id_tokens,
@@ -111,6 +120,14 @@ def _string_map(path: Path, key: str, value: Any) -> dict[str, str]:
     return dict(value)
 
 
+def _features(path: Path, value: Any) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(item in FEATURES for item in value):
+        raise _error(
+            path, f"'features' must be a list of these names: {', '.join(FEATURES)}; got {value!r}"
+        )
+    return tuple(dict.fromkeys(value))
+
+
 def _number(path: Path, key: str, value: Any, *, integer: bool, minimum: float) -> Any:
     ok = isinstance(value, int) if integer else isinstance(value, int | float)
     if not ok or isinstance(value, bool) or not math.isfinite(value) or value < minimum:
@@ -141,6 +158,8 @@ def load_profile(path: Path | str | None) -> Profile:
     for key, value in raw.items():
         if key in ("station", "id_tokens", "hooks"):
             values[key] = _string_map(path, key, value)
+        elif key == "features":
+            values[key] = _features(path, value)
         elif key in ("connector_id", "evse_id"):
             values[key] = _number(path, key, value, integer=True, minimum=0)
         elif key == "second_evse_id":

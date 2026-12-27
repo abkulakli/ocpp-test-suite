@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from ocpp_test_suite.adapters import SetupError
-from ocpp_test_suite.profile import Profile, load_profile
+from ocpp_test_suite.profile import FEATURES, Profile, load_profile
 from ocpp_test_suite.templating import UnresolvedTemplate, render
 
 
@@ -261,3 +261,44 @@ def test_second_evse_id_must_differ_from_evse_id(tmp_path, text):
     with pytest.raises(SetupError) as info:
         load_profile(write(tmp_path, text))
     assert "'second_evse_id' and 'evse_id' must differ" in info.value.message
+
+
+def test_features_are_off_by_default():
+    p = load_profile(None)
+    assert p.features == ()
+    assert not p.has("features")
+    assert not p.has("features.ev_schedules")
+
+
+def test_the_four_feature_names():
+    assert FEATURES == ("external_limits", "ev_schedules", "contract_tokens", "total_cost")
+
+
+def test_only_the_named_features_are_set(tmp_path):
+    p = load_profile(write(tmp_path, "features: [ev_schedules]\n"))
+    assert p.features == ("ev_schedules",)
+    assert p.has("features")
+    assert [name for name in FEATURES if p.has(f"features.{name}")] == ["ev_schedules"]
+    assert not p.has("features.ev_schedules.more")
+
+
+def test_an_empty_feature_list_sets_nothing(tmp_path):
+    p = load_profile(write(tmp_path, "features: []\n"))
+    assert p.features == ()
+    assert not p.has("features")
+
+
+def test_a_feature_given_twice_is_harmless(tmp_path):
+    p = load_profile(write(tmp_path, "features: [total_cost, total_cost]\n"))
+    assert p.features == ("total_cost",)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["[ev_schedule]", "ev_schedules", "[1]", "[[ev_schedules]]", "{ev_schedules: true}", "null"],
+)
+def test_bad_features_are_a_setup_error_that_lists_the_allowed_names(tmp_path, value):
+    with pytest.raises(SetupError) as info:
+        load_profile(write(tmp_path, f"features: {value}\n"))
+    assert "'features' must be a list" in info.value.message
+    assert ", ".join(FEATURES) in info.value.message

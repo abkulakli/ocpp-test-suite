@@ -717,3 +717,15 @@ def test_readiness_is_not_checked_on_a_run_without_the_flag(cli, mine, monkeypat
     result, _ = cli(*run_args(mine, "--select", "a_first"))
     assert result.exit_code == 0, result.output
     assert calls == []
+
+
+def test_a_scenario_that_needs_a_feature_is_skipped_and_named(cli, tmp_path):
+    scen = tmp_path / "s"
+    put(
+        scen,
+        "v16/core/needs.yaml",
+        scenario_yaml("v16.core.needs", requires="requires: [features.ev_schedules]"),
+    )
+    result, adapter = cli(*run_args(scen))
+    assert result.exit_code == 0 and "1 skipped" in result.output and adapter.opened == []
+    assert "Skipped scenarios need: features.ev_schedules\n" in result.output
