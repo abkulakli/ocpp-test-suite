@@ -519,6 +519,11 @@ def other_group(info):
     return {**info, "groupIdToken": {"idToken": "PARENT-1", "type": "Central"}}
 
 
+def retyped_group(info):
+    """The right group id, under another token type."""
+    return {**info, "groupIdToken": {**info["groupIdToken"], "type": "ISO14443"}}
+
+
 def takes_one_master_pass_stop(action, payload, reply, seen):
     def master_stop(p):
         return (p.get("transactionInfo") or {}).get("stoppedReason") == "MasterPass"
@@ -541,6 +546,10 @@ WIRE_BATCH_FAULTS = [
     ("authorization.group_token_stops", token_answer(no_group, SIBLING, "Authorize")),
     ("authorization.group_token_stops", token_answer(no_group, VALID)),
     ("authorization.group_token_stops", token_answer(refused, SIBLING)),
+    # The right group id under another token type, in each answer that must repeat it.
+    ("authorization.group_token_stops", token_answer(retyped_group, SIBLING, "Authorize")),
+    ("authorization.group_token_stops", token_answer(retyped_group, SIBLING)),
+    ("authorization.group_token_stops", token_answer(retyped_group, VALID)),
     ("authorization.master_stops_one", CsmsBehavior(valid_tokens=(VALID, SIBLING))),
     ("authorization.master_stops_one", token_answer(no_group, MASTER, "Authorize")),
     ("authorization.master_stops_one", token_answer(refused, MASTER)),
@@ -608,6 +617,8 @@ WIRE_CASES += [
         contract_answer("Accepted", "CertChainError"),
         # The token is refused, but the chain nobody could verify is called good.
         contract_answer("Invalid", "Accepted"),
+        # ContractCancelled is the answer for a chain that was found valid.
+        contract_answer("Unknown", "ContractCancelled"),
     )
 ]
 
@@ -618,7 +629,6 @@ WIRE_CASES += [
         ("Invalid", "CertChainError"),
         ("Invalid", None),
         ("Unknown", None),
-        ("Blocked", "ContractCancelled"),
         ("Invalid", "NoCertificateAvailable"),
     ],
 )
@@ -2162,11 +2172,6 @@ def sibling_answer(action: str, change, when=lambda payload: True):
 
 def foreign_group(info):
     return {**info, "groupIdToken": {"idToken": "OTHER-GROUP", "type": "Central"}}
-
-
-def retyped_group(info):
-    """The right group id, under another token type."""
-    return {**info, "groupIdToken": {**info["groupIdToken"], "type": "ISO14443"}}
 
 
 V201_HOOK_CASES += [

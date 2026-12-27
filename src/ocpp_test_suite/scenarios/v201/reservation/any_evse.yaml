@@ -23,7 +23,8 @@ steps:
         $future: true
   - capture:
       reservation_id: $.id
-  # The CSMS named no EVSE, and this station reports none as Reserved. The driver takes one.
+  # The CSMS named no EVSE. The scenario assumes a station with further free EVSEs besides the
+  # one it charges on, so it reports none as Reserved (H01.FR.20). The driver takes one.
   - sleep: 1s
   - capture:
       transaction_id: "{{uuid}}"

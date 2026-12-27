@@ -41,12 +41,13 @@ steps:
               - NotAtThisTime
               - Unknown
         # The field is optional. A chain that cannot be verified must not be reported as good.
+        # The check on it comes from C07.FR.17. The scenario does not demand the exact pair of
+        # statuses that requirement names, so it is not listed in spec_refs.
         certificateStatus:
           $any_of:
             - $empty: true
             - CertChainError
             - CertificateExpired
             - CertificateRevoked
-            - ContractCancelled
             - NoCertificateAvailable
             - SignatureError
