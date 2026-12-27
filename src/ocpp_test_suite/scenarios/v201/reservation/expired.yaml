@@ -2,7 +2,7 @@ id: v201.reservation.expired
 title: A reservation runs out unused
 ocpp: "2.0.1"
 spec_refs: [H01, H04]
-summary: The CSMS reserves the EVSE until a time within a minute, answers the report that the reservation expired and still accepts the token.
+summary: The CSMS reserves the EVSE until a time in the future, answers the report that the reservation expired and still accepts the token.
 tags: [remote, reservation]
 requires: [id_token.valid, hooks.reserve_now_short]
 steps:

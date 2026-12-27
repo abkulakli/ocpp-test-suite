@@ -21,6 +21,7 @@ steps:
             idToken: {$not_empty: true}
   - capture:
       group_id: $.idTokenInfo.groupIdToken.idToken
+      group_type: $.idTokenInfo.groupIdToken.type
   # A CSMS may ask for the version first. The station has a list, at version 1.
   - set_reply: GetLocalListVersion
     reply:
@@ -40,6 +41,7 @@ steps:
             status: Accepted
             groupIdToken:
               idToken: "{{group_id}}"
+              type: "{{group_type}}"
         - idToken:
             idToken: "{{id_token.sibling}}"
             type: "{{profile.id_token_type}}"
@@ -47,6 +49,7 @@ steps:
             status: Accepted
             groupIdToken:
               idToken: "{{group_id}}"
+              type: "{{group_type}}"
   # The station knows both tokens and their group from the list, so it asks nothing more.
   - capture:
       transaction_id: "{{uuid}}"
@@ -73,6 +76,7 @@ steps:
           status: Accepted
           groupIdToken:
             idToken: "{{group_id}}"
+            type: "{{group_type}}"
   - sleep: 200ms
   # The second driver ends the transaction.
   - send: TransactionEvent
@@ -94,6 +98,7 @@ steps:
           status: Accepted
           groupIdToken:
             idToken: "{{group_id}}"
+            type: "{{group_type}}"
   - send: StatusNotification
     payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
   - send: Heartbeat

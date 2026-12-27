@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import stat
 import subprocess
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -425,6 +427,36 @@ def test_citrineos_hook_fails_on_an_http_error_and_on_an_empty_answer(fake_curl)
     assert done.returncode == 1
     done, _ = fake_curl(CSMS["citrineos"][1], "reset_on_idle", CIT_ENV, body="[]")
     assert done.returncode == 1
+
+
+@pytest.mark.parametrize(
+    "hook",
+    [
+        "send_local_list_full", "send_local_list_differential", "send_local_list_remove",
+        "send_local_list_group", "reserve_now", "reserve_now_short", "reserve_now_station",
+        "reserve_now_connector_type", "reserve_now_parent",
+    ],
+)  # fmt: skip
+def test_citrineos_list_and_reservation_hooks_send_nothing_without_a_token(fake_curl, hook):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, {**CIT_ENV, "OCPP_ID_TOKEN": ""})
+    assert done.returncode != 0 and args is None, args
+    assert "no id token" in done.stderr
+
+
+@pytest.mark.parametrize("hook", ["reserve_now", "reserve_now_short", "reserve_now_parent"])
+def test_citrineos_reservation_hooks_send_nothing_without_an_expiry_date(fake_curl, tmp_path, hook):
+    bin_dir = tmp_path / "no-clock"
+    bin_dir.mkdir()
+    # Fails for the date only: the recorder that stands in for curl uses python3 too.
+    python = bin_dir / "python3"
+    python.write_text(
+        '#!/bin/sh\ncase "$*" in *timedelta*) exit 1 ;; esac\n'
+        f'exec {shlex.quote(sys.executable)} "$@"\n'
+    )
+    python.chmod(0o755)
+    path = f"{bin_dir}:{tmp_path / 'bin'}:{os.environ['PATH']}"
+    done, args = fake_curl(CSMS["citrineos"][1], hook, {**CIT_ENV, "PATH": path})
+    assert done.returncode != 0 and args is None, args
 
 
 #: In two pieces, so that the guard against committed certificates does not match this file.

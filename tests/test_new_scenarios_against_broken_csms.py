@@ -2071,6 +2071,11 @@ def foreign_group(info):
     return {**info, "groupIdToken": {"idToken": "OTHER-GROUP", "type": "Central"}}
 
 
+def retyped_group(info):
+    """The right group id, under another token type."""
+    return {**info, "groupIdToken": {**info["groupIdToken"], "type": "ISO14443"}}
+
+
 V201_HOOK_CASES += [
     (f"v201.authorization.local_list_{name}", case)
     for name, cases in (
@@ -2100,6 +2105,8 @@ V201_HOOK_CASES += [
             entry_info(groupIdToken=None),
             entry_info(VALID, groupIdToken={**LIST_GROUP, "idToken": "OTHER-GROUP"}),
             entry_info(SIBLING, groupIdToken={**LIST_GROUP, "idToken": "OTHER-GROUP"}),
+            entry_info(groupIdToken={**LIST_GROUP, "type": "ISO14443"}),
+            sibling_answer("TransactionEvent", retyped_group),
             entry_info(SIBLING, status="Invalid"), without_entry(SIBLING), without_entry(VALID),
             sibling_answer("TransactionEvent", no_group),
             sibling_answer("TransactionEvent", refused),
@@ -2142,6 +2149,8 @@ V201_HOOK_CASES += [
         ("used_by_group", (
             *wrong_reservation(), reservation(groupIdToken=None),
             reservation(groupIdToken={"idToken": "OTHER-GROUP", "type": "Central"}),
+            reservation(groupIdToken={**LIST_GROUP, "type": "ISO14443"}),
+            sibling_answer("Authorize", retyped_group),
             sibling_answer("Authorize", refused), sibling_answer("Authorize", no_group),
             sibling_answer("TransactionEvent", foreign_group),
             sibling_answer("TransactionEvent", refused, lambda p: "reservationId" in p),

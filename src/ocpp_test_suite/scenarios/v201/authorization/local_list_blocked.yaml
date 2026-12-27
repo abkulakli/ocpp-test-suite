@@ -24,7 +24,7 @@ steps:
             type: "{{profile.id_token_type}}"
           idTokenInfo:
             status:
-              $any_of: [Blocked, Expired, Invalid, NoCredit, NotAllowedTypeEVSE, NotAtThisLocation, NotAtThisTime, Unknown]
+              $any_of: [Blocked, ConcurrentTx, Expired, Invalid, NoCredit, NotAllowedTypeEVSE, NotAtThisLocation, NotAtThisTime, Unknown]
   # The station does not start on such an entry and asks the CSMS about the token.
   - send: Authorize
     payload:

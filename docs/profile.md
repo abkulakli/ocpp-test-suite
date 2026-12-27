@@ -277,7 +277,7 @@ A hook gets only `id_tokens.valid`, in `OCPP_ID_TOKEN`. `send_local_list_group`,
 
 The CSMS chooses the `versionNumber`. It should be above 0, and higher than the last one for a `Differential` update, but the scenarios do not check the number. The station says its list is at version 1 when asked.
 
-A reservation hook uses `OCPP_RESERVATION_ID` when it is set, and a new id when it is empty. `reservation.expired` waits 60 seconds in real time. A failed reservation scenario can leave a reservation open on your CSMS, as in 1.6 ([reservations](#reservations-and-charging-profiles)). Leave out `reserve_now_station` or `reserve_now_connector_type` if your CSMS does not send such a reservation.
+A reservation hook uses `OCPP_RESERVATION_ID` when it is set, and a new id when it is empty. `reservation.expired` waits 60 seconds in real time. It also fails when the clock of your CSMS is more than about 50 seconds behind that of the machine that runs the suite, because the expiry date then does not lie in the future. A failed reservation scenario can leave a reservation open on your CSMS, as in 1.6 ([reservations](#reservations-and-charging-profiles)). Leave out `reserve_now_station` or `reserve_now_connector_type` if your CSMS does not send such a reservation.
 
 ### Certificates and signed firmware
 

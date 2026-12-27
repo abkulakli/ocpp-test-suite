@@ -18,6 +18,8 @@ steps:
       groupIdToken:
         idToken:
           $not_empty: true
+        type:
+          $not_empty: true
       idToken:
         idToken: "{{id_token.valid}}"
         type: "{{profile.id_token_type}}"
@@ -26,6 +28,7 @@ steps:
   - capture:
       reservation_id: $.id
       group_id: $.groupIdToken.idToken
+      group_type: $.groupIdToken.type
   - send: StatusNotification
     payload: {timestamp: "{{now}}", connectorStatus: Reserved, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
   # Another member of the group arrives.
@@ -43,6 +46,7 @@ steps:
           status: Accepted
           groupIdToken:
             idToken: "{{group_id}}"
+            type: "{{group_type}}"
   - send: StatusNotification
     payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
   - send: TransactionEvent
@@ -67,6 +71,7 @@ steps:
           status: Accepted
           groupIdToken:
             idToken: "{{group_id}}"
+            type: "{{group_type}}"
   - sleep: 1s
   - send: TransactionEvent
     payload:
@@ -87,6 +92,7 @@ steps:
           status: Accepted
           groupIdToken:
             idToken: "{{group_id}}"
+            type: "{{group_type}}"
   - send: StatusNotification
     payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
   - send: Heartbeat

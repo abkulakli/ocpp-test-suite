@@ -77,16 +77,18 @@ group_token='{"idToken":"C0DE0001","type":"Central"}'
 # out, its entries. The version number is the clock, so it grows from one request to the next.
 local_list() {
   sleep 1 # two requests in the same second would get the same number, which CitrineOS refuses
+  version=$(date +%s) || return 1
   if [ -n "${2:-}" ]; then
-    printf '{"versionNumber":%s,"updateType":"%s","localAuthorizationList":[%s]}' "$(date +%s)" "$1" "$2"
+    printf '{"versionNumber":%s,"updateType":"%s","localAuthorizationList":[%s]}' "$version" "$1" "$2"
   else
-    printf '{"versionNumber":%s,"updateType":"%s"}' "$(date +%s)" "$1"
+    printf '{"versionNumber":%s,"updateType":"%s"}' "$version" "$1"
   fi
 }
 
 # A list entry: the token, its status and, with a third argument, the group.
 list_entry() {
-  printf '{"idToken":%s,"idTokenInfo":{"status":"%s"%s}}' "$(id_token "$1")" "$2" \
+  holder=$(id_token "$1") || return 1
+  printf '{"idToken":%s,"idTokenInfo":{"status":"%s"%s}}' "$holder" "$2" \
     "${3:+,\"groupIdToken\":$group_token}"
 }
 
@@ -100,10 +102,14 @@ print(when.strftime("%Y-%m-%dT%H:%M:%S.000Z"))' "$1"
 
 # A ReserveNow request for the valid token. The arguments are the seconds until it expires and
 # further JSON members, each with its leading comma.
+# A value is assigned before it is used: a failure inside an argument of printf would be lost.
 reserve() {
-  printf '{"id":%s,"expiryDateTime":"%s","idToken":%s%s}' "${OCPP_RESERVATION_ID:-$(date +%s)}" \
-    "$(seconds_ahead "$1")" \
-    "$(id_token "${OCPP_ID_TOKEN:?no id token}")" "${2:-}"
+  : "${OCPP_ID_TOKEN:?no id token}"
+  number=${OCPP_RESERVATION_ID:-}
+  [ -n "$number" ] || number=$(date +%s) || return 1
+  expiry=$(seconds_ahead "$1") || return 1
+  holder=$(id_token "$OCPP_ID_TOKEN") || return 1
+  printf '{"id":%s,"expiryDateTime":"%s","idToken":%s%s}' "$number" "$expiry" "$holder" "${2:-}"
 }
 
 # A CustomerInformation request. The arguments are the report flag, the clear flag and the JSON
@@ -305,7 +311,8 @@ case "$hook" in
     body=$(local_list Differential "$entry") ;;
   send_local_list_remove)
     path=evdriver/sendLocalList
-    entry=$(printf '{"idToken":%s}' "$(id_token "${OCPP_ID_TOKEN:?no id token}")")
+    holder=$(id_token "${OCPP_ID_TOKEN:?no id token}")
+    entry=$(printf '{"idToken":%s}' "$holder")
     body=$(local_list Differential "$entry") ;;
   send_local_list_empty)
     path=evdriver/sendLocalList

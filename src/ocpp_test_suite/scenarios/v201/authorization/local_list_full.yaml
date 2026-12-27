@@ -1,5 +1,5 @@
 id: v201.authorization.local_list_full
-title: The CSMS sends a full local list
+title: A full local list replaces the station's list
 ocpp: "2.0.1"
 spec_refs: [D01, D01.FR.01]
 summary: The CSMS sends SendLocalList of type Full that lists the valid token as Accepted, and answers a Heartbeat.
