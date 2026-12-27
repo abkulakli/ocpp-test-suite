@@ -67,7 +67,7 @@ def profile(**hooks: str) -> Profile:
             "master": MASTER,
         },
         second_evse_id=2,
-        features=("contract_tokens",),
+        features=("contract_tokens", "external_limits"),
         hooks=hooks,
         hooks_timeout=5,
         default_timeout=1,
@@ -662,6 +662,30 @@ WIRE_CASES += [
     ("2.1", scenario_id.replace("v201.", "v21.", 1), csms, expected)
     for ocpp, scenario_id, csms, expected in WIRE_CASES
     if ocpp == "2.0.1" and scenario_id not in ONLY_IN_V201
+]
+
+WIRE_CASES += [
+    ("2.0.1", f"v201.smart_charging.{name}", csms, "fail")
+    for name, csms in (
+        ("external_limit", broken("NotifyChargingLimit", lambda r: None)),
+        ("external_limit", broken("ClearedChargingLimit", lambda r: None)),
+        ("external_limit_transaction", broken("NotifyChargingLimit", lambda r: None)),
+        ("external_limit_transaction", broken("ClearedChargingLimit", lambda r: None)),
+        (
+            "external_limit_transaction",
+            broken(
+                "TransactionEvent", lambda r: None,
+                lambda p: p["triggerReason"] == "ChargingRateChanged",
+            ),
+        ),
+        (
+            "external_limit_transaction",
+            broken(
+                "TransactionEvent", lambda r: {"idTokenInfo": {"status": "Invalid"}},
+                lambda p: p["eventType"] == "Started",
+            ),
+        ),
+    )
 ]
 
 
@@ -2602,6 +2626,27 @@ V201_OWN_CALLS += [
         ("start_with_profile", "RequestStartTransaction", "request_start_with_profile"),
         ("composite_schedule", "GetCompositeSchedule", "get_composite_schedule"),
         ("composite_schedule_station", "GetCompositeSchedule", "get_composite_schedule_station"),
+    )
+]
+
+
+V201_HOOK_CASES += [
+    ("v201.smart_charging.external_limit_reported", case)
+    for case in (
+        broken("NotifyChargingLimit", lambda r: None),
+        broken("ClearedChargingLimit", lambda r: None),
+        criteria_sent(chargingLimitSource=["CSO"]),
+        criteria_sent(chargingProfileId=[1]),
+        refuses_the_report(),
+    )
+]
+
+
+V201_OWN_CALLS += [
+    (
+        "v201.smart_charging.external_limit_reported",
+        "GetChargingProfiles",
+        "get_charging_profiles_by_source",
     )
 ]
 

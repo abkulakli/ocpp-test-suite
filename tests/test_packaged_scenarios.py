@@ -535,6 +535,9 @@ V201_SCHEDULE_BATCH = [
     "v201.smart_charging.start_with_profile",
     "v201.smart_charging.composite_schedule",
     "v201.smart_charging.composite_schedule_station",
+    "v201.smart_charging.external_limit",
+    "v201.smart_charging.external_limit_transaction",
+    "v201.smart_charging.external_limit_reported",
 ]
 
 V201_IDS = {
@@ -683,7 +686,7 @@ ID_TOKENS_V201 = ("valid", "invalid", "expired", "blocked", "sibling", "master")
 PROFILE_KEYS_V201 = (
     {f"id_token.{name}" for name in ID_TOKENS_V201}
     | {f"hooks.{n}" for n in V201_HOOKS | V201_ONLY_HOOKS}
-    | {"second_evse_id", "features.contract_tokens"}
+    | {"second_evse_id", "features.contract_tokens", "features.external_limits"}
 )
 
 #: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
@@ -822,7 +825,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 171
+    assert len(ids) == len(set(ids)) == 174
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 

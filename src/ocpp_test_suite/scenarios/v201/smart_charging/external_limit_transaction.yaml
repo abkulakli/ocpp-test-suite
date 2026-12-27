@@ -1,0 +1,96 @@
+id: v201.smart_charging.external_limit_transaction
+title: An outside limit comes and goes while a vehicle charges
+ocpp: "2.0.1"
+spec_refs: [K11, K13]
+summary: During a transaction the CSMS answers NotifyChargingLimit, ClearedChargingLimit and the events that report the changed charging rate, and accepts the token on the event that ends it.
+tags: [smart_charging, transaction]
+requires: [id_token.valid, features.external_limits]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  # A CSMS may ask for, set or clear profiles when it hears of the limit.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - send: NotifyChargingLimit
+    payload:
+      evseId: "{{profile.evse_id}}"
+      chargingLimit:
+        chargingLimitSource: EMS
+        isGridCritical: false
+      chargingSchedule:
+        - id: 1
+          chargingRateUnit: A
+          chargingSchedulePeriod:
+            - startPeriod: 0
+              limit: 10
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ChargingRateChanged
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - send: ClearedChargingLimit
+    payload:
+      chargingLimitSource: EMS
+      evseId: "{{profile.evse_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ChargingRateChanged
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat

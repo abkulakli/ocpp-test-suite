@@ -49,7 +49,7 @@ Four more names are optional. A scenario that requires one of them is skipped wh
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 171 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 174 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
 
 ## Optional features
 
@@ -59,12 +59,12 @@ OCPP 2.0.1 lets a CSMS leave some parts out. `features` names the ones yours has
 features: [ev_schedules, total_cost]
 ```
 
-- `external_limits`: the CSMS takes NotifyChargingLimit and ClearedChargingLimit from the station.
+- `external_limits`: the CSMS takes NotifyChargingLimit and ClearedChargingLimit from the station. In the three `v201.smart_charging.external_limit` scenarios the station reports a limit of 10 A from the limit source `EMS` for `evse_id`, with `isGridCritical` `false` and a schedule of one period, and later that the limit is lifted. Your CSMS has to answer each of the two messages within `default_timeout` seconds; the answers carry no fields. It may ask for the profiles, set one or clear one on its own, and the station accepts that. `external_limit_transaction` does this while a transaction runs and sends a TransactionEvent with `triggerReason` `ChargingRateChanged` after each. `external_limit_reported` also runs the hook `get_charging_profiles_by_source` while the limit is in place, and the station reports the limit as a `ChargingStationExternalConstraints` profile.
 - `ev_schedules`: the CSMS answers NotifyEVChargingNeeds by sending a SetChargingProfile, and takes NotifyEVChargingSchedule.
 - `contract_tokens`: the CSMS checks contract certificates that are sent with Authorize. `v201.authorization.contract_refused` sends an invented eMAID, `DE-ABC-C12345678-8`, with invented certificate hash data whose responder host names end in `.invalid`. A CSMS may try to reach them. It has 30 seconds to answer with a token status other than `Accepted`.
 - `total_cost`: the CSMS returns `totalCost` in its answer to the event that ends a transaction.
 
-Of these four, the packaged scenarios use only `contract_tokens` today. The other three are accepted, but no packaged scenario uses them yet.
+Of these four, the packaged scenarios use `external_limits` and `contract_tokens`. The other two are accepted, but no packaged scenario uses them yet.
 
 A name that is not on this list is a setup error. The same holds for an unknown `features.<name>` in the `requires` list of a scenario.
 
@@ -272,7 +272,7 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `get_charging_profiles_evse` | GetChargingProfiles with `evseId` set to `OCPP_EVSE_ID` whose `chargingProfile` names `chargingProfilePurpose` `TxDefaultProfile` and no `chargingProfileId`, `stackLevel` or `chargingLimitSource` | `smart_charging.profiles_of_evse` |
 | `get_charging_profiles_evse_level` | GetChargingProfiles with `evseId` set to `OCPP_EVSE_ID` whose `chargingProfile` names `chargingProfilePurpose` `TxDefaultProfile` and a `stackLevel`, and no `chargingProfileId` or `chargingLimitSource` | `smart_charging.profiles_of_evse_level` |
 | `get_charging_profiles_by_id` | GetChargingProfiles with no `evseId` whose `chargingProfile` names at least one `chargingProfileId`. Any number will do: the station reports a profile under the first one | `smart_charging.profiles_by_id` |
-| `get_charging_profiles_by_source` | GetChargingProfiles whose `chargingLimitSource` names `EMS`, with no `chargingProfileId`. An `evseId` is up to you | `smart_charging.profiles_by_source` |
+| `get_charging_profiles_by_source` | GetChargingProfiles whose `chargingLimitSource` names `EMS`, with no `chargingProfileId`. An `evseId` is up to you | `smart_charging.profiles_by_source`, `smart_charging.external_limit_reported` |
 | `request_start_with_profile` | RequestStartTransaction with `evseId` set to `OCPP_EVSE_ID`, a token your CSMS accepts and a `chargingProfile` of purpose `TxProfile` with no `transactionId` ([charging profiles](#charging-profiles-in-ocpp-201)) | `smart_charging.start_with_profile` |
 | `get_composite_schedule_station` | GetCompositeSchedule with `evseId` 0 | `smart_charging.composite_schedule_station` |
 

@@ -1,0 +1,66 @@
+id: v201.smart_charging.external_limit_reported
+title: The outside limit shows up among the installed profiles
+ocpp: "2.0.1"
+spec_refs: [K09, K09.FR.03, K12]
+summary: After a limit from an energy management system, the CSMS asks for profiles of the limit source EMS, answers the report that holds the limit, and answers when the limit is lifted.
+tags: [remote, smart_charging]
+requires: [features.external_limits, hooks.get_charging_profiles_by_source]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for, set or clear profiles when it hears of the limit.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - send: NotifyChargingLimit
+    payload:
+      evseId: "{{profile.evse_id}}"
+      chargingLimit:
+        chargingLimitSource: EMS
+        isGridCritical: false
+      chargingSchedule:
+        - id: 1
+          chargingRateUnit: A
+          chargingSchedulePeriod:
+            - startPeriod: 0
+              limit: 10
+  - set_reply: GetChargingProfiles
+    reply:
+      status: Accepted
+  - trigger: get_charging_profiles_by_source
+  - await: GetChargingProfiles
+    within: 30s
+    match:
+      chargingProfile:
+        chargingLimitSource: [EMS]
+        chargingProfileId: {$empty: true}
+  - capture:
+      request_id: $.requestId
+  - send: ReportChargingProfiles
+    payload:
+      requestId: "{{request_id}}"
+      chargingLimitSource: EMS
+      evseId: "{{profile.evse_id}}"
+      tbc: false
+      chargingProfile:
+        - id: -1
+          stackLevel: 0
+          chargingProfilePurpose: ChargingStationExternalConstraints
+          chargingProfileKind: Absolute
+          chargingSchedule:
+            - id: 1
+              startSchedule: "{{now}}"
+              chargingRateUnit: A
+              chargingSchedulePeriod:
+                - startPeriod: 0
+                  limit: 10
+  - send: ClearedChargingLimit
+    payload:
+      chargingLimitSource: EMS
+      evseId: "{{profile.evse_id}}"
+  - send: Heartbeat

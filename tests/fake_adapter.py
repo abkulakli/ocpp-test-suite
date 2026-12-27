@@ -146,7 +146,7 @@ _KNOWN_STATION_ACTIONS = {
         "MeterValues", "DataTransfer", "NotifyReport", "FirmwareStatusNotification",
         "NotifyCustomerInformation", "ReservationStatusUpdate",
         "LogStatusNotification", "SecurityEventNotification", "NotifyEvent",
-        "ReportChargingProfiles",
+        "ReportChargingProfiles", "NotifyChargingLimit", "ClearedChargingLimit",
     },
 }  # fmt: skip
 

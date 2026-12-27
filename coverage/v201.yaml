@@ -928,20 +928,20 @@ requirements:
   "K10.FR.07": {status: planned}
   "K10.FR.08": {status: planned}
   "K10.FR.09": {status: planned}
-  "K11": {status: planned}
+  "K11": {}
   "K11.FR.01": {status: planned}
   "K11.FR.02": {status: planned}
   "K11.FR.03": {status: planned}
   "K11.FR.04": {status: planned}
   "K11.FR.05": {status: planned}
   "K11.FR.06": {status: planned}
-  "K12": {status: planned}
+  "K12": {}
   "K12.FR.01": {status: planned}
   "K12.FR.02": {status: planned}
   "K12.FR.03": {status: planned}
   "K12.FR.04": {status: planned}
   "K12.FR.05": {status: planned}
-  "K13": {status: planned}
+  "K13": {}
   "K13.FR.01": {status: planned}
   "K13.FR.02": {status: planned}
   "K13.FR.03": {status: planned}
