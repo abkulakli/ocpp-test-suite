@@ -6,7 +6,7 @@
 #   nightly/hooks/citrineos.sh <hook name>
 #
 # Inputs from ocpp-test: OCPP_CP_ID, OCPP_EVSE_ID, OCPP_CONNECTOR_ID, OCPP_ID_TOKEN,
-# OCPP_TRANSACTION_ID, OCPP_RESERVATION_ID, OCPP_CHARGING_PROFILE_ID. Optional input from you: CITRINEOS_API (default
+# OCPP_TRANSACTION_ID, OCPP_RESERVATION_ID, OCPP_CHARGING_PROFILE_ID, OCPP_MONITOR_ID. Optional input from you: CITRINEOS_API (default
 # http://127.0.0.1:18080) and CITRINEOS_OCPP, the OCPP version whose REST routes are called: 2.0.1
 # (default) or 2.1. The 2.1 profile sets it on every hook.
 #
@@ -73,6 +73,11 @@ id_token() {
 # The three kinds of monitor a monitoring report can be asked for, and one monitored variable.
 every_criterion='["ThresholdMonitoring","DeltaMonitoring","PeriodicMonitoring"]'
 station_power='{"component":{"name":"ChargingStation"},"variable":{"name":"Power"}}'
+
+# A new upper threshold monitor of severity 4 on the Power of the component in the argument.
+upper_threshold() {
+  printf '{"value":11000,"type":"UpperThreshold","severity":4,"component":%s,"variable":{"name":"Power"}}' "$1"
+}
 
 # The group of the valid and the sibling token, as nightly/citrineos/seed.sh adds it.
 group_token='{"idToken":"C0DE0001","type":"Central"}'
@@ -502,6 +507,26 @@ case "$hook" in
     station_state='{"component":{"name":"ChargingStation"},"variable":{"name":"AvailabilityState"}}'
     evse_state=$(printf '{"component":{"name":"EVSE","evse":{"id":%s}},"variable":{"name":"AvailabilityState"}}' "$evse")
     body=$(printf '{"requestId":%s,"componentCriteria":["Active","Available","Enabled","Problem"],"componentVariable":[%s,%s]}' "$number" "$station_state" "$evse_state") ;;
+  set_monitoring_base)
+    path=monitoring/setMonitoringBase
+    body='{"monitoringBase":"All"}' ;;
+  set_variable_monitoring)
+    path=monitoring/setVariableMonitoring
+    monitor=$(upper_threshold '{"name":"ChargingStation"}')
+    body=$(printf '{"setMonitoringData":[%s]}' "$monitor") ;;
+  set_variable_monitoring_many)
+    path=monitoring/setVariableMonitoring
+    station_monitor=$(upper_threshold '{"name":"ChargingStation"}')
+    component=$(printf '{"name":"EVSE","evse":{"id":%s}}' "$evse")
+    evse_monitor=$(upper_threshold "$component")
+    body=$(printf '{"setMonitoringData":[%s,%s]}' "$station_monitor" "$evse_monitor") ;;
+  set_monitoring_level)
+    path=monitoring/setMonitoringLevel
+    body='{"severity":4}' ;;
+  clear_variable_monitoring)
+    path=monitoring/clearVariableMonitoring
+    : "${OCPP_MONITOR_ID:?no monitor id}"
+    body=$(printf '{"id":[%s]}' "$OCPP_MONITOR_ID") ;;
   *)
     echo "citrineos.sh: unknown hook '$hook'" >&2
     exit 2 ;;

@@ -118,3 +118,8 @@ hooks:
   get_monitoring_report_variable: nightly/hooks/citrineos.sh get_monitoring_report_variable
   get_monitoring_report_both: nightly/hooks/citrineos.sh get_monitoring_report_both
   get_report_custom: nightly/hooks/citrineos.sh get_report_custom
+  set_monitoring_base: nightly/hooks/citrineos.sh set_monitoring_base
+  set_variable_monitoring: nightly/hooks/citrineos.sh set_variable_monitoring
+  set_variable_monitoring_many: nightly/hooks/citrineos.sh set_variable_monitoring_many
+  set_monitoring_level: nightly/hooks/citrineos.sh set_monitoring_level
+  clear_variable_monitoring: nightly/hooks/citrineos.sh clear_variable_monitoring

@@ -1,0 +1,46 @@
+id: v201.monitoring.set_many
+title: One request sets monitors on two variables and the station takes only one
+ocpp: "2.0.1"
+spec_refs: [N04]
+summary: The CSMS sets UpperThreshold monitors on the Power of the station and of its EVSE in one SetVariableMonitoring, and answers a Heartbeat after the station rejects the second.
+tags: [remote, monitoring]
+requires: [hooks.set_variable_monitoring_many]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the monitors by itself afterwards.
+  - set_reply: GetMonitoringReport
+    reply:
+      status: Rejected
+  - set_reply: SetVariableMonitoring
+    reply:
+      setMonitoringResult:
+        - id: 101
+          status: Accepted
+          type: UpperThreshold
+          severity: 4
+          component: {name: ChargingStation}
+          variable: {name: Power}
+        - status: Rejected
+          type: UpperThreshold
+          severity: 4
+          component: {name: EVSE, evse: {id: "{{profile.evse_id}}"}}
+          variable: {name: Power}
+  - trigger: set_variable_monitoring_many
+  - await: SetVariableMonitoring
+    within: 30s
+    match:
+      setMonitoringData:
+        - component: {name: ChargingStation, instance: {$empty: true}, evse: {$empty: true}}
+          variable: {name: Power, instance: {$empty: true}}
+          type: UpperThreshold
+          severity: 4
+          id: {$empty: true}
+        - component: 
+            name: EVSE
+            instance: {$empty: true}
+            evse: {id: "{{profile.evse_id}}", connectorId: {$empty: true}}
+          variable: {name: Power, instance: {$empty: true}}
+          type: UpperThreshold
+          severity: 4
+          id: {$empty: true}
+  - send: Heartbeat

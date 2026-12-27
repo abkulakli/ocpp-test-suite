@@ -621,6 +621,53 @@ def test_citrineos_monitoring_report_hooks_send_the_documented_request(
     assert body == expected
 
 
+def _upper_threshold(component):
+    return {
+        "value": 11000,
+        "type": "UpperThreshold",
+        "severity": 4,
+        "component": component,
+        "variable": {"name": "Power"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("hook", "path", "expected"),
+    [
+        ("set_monitoring_base", "setMonitoringBase", {"monitoringBase": "All"}),
+        (
+            "set_variable_monitoring",
+            "setVariableMonitoring",
+            {"setMonitoringData": [_upper_threshold({"name": "ChargingStation"})]},
+        ),
+        (
+            "set_variable_monitoring_many",
+            "setVariableMonitoring",
+            {
+                "setMonitoringData": [
+                    _upper_threshold({"name": "ChargingStation"}),
+                    _upper_threshold(_EVSE_2),
+                ]
+            },
+        ),
+        ("set_monitoring_level", "setMonitoringLevel", {"severity": 4}),
+        ("clear_variable_monitoring", "clearVariableMonitoring", {"id": [7]}),
+    ],
+)
+def test_citrineos_monitoring_hooks_send_the_documented_request(fake_curl, hook, path, expected):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, {**CIT_ENV, "OCPP_MONITOR_ID": "7"})
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        f"http://127.0.0.1:18080/ocpp/2.0.1/monitoring/{path}?identifier=CP1&tenantId=1"
+    )
+    assert _body(args) == expected
+
+
+def test_citrineos_clear_monitor_hook_sends_nothing_without_an_id(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "clear_variable_monitoring", CIT_ENV)
+    assert done.returncode != 0 and args is None
+
+
 def test_citrineos_composite_schedule_hook_for_the_station_names_evse_0(fake_curl):
     done, args = fake_curl(CSMS["citrineos"][1], "get_composite_schedule_station", CIT_ENV)
     assert done.returncode == 0, done.stderr
@@ -1111,7 +1158,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 311
+    assert len(results) == 318
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]

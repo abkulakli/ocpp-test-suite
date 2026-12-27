@@ -390,8 +390,27 @@ _CRITERIA = ["ThresholdMonitoring", "DeltaMonitoring", "PeriodicMonitoring"]
 
 
 def _v201_monitoring(action: str, param: str, cmd: dict) -> dict:
-    """The monitoring and custom report requests; the parameter names the hook."""
+    """The monitoring and custom report requests; the parameter names the hook or its variant."""
     evse = int(cmd.get("evse_id") or 1)
+    if action == "SetMonitoringBase":
+        return {"monitoringBase": param or "All"}
+    if action == "SetMonitoringLevel":
+        return {"severity": int(param or 4)}
+    if action == "ClearVariableMonitoring":
+        number = int(cmd.get("monitor_id") or 1)
+        return {"id": [number + 1000 if param == "other-id" else number]}
+    if action == "SetVariableMonitoring":
+        first = {
+            "component": {"name": "ChargingStation"},
+            "variable": {"name": "Power"},
+            "type": "Periodic" if param == "periodic" else "UpperThreshold",
+            "severity": 8 if param == "periodic" else 4,
+            "value": 900 if param == "periodic" else 11000,
+        }
+        entries = [first]
+        if param == "many":
+            entries.append({**first, "component": {"name": "EVSE", "evse": {"id": evse}}})
+        return {"setMonitoringData": entries}
     station = {"name": "ChargingStation"}
     one_evse = {"name": "EVSE", "evse": {"id": evse}}
     if action == "GetReport":
@@ -574,7 +593,14 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
         }
     if version == "v201" and action in _V201_CUSTOMER_CALLS:
         payloads[action] = _V201_CUSTOMER_CALLS[action](param, token)
-    if version == "v201" and action in ("GetMonitoringReport", "GetReport"):
+    if version == "v201" and action in (
+        "GetMonitoringReport",
+        "GetReport",
+        "SetMonitoringBase",
+        "SetMonitoringLevel",
+        "SetVariableMonitoring",
+        "ClearVariableMonitoring",
+    ):
         payloads[action] = _v201_monitoring(action, param, cmd)
     if version == "v201" and action == "SendLocalList":
         payloads[action] = _v201_local_list(param, token)

@@ -203,10 +203,17 @@ The monitoring scenarios and `v201.provisioning.report_custom` were added after 
 | `v201.metering.sampled_at_start` | - | pass |  |
 | `v201.metering.sampled_evse_unknown` | - | pass |  |
 | `v201.metering.sampled_signed` | - | pass |  |
+| `v201.monitoring.base` | set_monitoring_base | pass |  |
+| `v201.monitoring.clear_error` | clear_variable_monitoring | pass |  |
+| `v201.monitoring.clear_refused` | clear_variable_monitoring | pass |  |
+| `v201.monitoring.level` | set_monitoring_level | pass |  |
+| `v201.monitoring.level_refused` | set_monitoring_level | pass |  |
 | `v201.monitoring.report_all` | get_monitoring_report_all | pass |  |
 | `v201.monitoring.report_by_both` | get_monitoring_report_both | pass |  |
 | `v201.monitoring.report_by_criteria` | get_monitoring_report_criteria | pass |  |
 | `v201.monitoring.report_by_variable` | get_monitoring_report_variable | pass |  |
+| `v201.monitoring.set_many` | set_variable_monitoring_many | pass |  |
+| `v201.monitoring.set_one` | set_variable_monitoring | pass |  |
 | `v201.provisioning.boot_accepted` | - | pass |  |
 | `v201.provisioning.change_availability` | change_availability_inoperative, change_availability_operative | pass |  |
 | `v201.provisioning.data_transfer_from_csms` | data_transfer | pass |  |

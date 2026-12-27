@@ -3000,6 +3000,97 @@ V201_OWN_CALLS += [
 ]
 
 
+def heartbeat_lost_after(action: str):
+    """``no_heartbeat_once_answered`` that also takes a CallError for the station's answer."""
+
+    async def script(station):
+        correct = station.default_reply
+
+        def reply_for(called, payload):
+            frames = [(direction, json.loads(text)) for direction, text in station.emitted]
+            asked = {f[1] for d, f in frames if d == "from_csms" and f[0] == 2 and f[2] == action}
+            answered = any(d == "to_csms" and f[0] in (3, 4) and f[1] in asked for d, f in frames)
+            return None if called == "Heartbeat" and answered else correct(called, payload)
+
+        station.reply_for = reply_for
+
+    return script
+
+
+def monitor_changed(index: int, **changes):
+    """A CSMS whose ``index``-th monitor differs in ``changes``."""
+
+    def change(payload):
+        entries = [dict(entry) for entry in payload["setMonitoringData"]]
+        entries[index].update(changes)
+        return {**payload, "setMonitoringData": entries}
+
+    return call_changed("SetVariableMonitoring", change)
+
+
+_EVSE_1 = {"name": "EVSE", "evse": {"id": 1}}
+
+V201_HOOK_CASES += [
+    (f"v201.monitoring.{name}", case)
+    for name, cases in (
+        ("base", (
+            request_changed("SetMonitoringBase", monitoringBase="FactoryDefault"),
+            request_changed("SetMonitoringBase", monitoringBase="HardWiredOnly"),
+            heartbeat_lost_after("SetMonitoringBase"),
+        )),
+        ("set_one", (
+            monitor_changed(0, type="LowerThreshold"),
+            monitor_changed(0, severity=5),
+            monitor_changed(0, component=_EVSE_1),
+            monitor_changed(0, variable={"name": "ACCurrent"}),
+            monitor_changed(0, id=7),
+            heartbeat_lost_after("SetVariableMonitoring"),
+        )),
+        ("set_many", (
+            only_first("SetVariableMonitoring", "setMonitoringData"),
+            monitor_changed(0, type="Delta"),
+            monitor_changed(1, type="Delta"),
+            monitor_changed(1, severity=5),
+            monitor_changed(1, component={"name": "EVSE", "evse": {"id": 2}}),
+            monitor_changed(1, id=7),
+            heartbeat_lost_after("SetVariableMonitoring"),
+        )),
+        ("level", (
+            request_changed("SetMonitoringLevel", severity=10),
+            request_changed("SetMonitoringLevel", severity=-1),
+            heartbeat_lost_after("SetMonitoringLevel"),
+        )),
+        ("level_refused", (
+            request_changed("SetMonitoringLevel", severity=10),
+            heartbeat_lost_after("SetMonitoringLevel"),
+        )),
+        ("clear_refused", (
+            request_changed("ClearVariableMonitoring", id=[99]),
+            heartbeat_lost_after("ClearVariableMonitoring"),
+        )),
+        ("clear_error", (
+            request_changed("ClearVariableMonitoring", id=[99]),
+            heartbeat_lost_after("ClearVariableMonitoring"),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.monitoring.{name}", action, hook)
+    for name, action, hook in (
+        ("base", "SetMonitoringBase", "set_monitoring_base"),
+        ("set_one", "SetVariableMonitoring", "set_variable_monitoring"),
+        ("set_many", "SetVariableMonitoring", "set_variable_monitoring_many"),
+        ("level", "SetMonitoringLevel", "set_monitoring_level"),
+        ("level_refused", "SetMonitoringLevel", "set_monitoring_level"),
+        ("clear_refused", "ClearVariableMonitoring", "clear_variable_monitoring"),
+        ("clear_error", "ClearVariableMonitoring", "clear_variable_monitoring"),
+    )
+]
+
+
 @pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES + V201_HOOK_CASES)
 async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csms, tmp_path):
     version = scenario_id.split(".")[0]
@@ -3138,6 +3229,11 @@ OTHER_PARAM = {
     "criteria": "variable",
     "variable": "both",
     "both": "unfiltered",
+    "All": "FactoryDefault",
+    "one": "periodic",
+    "periodic": "one",
+    "4": "99",
+    "given-id": "other-id",
     "of-transaction": "no-transaction",
     "no-transaction": "of-transaction",
 }

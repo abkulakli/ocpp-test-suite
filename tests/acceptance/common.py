@@ -156,6 +156,11 @@ HOOKS = {
         "get_monitoring_report_variable": ("GetMonitoringReport", "variable"),
         "get_monitoring_report_both": ("GetMonitoringReport", "both"),
         "get_report_custom": ("GetReport", ""),
+        "set_monitoring_base": ("SetMonitoringBase", "All"),
+        "set_variable_monitoring": ("SetVariableMonitoring", "one"),
+        "set_variable_monitoring_many": ("SetVariableMonitoring", "many"),
+        "set_monitoring_level": ("SetMonitoringLevel", "4"),
+        "clear_variable_monitoring": ("ClearVariableMonitoring", "given-id"),
     },
 }
 
@@ -163,7 +168,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 184, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 191, "v21": 35}
 
 
 @dataclass

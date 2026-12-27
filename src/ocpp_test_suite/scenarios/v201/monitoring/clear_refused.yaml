@@ -1,0 +1,26 @@
+id: v201.monitoring.clear_refused
+title: The station does not let a monitor be removed
+ocpp: "2.0.1"
+spec_refs: [N06]
+summary: The CSMS sends ClearVariableMonitoring for the given monitor id and answers a Heartbeat after the station rejects it.
+tags: [remote, monitoring]
+requires: [hooks.clear_variable_monitoring]
+steps:
+  - include: _fragments/boot.yaml
+  # The CSMS has not set this monitor, so the scenario picks its id and the hook is given it.
+  - capture:
+      monitor_id: "{{profile.evse_id}}"
+  # A CSMS may ask for the monitors by itself afterwards.
+  - set_reply: GetMonitoringReport
+    reply:
+      status: Rejected
+  - set_reply: ClearVariableMonitoring
+    reply:
+      clearMonitoringResult:
+        - {status: Rejected, id: "{{monitor_id}}"}
+  - trigger: clear_variable_monitoring
+  - await: ClearVariableMonitoring
+    within: 30s
+    match:
+      id: ["{{monitor_id}}"]
+  - send: Heartbeat

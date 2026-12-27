@@ -306,3 +306,15 @@ hooks:
   # A custom report: all four component criteria and two variables.
   get_report_custom: >-
     curl -fsS -X POST "https://csms.example.com/admin/report?cp=$OCPP_CP_ID&criteria=Active,Available,Enabled,Problem&variable=ChargingStation.AvailabilityState&variable=EVSE.AvailabilityState&evse=$OCPP_EVSE_ID"
+  # Monitors. The type, severity and variables are those in docs/profile.md.
+  set_monitoring_base: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitoring-base?cp=$OCPP_CP_ID&base=All"
+  set_variable_monitoring: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitors?cp=$OCPP_CP_ID&type=UpperThreshold&severity=4&variable=ChargingStation.Power&value=11000"
+  set_variable_monitoring_many: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitors?cp=$OCPP_CP_ID&type=UpperThreshold&severity=4&variable=ChargingStation.Power&variable=EVSE.Power&evse=$OCPP_EVSE_ID&value=11000"
+  set_monitoring_level: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitoring-level?cp=$OCPP_CP_ID&severity=4"
+  # The endpoint must send the request even for an id your CSMS has no record of.
+  clear_variable_monitoring: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitors/clear?cp=$OCPP_CP_ID&id=$OCPP_MONITOR_ID"

@@ -1,0 +1,22 @@
+id: v201.monitoring.base
+title: The CSMS turns on all of the station's preconfigured monitors
+ocpp: "2.0.1"
+spec_refs: [N03]
+summary: The CSMS sends SetMonitoringBase with All, the station accepts and the CSMS answers a Heartbeat.
+tags: [remote, monitoring]
+requires: [hooks.set_monitoring_base]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the monitors by itself afterwards.
+  - set_reply: GetMonitoringReport
+    reply:
+      status: Rejected
+  - set_reply: SetMonitoringBase
+    reply:
+      status: Accepted
+  - trigger: set_monitoring_base
+  - await: SetMonitoringBase
+    within: 30s
+    match:
+      monitoringBase: All
+  - send: Heartbeat
