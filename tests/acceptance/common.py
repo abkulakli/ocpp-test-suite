@@ -141,6 +141,7 @@ HOOKS = {
         "set_station_max_profile": ("SetChargingProfile", "ChargingStationMaxProfile"),
         "set_recurring_profile": ("SetChargingProfile", "recurring"),
         "set_transaction_profile": ("SetChargingProfile", "TxProfile"),
+        "replace_default_profile": ("SetChargingProfile", "TxDefaultProfile"),
         "clear_charging_profile": ("ClearChargingProfile", "by-id"),
         "clear_charging_profile_criteria": ("ClearChargingProfile", "by-criteria"),
     },

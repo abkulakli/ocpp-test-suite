@@ -112,26 +112,39 @@ reserve() {
   printf '{"id":%s,"expiryDateTime":"%s","idToken":%s%s}' "$number" "$expiry" "$holder" "${2:-}"
 }
 
-# A number for a new charging profile or schedule. CitrineOS keeps the ones it has sent and
-# refuses or confuses a repeated number, so it is random, not counted.
+# A number for a new charging schedule. CitrineOS keeps the ones it has sent, so it is random.
 new_number() {
   python3 -I -c 'import secrets; print(1 + secrets.randbelow(2**31 - 1))'
 }
 
 # A SetChargingProfile request. The arguments are the EVSE, the purpose, the kind, the limit in
 # amperes and further members of the profile, each with its leading comma. A Relative schedule
-# has no start; the others start now. The profile keeps OCPP_CHARGING_PROFILE_ID when it is set.
+# has no start; the others start now.
+# The profile keeps OCPP_CHARGING_PROFILE_ID when it is set. Else there is one id for each EVSE
+# and purpose, so a later send replaces the earlier profile instead of adding a second one at the
+# same stack level (K01.FR.05, K01.FR.06). The default for EVSE 0 takes another stack level than
+# the one for a single EVSE, which a station would refuse otherwise (K01.FR.52, K01.FR.53).
 charging_profile() {
   number=${OCPP_CHARGING_PROFILE_ID:-}
-  [ -n "$number" ] || number=$(new_number) || return 1
+  if [ -z "$number" ]; then
+    case "$2" in
+      TxDefaultProfile) number=$((1000 + $1)) ;;
+      ChargingStationMaxProfile) number=$((2000 + $1)) ;;
+      *) number=$((3000 + $1)) ;;
+    esac
+  fi
+  level=0
+  if [ "$2" = TxDefaultProfile ] && [ "$1" = 0 ]; then
+    level=1
+  fi
   schedule=$(new_number) || return 1
   start=
   if [ "$3" != Relative ]; then
     begins=$(seconds_ahead 0) || return 1
     start="\"startSchedule\":\"$begins\","
   fi
-  printf '{"evseId":%s,"chargingProfile":{"id":%s,"stackLevel":0,"chargingProfilePurpose":"%s","chargingProfileKind":"%s"%s,"chargingSchedule":[{"id":%s,%s"chargingRateUnit":"A","chargingSchedulePeriod":[{"startPeriod":0,"limit":%s}]}]}}' \
-    "$1" "$number" "$2" "$3" "${5:-}" "$schedule" "$start" "$4"
+  printf '{"evseId":%s,"chargingProfile":{"id":%s,"stackLevel":%s,"chargingProfilePurpose":"%s","chargingProfileKind":"%s"%s,"chargingSchedule":[{"id":%s,%s"chargingRateUnit":"A","chargingSchedulePeriod":[{"startPeriod":0,"limit":%s}]}]}}' \
+    "$1" "$number" "$level" "$2" "$3" "${5:-}" "$schedule" "$start" "$4"
 }
 
 # A CustomerInformation request. The arguments are the report flag, the clear flag and the JSON
@@ -383,6 +396,10 @@ case "$hook" in
     body=$(printf '{"reservationId":%s}' "${OCPP_RESERVATION_ID:?no reservation id}") ;;
   set_default_profile)
     path=smartcharging/setChargingProfile
+    body=$(charging_profile "$evse" TxDefaultProfile Relative 16) ;;
+  replace_default_profile)
+    path=smartcharging/setChargingProfile
+    : "${OCPP_CHARGING_PROFILE_ID:?no charging profile id}"
     body=$(charging_profile "$evse" TxDefaultProfile Relative 16) ;;
   set_default_profile_all)
     path=smartcharging/setChargingProfile

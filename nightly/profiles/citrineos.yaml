@@ -105,3 +105,4 @@ hooks:
   set_transaction_profile: nightly/hooks/citrineos.sh set_transaction_profile
   clear_charging_profile: nightly/hooks/citrineos.sh clear_charging_profile
   clear_charging_profile_criteria: nightly/hooks/citrineos.sh clear_charging_profile_criteria
+  replace_default_profile: nightly/hooks/citrineos.sh replace_default_profile

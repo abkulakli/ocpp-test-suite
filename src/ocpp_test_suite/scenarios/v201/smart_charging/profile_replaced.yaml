@@ -1,16 +1,20 @@
 id: v201.smart_charging.profile_replaced
-title: A charging limit is updated under the same id
+title: The CSMS overwrites a default limit it set
 ocpp: "2.0.1"
 spec_refs: [K01, K01.FR.06]
 summary: The CSMS sends a default profile for the EVSE twice, the second time under the id of the first, and answers a Heartbeat.
 tags: [remote, smart_charging]
-requires: [hooks.set_default_profile]
+requires: [hooks.set_default_profile, hooks.replace_default_profile]
 steps:
   - include: _fragments/boot.yaml
   # A CSMS may ask for the installed profiles by itself afterwards.
   - set_reply: GetChargingProfiles
     reply:
       status: NoProfiles
+  # A CSMS may drop an older profile before it sends the new one.
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
   - set_reply: SetChargingProfile
     reply:
       status: Accepted
@@ -38,7 +42,7 @@ steps:
   - capture:
       charging_profile_id: $.chargingProfile.id
   # The hook is given the id, so the second profile takes the place of the first.
-  - trigger: set_default_profile
+  - trigger: replace_default_profile
   - await: SetChargingProfile
     within: 30s
     match:

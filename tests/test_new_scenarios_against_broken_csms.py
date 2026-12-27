@@ -2326,6 +2326,45 @@ LATE_PERIOD = [{"startPeriod": 60, "limit": 16}]
 EARLY = "2020-01-01T00:00:00.000Z"
 
 
+def on_the_second_send(change):
+    """A CSMS whose second SetChargingProfile is changed; the first is as it should be."""
+
+    async def script(station):
+        correct = station._csms_calls
+        sent = []
+
+        def calls(called, payload):
+            if called == "SetChargingProfile":
+                sent.append(called)
+                if len(sent) == 2:
+                    payload = copy.deepcopy(payload)
+                    change(payload, payload["chargingProfile"])
+            correct(called, payload)
+
+        station._csms_calls = calls
+
+    return script
+
+
+def clears_before_it_sets(clears_when_asked: bool):
+    """Drops the older profile before each set; it may ignore the request to clear."""
+
+    async def script(station):
+        correct = station._csms_calls
+
+        def calls(called, payload):
+            if called == "ClearChargingProfile" and not clears_when_asked:
+                return
+            if called == "SetChargingProfile":
+                number = payload["chargingProfile"]["id"]
+                correct("ClearChargingProfile", {"chargingProfileId": number})
+            correct(called, payload)
+
+        station._csms_calls = calls
+
+    return script
+
+
 def wrong_default_profile():
     return (
         profile_value(chargingProfilePurpose="ChargingStationMaxProfile"),
@@ -2376,6 +2415,7 @@ V201_HOOK_CASES += [
             set_profile(lambda p, profile: profile.update(id=profile["id"] + 1)),
             on_evse(2), profile_value(chargingProfilePurpose="ChargingStationMaxProfile"),
             no_answer_after("status", "Accepted"),
+            on_the_second_send(lambda p, profile: p.update(evseId=2)),
         )),
     )
     for case in cases
@@ -2467,6 +2507,23 @@ def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:
                 f"{action} {param}"
             ).strip()
     return hooks
+
+
+@pytest.mark.parametrize("clears_when_asked", [True, False])
+async def test_a_clear_sent_before_the_profile_does_not_count_for_the_clear_hook(
+    clears_when_asked, tmp_path
+):
+    scenario = shrunk(SCENARIOS["2.0.1"]["v201.smart_charging.cleared_by_id"], within=3)
+    hooks = fake_hooks(scenario, "v201", tmp_path)
+    adapter = FakeAdapter(clears_before_it_sets(clears_when_asked), queue_dir=tmp_path)
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    if clears_when_asked:
+        assert result.status == "pass", result.reason
+    else:
+        assert result.status == "fail"
+        assert "did not call ClearChargingProfile" in result.reason
 
 
 @pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES + V201_HOOK_CASES)

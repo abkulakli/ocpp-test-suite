@@ -34,6 +34,10 @@ steps:
   - set_reply: GetChargingProfiles
     reply:
       status: NoProfiles
+  # A CSMS may drop an older profile before it sends the new one.
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
   - set_reply: SetChargingProfile
     reply:
       status: Accepted

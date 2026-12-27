@@ -652,6 +652,7 @@ V201_ONLY_HOOKS = {
     "set_station_max_profile",
     "set_recurring_profile",
     "set_transaction_profile",
+    "replace_default_profile",
     "clear_charging_profile",
     "clear_charging_profile_criteria",
 }
@@ -842,6 +843,49 @@ def test_v201_requires_and_hooks_use_documented_names(v201):
 def test_every_documented_v201_hook_is_used(v201):
     used = {step.hook for s in v201 for step in s.steps if isinstance(step, Trigger)}
     assert used == V201_HOOKS | V201_ONLY_HOOKS
+
+
+#: The hooks that have the CSMS set a charging profile.
+PROFILE_SET_HOOKS = {
+    "set_default_profile",
+    "set_default_profile_all",
+    "set_station_max_profile",
+    "set_recurring_profile",
+    "set_transaction_profile",
+    "replace_default_profile",
+}
+
+
+def test_v201_a_scenario_that_sets_a_profile_accepts_a_clear_before_the_hook(v201):
+    """A CSMS may drop the older profile before it sends the new one."""
+    checked = 0
+    for s in v201:
+        steps = list(s.steps)
+        first = next(
+            (
+                i
+                for i, step in enumerate(steps)
+                if isinstance(step, Trigger) and step.hook in PROFILE_SET_HOOKS
+            ),
+            None,
+        )
+        if first is None:
+            continue
+        checked += 1
+        replies = [
+            step.reply
+            for step in steps[:first]
+            if isinstance(step, SetReply) and step.action == "ClearChargingProfile"
+        ]
+        assert replies == [{"status": "Accepted"}], s.id
+    assert checked == 8
+
+
+def test_v201_the_second_send_of_a_replaced_profile_has_its_own_hook(v201):
+    scenario = by_id(v201, "v201.smart_charging.profile_replaced")
+    hooks = [step.hook for step in scenario.steps if isinstance(step, Trigger)]
+    assert hooks == ["set_default_profile", "replace_default_profile"]
+    assert set(scenario.requires) == {f"hooks.{hook}" for hook in hooks}
 
 
 #: These two answer with the simulator's own default (it reads the request); a fixed reply

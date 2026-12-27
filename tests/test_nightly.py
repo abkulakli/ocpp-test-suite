@@ -435,7 +435,7 @@ def test_citrineos_list_and_reservation_hooks_send_the_documented_request(
 
 
 def _profile(purpose, kind, limit, **members):
-    """The charging profile a hook sends, without the numbers it makes up."""
+    """The charging profile a hook sends, without its ids."""
     return {
         "stackLevel": 0,
         "chargingProfilePurpose": purpose,
@@ -454,7 +454,7 @@ def _profile(purpose, kind, limit, **members):
     ("hook", "evse", "expected"),
     [
         ("set_default_profile", 2, _profile("TxDefaultProfile", "Relative", 16)),
-        ("set_default_profile_all", 0, _profile("TxDefaultProfile", "Relative", 16)),
+        ("set_default_profile_all", 0, _profile("TxDefaultProfile", "Relative", 16, stackLevel=1)),
         ("set_station_max_profile", 0, _profile("ChargingStationMaxProfile", "Absolute", 32)),
         (
             "set_recurring_profile",
@@ -485,17 +485,45 @@ def test_citrineos_charging_profile_hooks_send_the_documented_request(
     assert body == {"evseId": evse, "chargingProfile": expected}
 
 
-def test_citrineos_charging_profile_hooks_take_the_given_id_and_else_a_new_one(fake_curl):
-    def ids(env):
-        done, args = fake_curl(CSMS["citrineos"][1], "set_default_profile", env)
+def test_citrineos_charging_profile_hooks_keep_one_id_for_each_evse_and_purpose(fake_curl):
+    def ids(hook, env=CIT_ENV):
+        done, args = fake_curl(CSMS["citrineos"][1], hook, env)
         assert done.returncode == 0, done.stderr
         profile = _body(args)["chargingProfile"]
         return profile["id"], profile["chargingSchedule"][0]["id"]
 
-    first, second = ids(CIT_ENV), ids(CIT_ENV)
-    assert first[0] != second[0] and first[1] != second[1]
-    kept, schedule = ids({**CIT_ENV, "OCPP_CHARGING_PROFILE_ID": "55"})
-    assert kept == 55 and schedule not in (first[1], second[1])
+    default, again = ids("set_default_profile"), ids("set_default_profile")
+    # A second send takes the place of the first; its schedule is new.
+    assert default[0] == again[0] and default[1] != again[1]
+    assert ids("set_recurring_profile")[0] == default[0]
+    others = [
+        ids("set_default_profile_all")[0],
+        ids("set_station_max_profile")[0],
+        ids("set_transaction_profile")[0],
+        ids("set_default_profile", {**CIT_ENV, "OCPP_EVSE_ID": "1"})[0],
+    ]
+    assert len({default[0], *others}) == 5
+    assert all(0 < number < 2**31 for number in (default[0], *others))
+    given = {**CIT_ENV, "OCPP_CHARGING_PROFILE_ID": "55"}
+    for hook in ("set_default_profile", "replace_default_profile"):
+        assert ids(hook, given)[0] == 55
+
+
+def test_citrineos_replace_hook_sends_the_default_profile_under_the_given_id(fake_curl):
+    env = {**CIT_ENV, "OCPP_CHARGING_PROFILE_ID": "55"}
+    done, args = fake_curl(CSMS["citrineos"][1], "replace_default_profile", env)
+    assert done.returncode == 0, done.stderr
+    assert _url(args).split("?")[0].endswith("/smartcharging/setChargingProfile")
+    body = _body(args)
+    profile = body["chargingProfile"]
+    (schedule,) = profile["chargingSchedule"]
+    assert profile.pop("id") == 55 and 0 < schedule.pop("id") < 2**31
+    assert body == {"evseId": 2, "chargingProfile": _profile("TxDefaultProfile", "Relative", 16)}
+
+
+def test_citrineos_replace_hook_sends_nothing_without_an_id(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "replace_default_profile", CIT_ENV)
+    assert done.returncode != 0 and args is None
 
 
 @pytest.mark.parametrize(

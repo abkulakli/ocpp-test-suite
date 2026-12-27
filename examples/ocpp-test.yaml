@@ -118,14 +118,14 @@ hooks:
   cancel_reservation: >-
     curl -fsS -X POST "https://csms.example.com/admin/cancel-reservation?cp=$OCPP_CP_ID&id=$OCPP_RESERVATION_ID"
   set_default_profile: >-
-    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&purpose=TxDefaultProfile"
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&purpose=TxDefaultProfile&id=$OCPP_CHARGING_PROFILE_ID"
   set_transaction_profile: >-
     curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&purpose=TxProfile&transaction=$OCPP_TRANSACTION_ID"
   remote_start_with_profile: >-
     curl -fsS -X POST "https://csms.example.com/admin/remote-start?cp=$OCPP_CP_ID&connector=$OCPP_CONNECTOR_ID&token=$OCPP_ID_TOKEN&profile=1"
   # Clears the profile set_default_profile set.
   clear_charging_profile: >-
-    curl -fsS -X POST "https://csms.example.com/admin/clear-charging-profile?cp=$OCPP_CP_ID&purpose=TxDefaultProfile"
+    curl -fsS -X POST "https://csms.example.com/admin/clear-charging-profile?cp=$OCPP_CP_ID&purpose=TxDefaultProfile&id=$OCPP_CHARGING_PROFILE_ID"
 
   # OCPP 1.6 security extension. The simulator does no cryptography, so a test root is enough.
   install_manufacturer_root: >-
@@ -183,13 +183,16 @@ hooks:
   # needs them in its own form: an EVSE for a connector and a chargingProfile with its ids. Use
   # OCPP_CHARGING_PROFILE_ID as the profile id when it is set (docs/profile.md).
   set_default_profile_all: >-
-    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=0&purpose=TxDefaultProfile"
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=0&purpose=TxDefaultProfile&id=$OCPP_CHARGING_PROFILE_ID"
   set_station_max_profile: >-
-    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=0&purpose=ChargingStationMaxProfile"
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=0&purpose=ChargingStationMaxProfile&id=$OCPP_CHARGING_PROFILE_ID"
   set_recurring_profile: >-
-    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&purpose=TxDefaultProfile&recurrency=Daily"
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&purpose=TxDefaultProfile&recurrency=Daily&id=$OCPP_CHARGING_PROFILE_ID"
+  # Sends a default profile again under the id of an earlier one. Leave it out if your CSMS cannot.
+  replace_default_profile: >-
+    curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&purpose=TxDefaultProfile&id=$OCPP_CHARGING_PROFILE_ID"
   # clear_charging_profile is listed once, under OCPP 1.6 above. 2.0.1 needs it to name
-  # OCPP_CHARGING_PROFILE_ID.
+  # OCPP_CHARGING_PROFILE_ID. OCPP 1.6 scenarios leave that empty.
   clear_charging_profile_criteria: >-
     curl -fsS -X POST "https://csms.example.com/admin/clear-charging-profile?cp=$OCPP_CP_ID&purpose=TxDefaultProfile&stack-level=0"
   reserve_now_connector_type: >-

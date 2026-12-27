@@ -261,11 +261,12 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `reserve_now_parent` (name also used by OCPP 1.6) | ReserveNow with `evseId` set to `OCPP_EVSE_ID`, the token in `OCPP_ID_TOKEN` and the `groupIdToken` that `id_tokens.valid` and `id_tokens.sibling` share | `reservation.used_by_group` |
 | `cancel_reservation` (name also used by OCPP 1.6) | CancelReservation with `reservationId` set to `OCPP_RESERVATION_ID` | `reservation.cancelled` |
 | `set_default_profile` (name also used by OCPP 1.6) | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxDefaultProfile` ([charging profiles](#charging-profiles-in-ocpp-201)) | `smart_charging.default_profile`, `smart_charging.station_maximum`, `smart_charging.profile_replaced` |
+| `replace_default_profile` | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxDefaultProfile` whose `id` is `OCPP_CHARGING_PROFILE_ID`, which is always set | `smart_charging.profile_replaced` |
 | `set_default_profile_all` | SetChargingProfile with `evseId` 0 and a `TxDefaultProfile` | `smart_charging.default_profile_all` |
 | `set_station_max_profile` | SetChargingProfile with `evseId` 0 and a `ChargingStationMaxProfile` whose `chargingProfileKind` is `Absolute` or `Recurring` | `smart_charging.station_maximum` |
 | `set_recurring_profile` | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` or 0 and a `TxDefaultProfile` of kind `Recurring`, with a `recurrencyKind` of `Daily` or `Weekly` | `smart_charging.recurring_profile` |
 | `set_transaction_profile` (name also used by OCPP 1.6) | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxProfile` whose `transactionId` is `OCPP_TRANSACTION_ID` | `smart_charging.transaction_profile`, `smart_charging.profile_refused` |
-| `clear_charging_profile` (name also used by OCPP 1.6) | ClearChargingProfile with `chargingProfileId` set to `OCPP_CHARGING_PROFILE_ID` and no `chargingProfileCriteria` | `smart_charging.cleared_by_id` |
+| `clear_charging_profile` (name also used by OCPP 1.6) | ClearChargingProfile with `chargingProfileId` set to `OCPP_CHARGING_PROFILE_ID`; a `chargingProfileCriteria` next to it is not needed | `smart_charging.cleared_by_id` |
 | `clear_charging_profile_criteria` | ClearChargingProfile with no `chargingProfileId`, and `chargingProfileCriteria` that names `chargingProfilePurpose` `TxDefaultProfile` and a `stackLevel`; an `evseId` is up to you | `smart_charging.cleared_by_criteria`, `smart_charging.nothing_to_clear` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
@@ -304,11 +305,19 @@ The `v201.smart_charging.` scenarios follow use case K01. The simulator accepts 
 - A profile of kind `Absolute` or `Recurring` has a `startSchedule`. A `Relative` one has none.
 - Only a `TxProfile` has a `transactionId`.
 
-The `id` of the profile is `OCPP_CHARGING_PROFILE_ID` when that is set. When it is empty, use a number your CSMS has not used for this station, and give the schedules new ids too. `smart_charging.profile_replaced` runs `set_default_profile` twice and passes the id of the first profile to the second run, so your CSMS must be able to send a profile again under an id it has used.
+The `id` of the profile is `OCPP_CHARGING_PROFILE_ID` when that is set. `smart_charging.profile_replaced` runs `set_default_profile` and then `replace_default_profile`, which gets the id of the first profile, so the second takes its place (K01.FR.05). Leave out `replace_default_profile` if your CSMS cannot send a profile again under an id it has used; only that scenario is then skipped.
 
-Only `smart_charging.cleared_by_id` removes the profile it sets; the other default profiles and the maximum profile stay. A later run sends them again under new ids. A CSMS keeps to K01.FR.06 and refuses a second profile with the same stack level and purpose on the same EVSE; a station also refuses a default profile whose stack level is taken on EVSE 0 or, for EVSE 0, on another EVSE. So have the hook pick a stack level that is free, or have your CSMS drop the older profile first. No scenario checks the stack level of a profile it has your CSMS set.
+Only `smart_charging.cleared_by_id` removes the profile it sets; the other default profiles and the maximum profile stay, and later scenarios and runs send profiles for the same EVSE and purpose again. A CSMS keeps to K01.FR.06 and sends no second profile with the same stack level and purpose on the same EVSE under another id; a station also refuses a default profile whose stack level is taken on EVSE 0 or, for EVSE 0, on another EVSE (K01.FR.52, K01.FR.53). So when `OCPP_CHARGING_PROFILE_ID` is empty, the hook does one of these:
 
-A hook may return before the station has answered. A CSMS may then ask the station for its profiles with GetChargingProfiles; the station answers `NoProfiles`, and a CSMS that does not ask passes too.
+- Use the same id every time for the same EVSE and purpose, so that the new profile replaces the old one.
+- Pick a stack level that is still free.
+- Have your CSMS drop the older profile first.
+
+Give the default profile for EVSE 0 another stack level than the one for a single EVSE, and the schedules of each request ids your CSMS accepts. `clear_charging_profile_criteria` names the stack level of the profile for one EVSE. No scenario checks the stack level of a profile it has your CSMS set. The check for a period at `startPeriod` 0 passes when any period starts there; it does not check that it is the first one.
+
+`clear_charging_profile_criteria` and `clear_charging_profile` must send their request even when your CSMS has no profile on record for the station.
+
+After a profile is set or cleared, a CSMS may ask the station for its profiles with GetChargingProfiles; the station answers `NoProfiles`, and a CSMS that does not ask passes too. It may also send ClearChargingProfile before it sets a profile; the station accepts that.
 
 ### Certificates and signed firmware
 
