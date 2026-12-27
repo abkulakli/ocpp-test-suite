@@ -1,0 +1,18 @@
+id: v201.monitoring.level
+title: The CSMS limits which monitoring events the station reports
+ocpp: "2.0.1"
+spec_refs: [N05]
+summary: The CSMS sends SetMonitoringLevel with a severity from 0 to 9, the station accepts and the CSMS answers a Heartbeat.
+tags: [remote, monitoring]
+requires: [hooks.set_monitoring_level]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: SetMonitoringLevel
+    reply:
+      status: Accepted
+  - trigger: set_monitoring_level
+  - await: SetMonitoringLevel
+    within: 30s
+    match:
+      severity: {$any_of: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}
+  - send: Heartbeat

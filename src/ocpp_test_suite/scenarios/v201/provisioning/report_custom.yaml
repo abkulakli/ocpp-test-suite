@@ -1,0 +1,50 @@
+id: v201.provisioning.report_custom
+title: The CSMS picks what a report covers by component state and variable
+ocpp: "2.0.1"
+spec_refs: [B08]
+summary: The CSMS sends a GetReport with all four component criteria and the AvailabilityState of the station and its EVSE, and answers both parts of the report.
+tags: [provisioning, remote]
+requires: [hooks.get_report_custom]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetReport
+    reply:
+      status: Accepted
+  - trigger: get_report_custom
+  - await: GetReport
+    within: 30s
+    match:
+      componentCriteria: [Active, Available, Enabled, Problem]
+      componentVariable:
+        - component: {name: ChargingStation, instance: {$empty: true}, evse: {$empty: true}}
+          variable: {name: AvailabilityState, instance: {$empty: true}}
+        - component:
+            name: EVSE
+            instance: {$empty: true}
+            evse: {id: "{{profile.evse_id}}", connectorId: {$empty: true}}
+          variable: {name: AvailabilityState, instance: {$empty: true}}
+  - capture:
+      report_request: $.requestId
+  - send: NotifyReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: true
+      reportData:
+        - component: {name: ChargingStation}
+          variable: {name: AvailabilityState}
+          variableAttribute: [{type: Actual, value: "Available", mutability: ReadOnly}]
+          variableCharacteristics: {dataType: OptionList, supportsMonitoring: true, valuesList: "Available,Occupied,Reserved,Unavailable,Faulted"}
+  - send: NotifyReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 1
+      tbc: false
+      reportData:
+        - component: {name: EVSE, evse: {id: "{{profile.evse_id}}"}}
+          variable: {name: AvailabilityState}
+          variableAttribute: [{type: Actual, value: "Available", mutability: ReadOnly}]
+          variableCharacteristics: {dataType: OptionList, supportsMonitoring: true, valuesList: "Available,Occupied,Reserved,Unavailable,Faulted"}
+  - send: Heartbeat

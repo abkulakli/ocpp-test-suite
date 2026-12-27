@@ -1,0 +1,18 @@
+id: v201.monitoring.level_refused
+title: The station turns down a new monitoring level
+ocpp: "2.0.1"
+spec_refs: [N05]
+summary: The CSMS sends SetMonitoringLevel with a severity from 0 to 9 and answers a Heartbeat after the station rejects it.
+tags: [remote, monitoring]
+requires: [hooks.set_monitoring_level]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: SetMonitoringLevel
+    reply:
+      status: Rejected
+  - trigger: set_monitoring_level
+  - await: SetMonitoringLevel
+    within: 30s
+    match:
+      severity: {$any_of: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}
+  - send: Heartbeat

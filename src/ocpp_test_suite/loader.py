@@ -24,7 +24,7 @@ import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
-from ocpp_test_suite._matching import ANY_OF, EMPTY, FUTURE, NOT_EMPTY
+from ocpp_test_suite._matching import ANY_OF, EMPTY, FUTURE, IGNORE_CASE, NOT_EMPTY
 from ocpp_test_suite.adapters import SetupError
 from ocpp_test_suite.model import (
     Await,
@@ -168,6 +168,11 @@ def _operator_problem(value: Any, path: str = "match") -> str | None:
                 return f"{path}: {operator} must be true"
             if len(value) > 1:
                 return f"{path}: an object with {operator} must have no other keys"
+        if IGNORE_CASE in value:
+            if not isinstance(value[IGNORE_CASE], str):
+                return f"{path}: {IGNORE_CASE} must be a string"
+            if len(value) > 1:
+                return f"{path}: an object with {IGNORE_CASE} must have no other keys"
         if ANY_OF in value:
             alternatives = value[ANY_OF]
             if not isinstance(alternatives, list) or not alternatives:

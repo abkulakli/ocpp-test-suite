@@ -189,7 +189,15 @@ match:
     $future: true
 ```
 
-They also work as alternatives inside `$any_of`.
+`$ignore_case` takes a string, or a placeholder for one, and is also the only key of its object. It matches a string that differs at most in upper and lower case. Use it where the protocol's type is case-insensitive, such as an identifierString. Anything that is not a string does not match.
+
+```yaml
+match:
+  checksum:
+    $ignore_case: "{{checksum}}"
+```
+
+All four also work as alternatives inside `$any_of`.
 
 ## Placeholders
 

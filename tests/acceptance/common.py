@@ -151,6 +151,19 @@ HOOKS = {
         "get_charging_profiles_by_source": ("GetChargingProfiles", "source"),
         "request_start_with_profile": ("RequestStartTransaction", "profile"),
         "get_composite_schedule_station": ("GetCompositeSchedule", "station"),
+        "get_monitoring_report_all": ("GetMonitoringReport", "unfiltered"),
+        "get_monitoring_report_criteria": ("GetMonitoringReport", "criteria"),
+        "get_monitoring_report_variable": ("GetMonitoringReport", "variable"),
+        "get_monitoring_report_both": ("GetMonitoringReport", "both"),
+        "get_report_custom": ("GetReport", ""),
+        "set_monitoring_base": ("SetMonitoringBase", "All"),
+        "set_variable_monitoring": ("SetVariableMonitoring", "one"),
+        "set_variable_monitoring_many": ("SetVariableMonitoring", "many"),
+        "set_monitoring_level": ("SetMonitoringLevel", "4"),
+        "set_variable_monitoring_periodic": ("SetVariableMonitoring", "periodic"),
+        "clear_variable_monitoring": ("ClearVariableMonitoring", "given-id"),
+        "publish_firmware": ("PublishFirmware", ""),
+        "unpublish_firmware": ("UnpublishFirmware", ""),
     },
 }
 
@@ -158,7 +171,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 179, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 200, "v21": 35}
 
 
 @dataclass

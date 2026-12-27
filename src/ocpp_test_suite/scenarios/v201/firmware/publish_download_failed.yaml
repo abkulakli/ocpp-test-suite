@@ -1,0 +1,42 @@
+# Station setup assumed: it is a local controller. The download stalls, goes on and then fails for good.
+# The suite checks that location and checksum are filled in. It does not check that the checksum
+# is an MD5 value, and nothing is downloaded.
+id: v201.firmware.publish_download_failed
+title: A local controller cannot download the firmware file
+ocpp: "2.0.1"
+spec_refs: [L03]
+summary: The CSMS sends PublishFirmware and answers the reports of a download that pauses, resumes and fails.
+tags: [remote, firmware]
+requires: [hooks.publish_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: PublishFirmware
+    reply:
+      status: Accepted
+  - trigger: publish_firmware
+  - await: PublishFirmware
+    within: 30s
+    match:
+      location:
+        $not_empty: true
+      checksum:
+        $not_empty: true
+  - capture:
+      request_id: $.requestId
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{request_id}}"
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: DownloadPaused
+      requestId: "{{request_id}}"
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{request_id}}"
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: DownloadFailed
+      requestId: "{{request_id}}"
+  - send: Heartbeat

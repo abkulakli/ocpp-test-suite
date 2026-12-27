@@ -6,7 +6,7 @@
 #   nightly/hooks/citrineos.sh <hook name>
 #
 # Inputs from ocpp-test: OCPP_CP_ID, OCPP_EVSE_ID, OCPP_CONNECTOR_ID, OCPP_ID_TOKEN,
-# OCPP_TRANSACTION_ID, OCPP_RESERVATION_ID, OCPP_CHARGING_PROFILE_ID. Optional input from you: CITRINEOS_API (default
+# OCPP_TRANSACTION_ID, OCPP_RESERVATION_ID, OCPP_CHARGING_PROFILE_ID, OCPP_MONITOR_ID. Optional input from you: CITRINEOS_API (default
 # http://127.0.0.1:18080) and CITRINEOS_OCPP, the OCPP version whose REST routes are called: 2.0.1
 # (default) or 2.1. The 2.1 profile sets it on every hook.
 #
@@ -68,6 +68,19 @@ PY
 # A token as the JSON object the requests carry.
 id_token() {
   printf '{"idToken":"%s","type":"ISO14443"}' "$1"
+}
+
+# The MD5 of a stand-in image. unpublish_firmware has to name the file publish_firmware
+# announced, so both send this value. Nothing downloads it.
+firmware_md5=e5f2ee65b8ce56c6d92b79b3ae976994
+
+# The three kinds of monitor a monitoring report can be asked for, and one monitored variable.
+every_criterion='["ThresholdMonitoring","DeltaMonitoring","PeriodicMonitoring"]'
+station_power='{"component":{"name":"ChargingStation"},"variable":{"name":"Power"}}'
+
+# A new upper threshold monitor of severity 4 on the Power of the component in the argument.
+upper_threshold() {
+  printf '{"value":11000,"type":"UpperThreshold","severity":4,"component":%s,"variable":{"name":"Power"}}' "$1"
 }
 
 # The group of the valid and the sibling token, as nightly/citrineos/seed.sh adds it.
@@ -319,6 +332,13 @@ case "$hook" in
   update_firmware_download_later)
     path=configuration/updateFirmware
     body=$(update_firmware 600) ;;
+  publish_firmware)
+    path=configuration/publishFirmware
+    number=$(date +%s)
+    body=$(printf '{"requestId":%s,"location":"https://download.example.invalid/firmware.bin","checksum":"%s"}' "$number" "$firmware_md5") ;;
+  unpublish_firmware)
+    path=configuration/unpublishFirmware
+    body=$(printf '{"checksum":"%s"}' "$firmware_md5") ;;
   install_csms_root)
     path=certificates/installCertificate
     body=$(install_certificate CSMSRootCertificate) ;;
@@ -476,6 +496,52 @@ case "$hook" in
     key_hash=$(printf '97531864%.0s' 1 2 3 4 5 6 7 8)
     reference=$(printf '"customerCertificate":{"hashAlgorithm":"SHA256","issuerNameHash":"%s","issuerKeyHash":"%s","serialNumber":"7001"}' "$name_hash" "$key_hash")
     body=$(customer_information true true "$reference") ;;
+  get_monitoring_report_all)
+    path=reporting/getMonitoringReport
+    number=$(date +%s)
+    body=$(printf '{"requestId":%s}' "$number") ;;
+  get_monitoring_report_criteria)
+    path=reporting/getMonitoringReport
+    number=$(date +%s)
+    body=$(printf '{"requestId":%s,"monitoringCriteria":%s}' "$number" "$every_criterion") ;;
+  get_monitoring_report_variable)
+    path=reporting/getMonitoringReport
+    number=$(date +%s)
+    body=$(printf '{"requestId":%s,"componentVariable":[%s]}' "$number" "$station_power") ;;
+  get_monitoring_report_both)
+    path=reporting/getMonitoringReport
+    number=$(date +%s)
+    evse_power=$(printf '{"component":{"name":"EVSE","evse":{"id":%s}},"variable":{"name":"Power"}}' "$evse")
+    body=$(printf '{"requestId":%s,"monitoringCriteria":%s,"componentVariable":[%s,%s]}' "$number" "$every_criterion" "$station_power" "$evse_power") ;;
+  get_report_custom)
+    path=reporting/getReport
+    number=$(date +%s)
+    station_state='{"component":{"name":"ChargingStation"},"variable":{"name":"AvailabilityState"}}'
+    evse_state=$(printf '{"component":{"name":"EVSE","evse":{"id":%s}},"variable":{"name":"AvailabilityState"}}' "$evse")
+    body=$(printf '{"requestId":%s,"componentCriteria":["Active","Available","Enabled","Problem"],"componentVariable":[%s,%s]}' "$number" "$station_state" "$evse_state") ;;
+  set_monitoring_base)
+    path=monitoring/setMonitoringBase
+    body='{"monitoringBase":"All"}' ;;
+  set_variable_monitoring)
+    path=monitoring/setVariableMonitoring
+    monitor=$(upper_threshold '{"name":"ChargingStation"}')
+    body=$(printf '{"setMonitoringData":[%s]}' "$monitor") ;;
+  set_variable_monitoring_many)
+    path=monitoring/setVariableMonitoring
+    station_monitor=$(upper_threshold '{"name":"ChargingStation"}')
+    component=$(printf '{"name":"EVSE","evse":{"id":%s}}' "$evse")
+    evse_monitor=$(upper_threshold "$component")
+    body=$(printf '{"setMonitoringData":[%s,%s]}' "$station_monitor" "$evse_monitor") ;;
+  set_variable_monitoring_periodic)
+    path=monitoring/setVariableMonitoring
+    body='{"setMonitoringData":[{"value":900,"type":"Periodic","severity":8,"component":{"name":"ChargingStation"},"variable":{"name":"Power"}}]}' ;;
+  set_monitoring_level)
+    path=monitoring/setMonitoringLevel
+    body='{"severity":4}' ;;
+  clear_variable_monitoring)
+    path=monitoring/clearVariableMonitoring
+    : "${OCPP_MONITOR_ID:?no monitor id}"
+    body=$(printf '{"id":[%s]}' "$OCPP_MONITOR_ID") ;;
   *)
     echo "citrineos.sh: unknown hook '$hook'" >&2
     exit 2 ;;

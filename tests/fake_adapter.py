@@ -130,6 +130,7 @@ def encode_error(uid: str, code: str, description: str = "", details: dict | Non
 _COMPONENT = {"name": "OCPPCommCtrlr"}
 _DATA_TRANSFER_CALL = {"vendorId": "org.example.ocpp-test-suite", "messageId": "Ping", "data": "x"}
 _VARIABLE = {"name": "HeartbeatInterval"}
+_FIRMWARE_MD5 = "0123456789abcdef0123456789abcdef"
 _SECOND_GET = {"component": {"name": "AuthCtrlr"}, "variable": {"name": "Enabled"}}
 _SECOND_SET = {"component": {"name": "SampledDataCtrlr"}, "variable": {"name": "TxUpdatedInterval"}}
 
@@ -144,10 +145,11 @@ _KNOWN_STATION_ACTIONS = {
     "v201": {
         "BootNotification", "Heartbeat", "StatusNotification", "Authorize", "TransactionEvent",
         "MeterValues", "DataTransfer", "NotifyReport", "FirmwareStatusNotification",
-        "NotifyCustomerInformation", "ReservationStatusUpdate",
+        "NotifyCustomerInformation", "ReservationStatusUpdate", "NotifyMonitoringReport",
         "LogStatusNotification", "SecurityEventNotification", "NotifyEvent",
         "ReportChargingProfiles", "NotifyChargingLimit", "ClearedChargingLimit",
         "NotifyEVChargingNeeds", "NotifyEVChargingSchedule",
+        "PublishFirmwareStatusNotification",
     },
 }  # fmt: skip
 
@@ -386,6 +388,54 @@ def _v201_get_profiles(param: str, cmd: dict) -> dict:
     return {"requestId": 45, **requests.get(param, {"evseId": evse, "chargingProfile": default})}
 
 
+_CRITERIA = ["ThresholdMonitoring", "DeltaMonitoring", "PeriodicMonitoring"]
+
+
+def _v201_monitoring(action: str, param: str, cmd: dict) -> dict:
+    """The monitoring and custom report requests; the parameter names the hook or its variant."""
+    evse = int(cmd.get("evse_id") or 1)
+    if action == "SetMonitoringBase":
+        return {"monitoringBase": param or "All"}
+    if action == "SetMonitoringLevel":
+        return {"severity": int(param or 4)}
+    if action == "ClearVariableMonitoring":
+        number = int(cmd.get("monitor_id") or 1)
+        return {"id": [number + 1000 if param == "other-id" else number]}
+    if action == "SetVariableMonitoring":
+        first = {
+            "component": {"name": "ChargingStation"},
+            "variable": {"name": "Power"},
+            "type": "Periodic" if param == "periodic" else "UpperThreshold",
+            "severity": 8 if param == "periodic" else 4,
+            "value": 900 if param == "periodic" else 11000,
+        }
+        entries = [first]
+        if param == "many":
+            entries.append({**first, "component": {"name": "EVSE", "evse": {"id": evse}}})
+        return {"setMonitoringData": entries}
+    station = {"name": "ChargingStation"}
+    one_evse = {"name": "EVSE", "evse": {"id": evse}}
+    if action == "GetReport":
+        state = {"name": "AvailabilityState"}
+        return {
+            "requestId": 52,
+            "componentCriteria": ["Active", "Available", "Enabled", "Problem"],
+            "componentVariable": [
+                {"component": station, "variable": state},
+                {"component": one_evse, "variable": state},
+            ],
+        }
+    power = {"component": station, "variable": {"name": "Power"}}
+    request: dict = {"requestId": 51}
+    if param in ("criteria", "both"):
+        request["monitoringCriteria"] = list(_CRITERIA)
+    if param == "variable":
+        request["componentVariable"] = [power]
+    if param == "both":
+        request["componentVariable"] = [power, {**power, "component": one_evse}]
+    return request
+
+
 def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
     """Build the CSMS-initiated call for one hook command line."""
     action = cmd["action"]
@@ -508,6 +558,12 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
             firmware["installDateTime"] = later
         payloads = {
             "UpdateFirmware": {"requestId": 43, "firmware": firmware},
+            "PublishFirmware": {
+                "requestId": 44,
+                "location": "https://download.example.invalid/firmware.bin",
+                "checksum": _FIRMWARE_MD5,
+            },
+            "UnpublishFirmware": {"checksum": _FIRMWARE_MD5},
             "GetTransactionStatus": status_of,
             "RequestStartTransaction": {
                 "idToken": {"idToken": token, "type": "ISO14443"},
@@ -545,6 +601,15 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
         }
     if version == "v201" and action in _V201_CUSTOMER_CALLS:
         payloads[action] = _V201_CUSTOMER_CALLS[action](param, token)
+    if version == "v201" and action in (
+        "GetMonitoringReport",
+        "GetReport",
+        "SetMonitoringBase",
+        "SetMonitoringLevel",
+        "SetVariableMonitoring",
+        "ClearVariableMonitoring",
+    ):
+        payloads[action] = _v201_monitoring(action, param, cmd)
     if version == "v201" and action == "SendLocalList":
         payloads[action] = _v201_local_list(param, token)
     if version == "v201" and action == "ReserveNow":

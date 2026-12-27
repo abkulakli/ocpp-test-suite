@@ -1,0 +1,57 @@
+# Station setup assumed: it is a local controller. It publishes the file, and no charging
+# station is downloading it when the CSMS asks to unpublish it.
+# UnpublishFirmware has to carry the checksum of PublishFirmware. Its case does not matter.
+# The suite does not check that the checksum is an MD5 value, and nothing is downloaded.
+id: v201.firmware.unpublished
+title: The CSMS stops a local controller from publishing a firmware file
+ocpp: "2.0.1"
+spec_refs: [L03, L04]
+summary: The CSMS has a firmware file published, sends UnpublishFirmware with the same checksum, the local controller unpublishes the file and the CSMS answers a Heartbeat.
+tags: [remote, firmware]
+requires: [hooks.publish_firmware, hooks.unpublish_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  # The station has to publish the file first: a CSMS may unpublish only what it saw published.
+  - set_reply: PublishFirmware
+    reply:
+      status: Accepted
+  - trigger: publish_firmware
+  - await: PublishFirmware
+    within: 30s
+    match:
+      location:
+        $not_empty: true
+      checksum:
+        $not_empty: true
+  - capture:
+      request_id: $.requestId
+      checksum: $.checksum
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{request_id}}"
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: Downloaded
+      requestId: "{{request_id}}"
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: ChecksumVerified
+      requestId: "{{request_id}}"
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: Published
+      requestId: "{{request_id}}"
+      location:
+        - "https://local-controller.example.invalid/firmware.bin"
+        - "ftp://local-controller.example.invalid/firmware.bin"
+  - set_reply: UnpublishFirmware
+    reply:
+      status: Unpublished
+  - trigger: unpublish_firmware
+  - await: UnpublishFirmware
+    within: 30s
+    match:
+      checksum:
+        $ignore_case: "{{checksum}}"
+  - send: Heartbeat

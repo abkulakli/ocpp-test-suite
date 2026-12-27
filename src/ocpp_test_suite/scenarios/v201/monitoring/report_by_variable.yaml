@@ -1,0 +1,36 @@
+id: v201.monitoring.report_by_variable
+title: The CSMS asks which monitors watch the station's power
+ocpp: "2.0.1"
+spec_refs: [N02]
+summary: The CSMS asks for the monitors of ChargingStation Power without a kind filter and answers the report and a Heartbeat.
+tags: [remote, monitoring]
+requires: [hooks.get_monitoring_report_variable]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetMonitoringReport
+    reply:
+      status: Accepted
+  - trigger: get_monitoring_report_variable
+  - await: GetMonitoringReport
+    within: 30s
+    match:
+      monitoringCriteria: {$empty: true}
+      componentVariable:
+        - component: {name: ChargingStation, instance: {$empty: true}, evse: {$empty: true}}
+          variable: {name: Power, instance: {$empty: true}}
+  - capture:
+      report_request: $.requestId
+  - send: NotifyMonitoringReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      monitor:
+        - component: {name: ChargingStation}
+          variable: {name: Power}
+          variableMonitoring:
+            - {id: 101, transaction: false, value: 11000, type: UpperThreshold, severity: 3}
+            - {id: 102, transaction: false, value: 500, type: Delta, severity: 6}
+            - {id: 103, transaction: false, value: 900, type: Periodic, severity: 7}
+  - send: Heartbeat

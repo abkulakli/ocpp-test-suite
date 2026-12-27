@@ -206,6 +206,13 @@ hooks:
     curl -fsS -X POST "https://csms.example.com/admin/update-firmware?cp=$OCPP_CP_ID&install=later"
   update_firmware_download_later: >-
     curl -fsS -X POST "https://csms.example.com/admin/update-firmware?cp=$OCPP_CP_ID&download=later"
+  # For a local controller: publish a firmware file (the CSMS names a location and its MD5
+  # checksum) and stop publishing it. unpublish_firmware has to send the checksum that
+  # publish_firmware sent.
+  publish_firmware: >-
+    curl -fsS -X POST "https://csms.example.com/admin/publish-firmware?cp=$OCPP_CP_ID"
+  unpublish_firmware: >-
+    curl -fsS -X POST "https://csms.example.com/admin/unpublish-firmware?cp=$OCPP_CP_ID"
   get_variables_many: >-
     curl -fsS "https://csms.example.com/admin/get-variables?cp=$OCPP_CP_ID&variable=OCPPCommCtrlr.HeartbeatInterval&variable=AuthCtrlr.Enabled"
   set_variables_many: >-
@@ -294,3 +301,29 @@ hooks:
     curl -fsS -X POST "https://csms.example.com/admin/request-start?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&token=$OCPP_ID_TOKEN&profile=1"
   get_composite_schedule_station: >-
     curl -fsS "https://csms.example.com/admin/composite-schedule?cp=$OCPP_CP_ID&evse=0&duration=3600"
+  # Monitoring reports. docs/profile.md says which filters each request carries.
+  get_monitoring_report_all: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitoring-report?cp=$OCPP_CP_ID"
+  get_monitoring_report_criteria: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitoring-report?cp=$OCPP_CP_ID&criteria=ThresholdMonitoring,DeltaMonitoring,PeriodicMonitoring"
+  get_monitoring_report_variable: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitoring-report?cp=$OCPP_CP_ID&variable=ChargingStation.Power"
+  get_monitoring_report_both: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitoring-report?cp=$OCPP_CP_ID&criteria=ThresholdMonitoring,DeltaMonitoring,PeriodicMonitoring&variable=ChargingStation.Power&variable=EVSE.Power&evse=$OCPP_EVSE_ID"
+  # A custom report: all four component criteria and two variables.
+  get_report_custom: >-
+    curl -fsS -X POST "https://csms.example.com/admin/report?cp=$OCPP_CP_ID&criteria=Active,Available,Enabled,Problem&variable=ChargingStation.AvailabilityState&variable=EVSE.AvailabilityState&evse=$OCPP_EVSE_ID"
+  # Monitors. The type, severity and variables are those in docs/profile.md.
+  set_monitoring_base: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitoring-base?cp=$OCPP_CP_ID&base=All"
+  set_variable_monitoring: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitors?cp=$OCPP_CP_ID&type=UpperThreshold&severity=4&variable=ChargingStation.Power&value=11000"
+  set_variable_monitoring_many: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitors?cp=$OCPP_CP_ID&type=UpperThreshold&severity=4&variable=ChargingStation.Power&variable=EVSE.Power&evse=$OCPP_EVSE_ID&value=11000"
+  set_monitoring_level: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitoring-level?cp=$OCPP_CP_ID&severity=4"
+  # The endpoint must send the request even for an id your CSMS has no record of.
+  clear_variable_monitoring: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitors/clear?cp=$OCPP_CP_ID&id=$OCPP_MONITOR_ID"
+  set_variable_monitoring_periodic: >-
+    curl -fsS -X POST "https://csms.example.com/admin/monitors?cp=$OCPP_CP_ID&type=Periodic&severity=8&variable=ChargingStation.Power&value=900"

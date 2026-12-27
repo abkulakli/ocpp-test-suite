@@ -462,6 +462,12 @@ V201_FIRMWARE_BATCH = [
     "v201.firmware.replaced",
     "v201.firmware.not_replaced",
     "v201.firmware.waits_for_transaction",
+    "v201.firmware.published",
+    "v201.firmware.publish_checksum_invalid",
+    "v201.firmware.publish_failed",
+    "v201.firmware.publish_download_failed",
+    "v201.firmware.unpublished",
+    "v201.firmware.unpublish_refused",
 ]
 
 V201_CUSTOMER_BATCH = [
@@ -545,7 +551,27 @@ V201_SCHEDULE_BATCH = [
     "v201.smart_charging.csms_renegotiates_needs",
 ]
 
+#: Monitoring: reports, settings and events, and the custom report.
+V201_MONITORING_BATCH = [
+    "v201.monitoring.report_all",
+    "v201.monitoring.report_by_criteria",
+    "v201.monitoring.report_by_variable",
+    "v201.monitoring.report_by_both",
+    "v201.provisioning.report_custom",
+    "v201.monitoring.base",
+    "v201.monitoring.set_one",
+    "v201.monitoring.set_many",
+    "v201.monitoring.level",
+    "v201.monitoring.level_refused",
+    "v201.monitoring.clear_refused",
+    "v201.monitoring.clear_error",
+    "v201.monitoring.periodic",
+    "v201.monitoring.alert_without_value",
+    "v201.monitoring.alert_cleared_after_reboot",
+]
+
 V201_IDS = {
+    *V201_MONITORING_BATCH,
     *V201_SCHEDULE_BATCH,
     *V201_CHARGING_PROFILE_BATCH,
     *V201_LOCAL_LIST_BATCH,
@@ -684,6 +710,19 @@ V201_ONLY_HOOKS = {
     "get_charging_profiles_by_source",
     "request_start_with_profile",
     "get_composite_schedule_station",
+    "get_monitoring_report_all",
+    "get_monitoring_report_criteria",
+    "get_monitoring_report_variable",
+    "get_monitoring_report_both",
+    "get_report_custom",
+    "set_monitoring_base",
+    "set_variable_monitoring",
+    "set_variable_monitoring_many",
+    "set_monitoring_level",
+    "clear_variable_monitoring",
+    "set_variable_monitoring_periodic",
+    "publish_firmware",
+    "unpublish_firmware",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -697,6 +736,7 @@ PROFILE_KEYS_V201 = (
 
 #: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
 ONLY_IN_V201: set[str] = {
+    *V201_MONITORING_BATCH,
     *V201_TRANSACTION_FLOWS,
     *V201_WIRE_BATCH,
     *V201_HOOK_BATCH,
@@ -803,6 +843,8 @@ WIRE_ONLY_V201 = {
     "sampled_at_start",
     "lock_failure",
     "custom_data",
+    "alert_without_value",
+    "alert_cleared_after_reboot",
 }
 
 
@@ -831,7 +873,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 179
+    assert len(ids) == len(set(ids)) == 200
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
@@ -1243,3 +1285,24 @@ def test_the_list_version_the_station_reports_says_that_a_list_exists(version):
     scenario = by_id(scenarios, f"{version}.authorization.get_local_list_version")
     reply = first_step(scenario, SetReply, "GetLocalListVersion").reply
     assert reply["versionNumber"] > 0
+
+
+def test_the_reported_monitors_are_not_the_ones_the_set_hooks_ask_for(v201):
+    """A CSMS that stores a report must still be able to set its monitors as new ones."""
+    asked = {
+        (entry["type"], entry["severity"])
+        for s in v201
+        for step in s.steps
+        if isinstance(step, Await) and step.action == "SetVariableMonitoring"
+        for entry in step.match["setMonitoringData"]
+    }
+    reported = {
+        (monitor["type"], monitor["severity"])
+        for s in v201
+        for step in s.steps
+        if isinstance(step, Send) and step.action == "NotifyMonitoringReport"
+        for part in step.payload.get("monitor", [])
+        for monitor in part["variableMonitoring"]
+    }
+    assert asked == {("UpperThreshold", 4), ("Periodic", 8)}
+    assert reported and not reported & asked, reported & asked

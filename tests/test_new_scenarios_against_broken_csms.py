@@ -1811,11 +1811,244 @@ def test_the_firmware_field_table_is_what_the_scenarios_ask_for():
             if isinstance(step, Await) and step.action == "UpdateFirmware"
         )
         for scenario_id, scenario in SCENARIOS["2.0.1"].items()
-        if scenario_id.startswith("v201.firmware.")
+        if scenario_id.startswith("v201.firmware.") and "publish" not in scenario_id
     }
     assert asked == {
         name: tuple(set(fields) for fields in awaits) for name, awaits in FIRMWARE_FIELDS.items()
     }
+
+
+# -- local firmware publishing ------------------------------------------------------------
+
+PUBLISH_STATUS = "PublishFirmwareStatusNotification"
+
+UNPUBLISHING = ("unpublished", "unpublish_refused")
+PUBLISHED_STATUSES = ("Downloading", "Downloaded", "ChecksumVerified", "Published")
+OTHER_CHECKSUM = "f" * 32
+
+#: The statuses the station reports in each publishing scenario, in order.
+PUBLISH_STATUSES = {
+    **dict.fromkeys(UNPUBLISHING, PUBLISHED_STATUSES),
+    "published": ("Downloading", "Downloaded", "ChecksumVerified", "Published"),
+    "publish_checksum_invalid": ("Downloading", "Downloaded", "InvalidChecksum"),
+    "publish_failed": ("Downloading", "Downloaded", "ChecksumVerified", "PublishFailed"),
+    "publish_download_failed": ("Downloading", "DownloadPaused", "Downloading", "DownloadFailed"),
+}
+
+
+def silent_on_publish(status: str):
+    return silent_on(PUBLISH_STATUS, lambda p: p["status"] == status)
+
+
+V201_HOOK_CASES += [
+    (f"v201.firmware.{name}", silent_on_publish(status))
+    for name, statuses in PUBLISH_STATUSES.items()
+    for status in dict.fromkeys(statuses)
+]
+V201_HOOK_CASES += [
+    (f"v201.firmware.{name}", call_changed("PublishFirmware", lambda p, f=field: {**p, f: ""}))
+    for name in PUBLISH_STATUSES
+    for field in ("location", "checksum")
+]
+V201_HOOK_CASES += [
+    (f"v201.firmware.{name}", no_answer_after("status", "Accepted"))
+    for name in PUBLISH_STATUSES
+]
+V201_HOOK_CASES += [
+    (f"v201.firmware.{name}", case)
+    for name, case in (
+        ("unpublished", call_changed("UnpublishFirmware", lambda p: {"checksum": ""})),
+        ("unpublished", no_answer_after("status", "Unpublished")),
+        ("unpublish_refused", call_changed("UnpublishFirmware", lambda p: {"checksum": ""})),
+        ("unpublished", call_changed("UnpublishFirmware", lambda p: {"checksum": OTHER_CHECKSUM})),
+        (
+            "unpublish_refused",
+            call_changed("UnpublishFirmware", lambda p: {"checksum": OTHER_CHECKSUM}),
+        ),
+        ("unpublish_refused", no_answer_after("status", "NoFirmware")),
+        ("unpublish_refused", no_answer_after("status", "DownloadOngoing")),
+    )
+]
+
+
+@pytest.mark.parametrize(
+    ("name", "number", "status"),
+    [
+        (name, number, status)
+        for name, statuses in PUBLISH_STATUSES.items()
+        for number, status in enumerate(statuses, start=1)
+    ],
+)
+async def test_an_unanswered_publish_status_fails_at_that_report(name, number, status, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][f"v201.firmware.{name}"])
+    sent: list[dict] = []
+
+    def nth(payload):
+        sent.append(payload)
+        return len(sent) == number
+
+    adapter = FakeAdapter(silent_on(PUBLISH_STATUS, nth), queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail", result.reason
+    assert PUBLISH_STATUS in result.reason, result.reason
+    assert [p["status"] for p in sent] == list(PUBLISH_STATUSES[name][:number])
+    assert {p["requestId"] for p in sent} == {44}
+    assert all(("location" in p) == (p["status"] == "Published") for p in sent)
+
+
+@pytest.mark.parametrize(
+    ("name", "action", "field"),
+    [
+        *(
+            (name, "PublishFirmware", field)
+            for name in PUBLISH_STATUSES
+            for field in ("location", "checksum")
+        ),
+        *((name, "UnpublishFirmware", "checksum") for name in UNPUBLISHING),
+    ],
+)
+async def test_an_empty_publishing_field_fails_at_that_call(name, action, field, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][f"v201.firmware.{name}"], within=3)
+    csms = call_changed(action, lambda p: {**p, field: ""})
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail", result.reason
+    assert result.reason.startswith(f"1 call(s) of {action} arrived, none matched")
+    assert field in result.reason, result.reason
+
+
+async def test_a_csms_that_unpublishes_only_once_fails_at_the_second_refusal(tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"]["v201.firmware.unpublish_refused"], within=3)
+
+    async def only_once(station):
+        correct = station._csms_calls
+        sent = []
+
+        def calls(action, payload):
+            sent.append(action)
+            if sent.count("UnpublishFirmware") < 2:
+                correct(action, payload)
+
+        station._csms_calls = calls
+
+    adapter = FakeAdapter(only_once, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail", result.reason
+    assert "did not call UnpublishFirmware" in result.reason, result.reason
+    assert adapter.calls("UnpublishFirmware", "from_csms") == 1
+
+
+def nth_unpublish_changed(number: int, **changes):
+    """Only the ``number``th UnpublishFirmware of a scenario is changed."""
+
+    async def script(station):
+        correct = station._csms_calls
+        sent = []
+
+        def calls(action, payload):
+            sent.append(action)
+            if action == "UnpublishFirmware" and sent.count(action) == number:
+                payload = {**payload, **changes}
+            correct(action, payload)
+
+        station._csms_calls = calls
+
+    return script
+
+
+@pytest.mark.parametrize(
+    ("name", "number"), [("unpublished", 1), ("unpublish_refused", 1), ("unpublish_refused", 2)]
+)
+async def test_unpublishing_another_file_fails_at_that_call(name, number, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][f"v201.firmware.{name}"], within=3)
+    csms = nth_unpublish_changed(number, checksum=OTHER_CHECKSUM)
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "fail", result.reason
+    assert result.reason.startswith("1 call(s) of UnpublishFirmware arrived, none matched")
+    assert "checksum" in result.reason, result.reason
+    assert adapter.calls("UnpublishFirmware", "from_csms") == number
+
+
+@pytest.mark.parametrize("name", UNPUBLISHING)
+async def test_a_csms_that_unpublishes_only_what_it_had_published_passes(name, tmp_path):
+    scenario = SCENARIOS["2.0.1"][f"v201.firmware.{name}"]
+    announced: dict[int, str] = {}
+    published: set[str] = set()
+
+    async def keeps_a_list(station):
+        correct_call, correct_reply = station._csms_calls, station.default_reply
+
+        def calls(action, payload):
+            if action == "PublishFirmware":
+                announced[payload["requestId"]] = payload["checksum"]
+            if action != "UnpublishFirmware" or payload["checksum"] in published:
+                correct_call(action, payload)
+
+        def reply_for(action, payload):
+            if action == PUBLISH_STATUS and payload["status"] == "Published":
+                published.add(announced[payload["requestId"]])
+            return correct_reply(action, payload)
+
+        station._csms_calls, station.reply_for = calls, reply_for
+
+    adapter = FakeAdapter(keeps_a_list, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason
+    assert published
+
+
+@pytest.mark.parametrize("action", ["PublishFirmware", "UnpublishFirmware"])
+@pytest.mark.parametrize("name", UNPUBLISHING)
+async def test_a_csms_that_writes_the_checksum_in_another_case_passes(name, action, tmp_path):
+    """A checksum is an identifierString, so its case carries nothing."""
+    scenario = SCENARIOS["2.0.1"][f"v201.firmware.{name}"]
+    csms = call_changed(action, lambda p: {**p, "checksum": p["checksum"].upper()})
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v201", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason
+    sent = {
+        json.loads(text)[3]["checksum"]
+        for station in adapter.stations.values()
+        for direction, text in station.emitted
+        if direction == "from_csms" and '"checksum"' in text
+    }
+    assert len(sent) == 2 and len({c.lower() for c in sent}) == 1, sent
+
+
+@pytest.mark.parametrize("name", UNPUBLISHING)
+async def test_an_unpublish_made_at_connect_does_not_count(name, tmp_path):
+    scenario = shrunk(SCENARIOS["2.0.1"][f"v201.firmware.{name}"])
+    payload = own_call("UnpublishFirmware", "unpublish_firmware")
+
+    async def calls_at_connect(station):
+        station._csms_calls("UnpublishFirmware", payload)
+
+    adapter = FakeAdapter(calls_at_connect, queue_dir=tmp_path)
+    hooks = fake_hooks(scenario, "v201", tmp_path) | {"unpublish_firmware": "true"}
+    result = await run_scenario(
+        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+    )
+    assert result.status == "fail", result.reason
+    assert "did not call UnpublishFirmware" in result.reason, result.reason
+
+
+@pytest.mark.parametrize("hook", ["publish_firmware", "unpublish_firmware"])
+@pytest.mark.parametrize("name", UNPUBLISHING)
+async def test_unpublishing_needs_both_hooks(name, hook):
+    scenario = SCENARIOS["2.0.1"][f"v201.firmware.{name}"]
+    result = await run_scenario(
+        scenario, FakeAdapter(), spec("2.0.1"), profile(**{hook: "true"}), False, timing=FAST
+    )
+    assert result.status == "skipped", (result.status, result.reason)
+    missing = ({"publish_firmware", "unpublish_firmware"} - {hook}).pop()
+    assert f"hooks.{missing}" in result.reason, result.reason
 
 
 # -- certificates and customer data --------------------------------------------------------
@@ -2109,6 +2342,19 @@ V201_OWN_CALLS += [
         ("replaced", "update_firmware"),
         ("not_replaced", "update_firmware"),
         ("waits_for_transaction", "update_firmware"),
+    )
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.firmware.{name}", action, hook)
+    for name, action, hook in (
+        ("published", "PublishFirmware", "publish_firmware"),
+        ("publish_checksum_invalid", "PublishFirmware", "publish_firmware"),
+        ("publish_failed", "PublishFirmware", "publish_firmware"),
+        ("publish_download_failed", "PublishFirmware", "publish_firmware"),
+        ("unpublished", "PublishFirmware", "publish_firmware"),
+        ("unpublish_refused", "PublishFirmware", "publish_firmware"),
     )
 ]
 
@@ -2911,6 +3157,287 @@ async def test_a_clear_sent_before_the_profile_does_not_count_for_the_clear_hook
         assert "did not call ClearChargingProfile" in result.reason
 
 
+def monitoring_report(**changes):
+    return request_changed("GetMonitoringReport", **changes)
+
+
+def only_first(action: str, *fields: str):
+    """A CSMS whose ``action`` carries only the first item of each of ``fields``."""
+    return call_changed(action, lambda p: {**p, **{f: p[f][:1] for f in fields}})
+
+
+def first_element(action: str, field: str, **changes):
+    """A CSMS whose first ``field`` element of ``action`` differs in ``changes``."""
+
+    def change(payload):
+        first, *rest = payload[field]
+        return {**payload, field: [{**first, **changes}, *rest]}
+
+    return call_changed(action, change)
+
+
+def refuses_the_part(action: str, number: int):
+    return broken(action, lambda r: None, lambda p: p["seqNo"] == number)
+
+
+_POWER = {"component": {"name": "ChargingStation"}, "variable": {"name": "Power"}}
+_CRITERIA = ["ThresholdMonitoring", "DeltaMonitoring", "PeriodicMonitoring"]
+
+V201_HOOK_CASES += [
+    (f"v201.{name}", case)
+    for name, cases in (
+        ("monitoring.report_all", (
+            monitoring_report(monitoringCriteria=_CRITERIA),
+            monitoring_report(componentVariable=[_POWER]),
+            *(refuses_the_part("NotifyMonitoringReport", n) for n in range(3)),
+        )),
+        ("monitoring.report_by_criteria", (
+            monitoring_report(monitoringCriteria=None),
+            *(monitoring_report(monitoringCriteria=[c for c in _CRITERIA if c != left_out])
+              for left_out in _CRITERIA),
+            monitoring_report(componentVariable=[_POWER]),
+            refuses_the_part("NotifyMonitoringReport", 1),
+        )),
+        ("monitoring.report_by_variable", (
+            monitoring_report(componentVariable=None),
+            monitoring_report(monitoringCriteria=["ThresholdMonitoring"]),
+            first_element("GetMonitoringReport", "componentVariable",
+                          component={"name": "EVSE", "evse": {"id": 1}}),
+            first_element("GetMonitoringReport", "componentVariable",
+                          component={"name": "ChargingStation", "evse": {"id": 1}}),
+            first_element("GetMonitoringReport", "componentVariable",
+                          variable={"name": "ACCurrent"}),
+            first_element("GetMonitoringReport", "componentVariable",
+                          variable={"name": "Power", "instance": "Offered"}),
+            refuses_the_part("NotifyMonitoringReport", 0),
+        )),
+        ("monitoring.report_by_both", (
+            monitoring_report(monitoringCriteria=None),
+            monitoring_report(componentVariable=None),
+            only_first("GetMonitoringReport", "monitoringCriteria"),
+            only_first("GetMonitoringReport", "componentVariable"),
+            call_changed("GetMonitoringReport", lambda p: {**p, "componentVariable": [
+                _POWER, {**_POWER, "component": {"name": "EVSE", "evse": {"id": 2}}}]}),
+            refuses_the_part("NotifyMonitoringReport", 1),
+        )),
+        ("provisioning.report_custom", (
+            request_changed("GetReport", componentCriteria=None),
+            request_changed("GetReport", componentVariable=None),
+            only_first("GetReport", "componentCriteria"),
+            only_first("GetReport", "componentVariable"),
+            first_element("GetReport", "componentVariable", variable={"name": "Power"}),
+            refuses_the_part("NotifyReport", 0),
+            refuses_the_part("NotifyReport", 1),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.{name}", action, hook)
+    for name, action, hook in (
+        ("monitoring.report_all", "GetMonitoringReport", "get_monitoring_report_all"),
+        ("monitoring.report_by_criteria", "GetMonitoringReport", "get_monitoring_report_criteria"),
+        ("monitoring.report_by_variable", "GetMonitoringReport", "get_monitoring_report_variable"),
+        ("monitoring.report_by_both", "GetMonitoringReport", "get_monitoring_report_both"),
+        ("provisioning.report_custom", "GetReport", "get_report_custom"),
+    )
+]
+
+
+def heartbeat_lost_after(action: str):
+    """``no_heartbeat_once_answered`` that also takes a CallError for the station's answer."""
+
+    async def script(station):
+        correct = station.default_reply
+
+        def reply_for(called, payload):
+            frames = [(direction, json.loads(text)) for direction, text in station.emitted]
+            asked = {f[1] for d, f in frames if d == "from_csms" and f[0] == 2 and f[2] == action}
+            answered = any(d == "to_csms" and f[0] in (3, 4) and f[1] in asked for d, f in frames)
+            return None if called == "Heartbeat" and answered else correct(called, payload)
+
+        station.reply_for = reply_for
+
+    return script
+
+
+def monitor_changed(index: int, **changes):
+    """A CSMS whose ``index``-th monitor differs in ``changes``."""
+
+    def change(payload):
+        entries = [dict(entry) for entry in payload["setMonitoringData"]]
+        entries[index].update(changes)
+        return {**payload, "setMonitoringData": entries}
+
+    return call_changed("SetVariableMonitoring", change)
+
+
+_EVSE_1 = {"name": "EVSE", "evse": {"id": 1}}
+
+V201_HOOK_CASES += [
+    (f"v201.monitoring.{name}", case)
+    for name, cases in (
+        ("base", (
+            request_changed("SetMonitoringBase", monitoringBase="FactoryDefault"),
+            request_changed("SetMonitoringBase", monitoringBase="HardWiredOnly"),
+            heartbeat_lost_after("SetMonitoringBase"),
+        )),
+        ("set_one", (
+            monitor_changed(0, type="LowerThreshold"),
+            monitor_changed(0, severity=5),
+            monitor_changed(0, component=_EVSE_1),
+            monitor_changed(0, variable={"name": "ACCurrent"}),
+            monitor_changed(0, id=7),
+            heartbeat_lost_after("SetVariableMonitoring"),
+        )),
+        ("set_many", (
+            only_first("SetVariableMonitoring", "setMonitoringData"),
+            monitor_changed(0, type="Delta"),
+            monitor_changed(1, type="Delta"),
+            monitor_changed(1, severity=5),
+            monitor_changed(1, component={"name": "EVSE", "evse": {"id": 2}}),
+            monitor_changed(1, id=7),
+            heartbeat_lost_after("SetVariableMonitoring"),
+        )),
+        ("level", (
+            request_changed("SetMonitoringLevel", severity=10),
+            request_changed("SetMonitoringLevel", severity=-1),
+            heartbeat_lost_after("SetMonitoringLevel"),
+        )),
+        ("level_refused", (
+            request_changed("SetMonitoringLevel", severity=10),
+            heartbeat_lost_after("SetMonitoringLevel"),
+        )),
+        ("clear_refused", (
+            request_changed("ClearVariableMonitoring", id=[99]),
+            heartbeat_lost_after("ClearVariableMonitoring"),
+        )),
+        ("clear_error", (
+            request_changed("ClearVariableMonitoring", id=[99]),
+            heartbeat_lost_after("ClearVariableMonitoring"),
+        )),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    (f"v201.monitoring.{name}", action, hook)
+    for name, action, hook in (
+        ("base", "SetMonitoringBase", "set_monitoring_base"),
+        ("set_one", "SetVariableMonitoring", "set_variable_monitoring"),
+        ("set_many", "SetVariableMonitoring", "set_variable_monitoring_many"),
+        ("level", "SetMonitoringLevel", "set_monitoring_level"),
+        ("level_refused", "SetMonitoringLevel", "set_monitoring_level"),
+        ("clear_refused", "ClearVariableMonitoring", "clear_variable_monitoring"),
+        ("clear_error", "ClearVariableMonitoring", "clear_variable_monitoring"),
+    )
+]
+
+
+def refuses_the_event(when=lambda p: True):
+    return broken("NotifyEvent", lambda r: None, when)
+
+
+def cleared(payload) -> bool:
+    return bool(payload["eventData"][0].get("cleared"))
+
+
+def rejects_the_boot_after_an_alert(action, payload, reply, seen):
+    if action == "BootNotification" and any(a == "NotifyEvent" for a, _ in seen):
+        return {**reply, "status": "Rejected"}
+    return reply
+
+
+V201_HOOK_CASES += [
+    ("v201.monitoring.periodic", case)
+    for case in (
+        monitor_changed(0, type="PeriodicClockAligned"),
+        monitor_changed(0, severity=4),
+        monitor_changed(0, component=_EVSE_1),
+        monitor_changed(0, variable={"name": "ACCurrent"}),
+        monitor_changed(0, id=7),
+        refuses_the_event(lambda p: p["eventData"][0]["eventId"] == 1),
+        refuses_the_event(lambda p: p["eventData"][0]["eventId"] == 2),
+        broken("NotifyEvent", lambda r: {"status": "Accepted"}),
+    )
+]
+
+
+V201_OWN_CALLS += [
+    (
+        "v201.monitoring.periodic",
+        "SetVariableMonitoring",
+        "set_variable_monitoring_periodic",
+    )
+]
+
+
+WIRE_CASES += [
+    ("2.0.1", f"v201.monitoring.{name}", csms, "fail")
+    for name, cases in (
+        ("alert_without_value", (
+            refuses_the_event(),
+            broken("NotifyEvent", lambda r: {"status": "Accepted"}),
+            broken("Heartbeat", lambda r: None),
+        )),
+        ("alert_cleared_after_reboot", (
+            refuses_the_event(lambda p: not cleared(p)),
+            refuses_the_event(cleared),
+            broken("NotifyEvent", lambda r: {"status": "Accepted"}, cleared),
+            stateful(rejects_the_boot_after_an_alert),
+        )),
+    )
+    for csms in cases
+]
+
+
+async def test_a_csms_may_ask_for_the_monitors_after_the_reboot():
+    """The station here forgets its set replies when it disconnects, as ocpp-cp-simulator does."""
+    answers = []
+
+    async def script(station):
+        boots = []
+
+        def after(action, payload):
+            if action == "BootNotification":
+                boots.append(action)
+                if len(boots) == 2:
+                    station._csms_calls("GetMonitoringReport", {"requestId": 5})
+                    answers.append(json.loads(station.emitted[-1][1])[2])
+
+        station.after_answer = after
+        close = station.close
+
+        def close_and_forget(code, reason):
+            station.overrides.clear()
+            close(code, reason)
+
+        station.close = close_and_forget
+
+    result = await verdict("2.0.1", "v201.monitoring.alert_cleared_after_reboot", script)
+    assert result.status == "pass", result.reason
+    assert answers == [{"status": "Rejected"}]
+
+
+@pytest.mark.parametrize("name", ["all", "by_criteria", "by_variable", "by_both"])
+def test_a_monitoring_report_part_names_a_component_and_variable_once(name):
+    scenario = SCENARIOS["2.0.1"][f"v201.monitoring.report_{name}"]
+    parts = [
+        step.payload["monitor"]
+        for step in scenario.steps
+        if getattr(step, "action", None) == "NotifyMonitoringReport"
+    ]
+    assert parts
+    for monitors in parts:
+        named = [
+            json.dumps([m["component"], m["variable"]], sort_keys=True) for m in monitors
+        ]
+        assert len(named) == len(set(named)), named
+
+
 @pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES + V201_HOOK_CASES)
 async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csms, tmp_path):
     version = scenario_id.split(".")[0]
@@ -3045,6 +3572,15 @@ OTHER_PARAM = {
     "level": "evse",
     "ids": "source",
     "source": "ids",
+    "unfiltered": "criteria",
+    "criteria": "variable",
+    "variable": "both",
+    "both": "unfiltered",
+    "All": "FactoryDefault",
+    "one": "periodic",
+    "periodic": "one",
+    "4": "99",
+    "given-id": "other-id",
     "of-transaction": "no-transaction",
     "no-transaction": "of-transaction",
 }
@@ -3075,6 +3611,13 @@ NOT_REACHED_BY_THE_MUTATION = {
     "v201.firmware.replaced",
     "v201.firmware.not_replaced",
     "v201.firmware.waits_for_transaction",
+    # The local publishing hooks name no connector and no variant either.
+    "v201.firmware.published",
+    "v201.firmware.publish_checksum_invalid",
+    "v201.firmware.publish_failed",
+    "v201.firmware.publish_download_failed",
+    "v201.firmware.unpublished",
+    "v201.firmware.unpublish_refused",
 }
 
 

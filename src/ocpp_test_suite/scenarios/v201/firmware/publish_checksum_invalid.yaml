@@ -1,0 +1,38 @@
+# Station setup assumed: it is a local controller. The file it downloads does not match the checksum.
+# The suite checks that location and checksum are filled in. It does not check that the checksum
+# is an MD5 value, and nothing is downloaded.
+id: v201.firmware.publish_checksum_invalid
+title: A firmware file to publish does not match its checksum
+ocpp: "2.0.1"
+spec_refs: [L03]
+summary: The CSMS sends PublishFirmware and answers the reports of a download whose checksum is wrong.
+tags: [remote, firmware]
+requires: [hooks.publish_firmware]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: PublishFirmware
+    reply:
+      status: Accepted
+  - trigger: publish_firmware
+  - await: PublishFirmware
+    within: 30s
+    match:
+      location:
+        $not_empty: true
+      checksum:
+        $not_empty: true
+  - capture:
+      request_id: $.requestId
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: Downloading
+      requestId: "{{request_id}}"
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: Downloaded
+      requestId: "{{request_id}}"
+  - send: PublishFirmwareStatusNotification
+    payload:
+      status: InvalidChecksum
+      requestId: "{{request_id}}"
+  - send: Heartbeat

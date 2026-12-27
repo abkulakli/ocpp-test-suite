@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -565,6 +566,173 @@ def test_citrineos_get_charging_profiles_hooks_send_the_documented_request(
     assert body == expected
 
 
+_CS_POWER = {"component": {"name": "ChargingStation"}, "variable": {"name": "Power"}}
+_EVSE_2 = {"name": "EVSE", "evse": {"id": 2}}
+_EVERY_CRITERION = ["ThresholdMonitoring", "DeltaMonitoring", "PeriodicMonitoring"]
+
+
+@pytest.mark.parametrize(
+    ("hook", "path", "expected"),
+    [
+        ("get_monitoring_report_all", "getMonitoringReport", {}),
+        (
+            "get_monitoring_report_criteria",
+            "getMonitoringReport",
+            {"monitoringCriteria": _EVERY_CRITERION},
+        ),
+        (
+            "get_monitoring_report_variable",
+            "getMonitoringReport",
+            {"componentVariable": [_CS_POWER]},
+        ),
+        (
+            "get_monitoring_report_both",
+            "getMonitoringReport",
+            {
+                "monitoringCriteria": _EVERY_CRITERION,
+                "componentVariable": [_CS_POWER, {**_CS_POWER, "component": _EVSE_2}],
+            },
+        ),
+        (
+            "get_report_custom",
+            "getReport",
+            {
+                "componentCriteria": ["Active", "Available", "Enabled", "Problem"],
+                "componentVariable": [
+                    {
+                        "component": {"name": "ChargingStation"},
+                        "variable": {"name": "AvailabilityState"},
+                    },
+                    {"component": _EVSE_2, "variable": {"name": "AvailabilityState"}},
+                ],
+            },
+        ),
+    ],
+)
+def test_citrineos_monitoring_report_hooks_send_the_documented_request(
+    fake_curl, hook, path, expected
+):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        f"http://127.0.0.1:18080/ocpp/2.0.1/reporting/{path}?identifier=CP1&tenantId=1"
+    )
+    body = _body(args)
+    assert type(body["requestId"]) is int and 0 < body.pop("requestId") < 2**31
+    assert body == expected
+
+
+def _upper_threshold(component):
+    return {
+        "value": 11000,
+        "type": "UpperThreshold",
+        "severity": 4,
+        "component": component,
+        "variable": {"name": "Power"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("hook", "path", "expected"),
+    [
+        ("set_monitoring_base", "setMonitoringBase", {"monitoringBase": "All"}),
+        (
+            "set_variable_monitoring",
+            "setVariableMonitoring",
+            {"setMonitoringData": [_upper_threshold({"name": "ChargingStation"})]},
+        ),
+        (
+            "set_variable_monitoring_many",
+            "setVariableMonitoring",
+            {
+                "setMonitoringData": [
+                    _upper_threshold({"name": "ChargingStation"}),
+                    _upper_threshold(_EVSE_2),
+                ]
+            },
+        ),
+        ("set_monitoring_level", "setMonitoringLevel", {"severity": 4}),
+        (
+            "set_variable_monitoring_periodic",
+            "setVariableMonitoring",
+            {
+                "setMonitoringData": [
+                    {
+                        "value": 900,
+                        "type": "Periodic",
+                        "severity": 8,
+                        "component": {"name": "ChargingStation"},
+                        "variable": {"name": "Power"},
+                    }
+                ]
+            },
+        ),
+        ("clear_variable_monitoring", "clearVariableMonitoring", {"id": [7]}),
+    ],
+)
+def test_citrineos_monitoring_hooks_send_the_documented_request(fake_curl, hook, path, expected):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, {**CIT_ENV, "OCPP_MONITOR_ID": "7"})
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        f"http://127.0.0.1:18080/ocpp/2.0.1/monitoring/{path}?identifier=CP1&tenantId=1"
+    )
+    assert _body(args) == expected
+
+
+@pytest.mark.parametrize(
+    ("hook", "path"),
+    [("publish_firmware", "publishFirmware"), ("unpublish_firmware", "unpublishFirmware")],
+)
+def test_citrineos_publishing_hooks_send_the_documented_request(fake_curl, hook, path):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        f"http://127.0.0.1:18080/ocpp/2.0.1/configuration/{path}?identifier=CP1&tenantId=1"
+    )
+    body = _body(args)
+    # The MD5 of the stand-in image, the same in both hooks.
+    assert body.pop("checksum") == hashlib.md5(b"stand-in firmware image\n").hexdigest()
+    if hook == "publish_firmware":
+        assert type(body["requestId"]) is int and 0 < body.pop("requestId") < 2**31
+        assert body.pop("location").startswith("https://download.example.invalid/")
+    assert body == {}
+
+
+def test_citrineos_publish_hook_sends_nothing_without_a_request_id(fake_curl, tmp_path):
+    broken_bin = tmp_path / "no-date"
+    broken_bin.mkdir()
+    (broken_bin / "date").write_text("#!/bin/sh\nexit 1\n")
+    (broken_bin / "date").chmod(0o755)
+    path = f"{broken_bin}:{tmp_path / 'bin'}:{os.environ['PATH']}"
+    done, args = fake_curl(CSMS["citrineos"][1], "publish_firmware", {**CIT_ENV, "PATH": path})
+    assert done.returncode != 0 and args is None
+
+
+def test_citrineos_clear_monitor_hook_sends_nothing_without_an_id(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "clear_variable_monitoring", CIT_ENV)
+    assert done.returncode != 0 and args is None
+
+
+@pytest.mark.parametrize(
+    "hook",
+    [
+        "get_monitoring_report_all",
+        "get_monitoring_report_criteria",
+        "get_monitoring_report_variable",
+        "get_monitoring_report_both",
+        "get_report_custom",
+    ],
+)
+def test_citrineos_report_hooks_send_nothing_without_a_request_id(fake_curl, tmp_path, hook):
+    broken_bin = tmp_path / "no-date"
+    broken_bin.mkdir()
+    (broken_bin / "date").write_text("#!/bin/sh\nexit 1\n")
+    (broken_bin / "date").chmod(0o755)
+    path = f"{broken_bin}:{tmp_path / 'bin'}:{os.environ['PATH']}"
+    done, args = fake_curl(CSMS["citrineos"][1], hook, {**CIT_ENV, "PATH": path})
+    assert done.returncode != 0 and args is None
+
+
 def test_citrineos_composite_schedule_hook_for_the_station_names_evse_0(fake_curl):
     done, args = fake_curl(CSMS["citrineos"][1], "get_composite_schedule_station", CIT_ENV)
     assert done.returncode == 0, done.stderr
@@ -1055,7 +1223,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 306
+    assert len(results) == 327
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]

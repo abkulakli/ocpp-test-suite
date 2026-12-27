@@ -121,7 +121,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-177 of 179 pass with each adapter and 2 are deviations. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 179 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 356.6 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 296.6 seconds. The two `csms_renegotiates` scenarios ran last, on their own, because one of them is a deviation that leaves its transaction open. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile.
+198 of 200 pass with each adapter and 2 are deviations. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 200 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 467.1 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 323.3 seconds. The two `csms_renegotiates` scenarios ran last, on their own, because one of them is a deviation that leaves its transaction open. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -191,8 +191,14 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.firmware.installation_failed` | update_firmware | pass |  |
 | `v201.firmware.installed` | update_firmware | pass |  |
 | `v201.firmware.not_replaced` | update_firmware | pass |  |
+| `v201.firmware.publish_checksum_invalid` | publish_firmware | pass |  |
+| `v201.firmware.publish_download_failed` | publish_firmware | pass |  |
+| `v201.firmware.publish_failed` | publish_firmware | pass |  |
+| `v201.firmware.published` | publish_firmware | pass |  |
 | `v201.firmware.replaced` | update_firmware | pass |  |
 | `v201.firmware.signature_invalid` | update_firmware | pass |  |
+| `v201.firmware.unpublish_refused` | publish_firmware, unpublish_firmware | pass |  |
+| `v201.firmware.unpublished` | publish_firmware, unpublish_firmware | pass |  |
 | `v201.firmware.verification_failed` | update_firmware | pass |  |
 | `v201.firmware.waits_for_transaction` | update_firmware | pass |  |
 | `v201.metering.clock_at_end` | - | pass |  |
@@ -201,6 +207,20 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.metering.sampled_at_start` | - | pass |  |
 | `v201.metering.sampled_evse_unknown` | - | pass |  |
 | `v201.metering.sampled_signed` | - | pass |  |
+| `v201.monitoring.alert_cleared_after_reboot` | - | pass |  |
+| `v201.monitoring.alert_without_value` | - | pass |  |
+| `v201.monitoring.base` | set_monitoring_base | pass |  |
+| `v201.monitoring.clear_error` | clear_variable_monitoring | pass |  |
+| `v201.monitoring.clear_refused` | clear_variable_monitoring | pass |  |
+| `v201.monitoring.level` | set_monitoring_level | pass |  |
+| `v201.monitoring.level_refused` | set_monitoring_level | pass |  |
+| `v201.monitoring.periodic` | set_variable_monitoring_periodic | pass |  |
+| `v201.monitoring.report_all` | get_monitoring_report_all | pass |  |
+| `v201.monitoring.report_by_both` | get_monitoring_report_both | pass |  |
+| `v201.monitoring.report_by_criteria` | get_monitoring_report_criteria | pass |  |
+| `v201.monitoring.report_by_variable` | get_monitoring_report_variable | pass |  |
+| `v201.monitoring.set_many` | set_variable_monitoring_many | pass |  |
+| `v201.monitoring.set_one` | set_variable_monitoring | pass |  |
 | `v201.provisioning.boot_accepted` | - | pass |  |
 | `v201.provisioning.change_availability` | change_availability_inoperative, change_availability_operative | pass |  |
 | `v201.provisioning.data_transfer_from_csms` | data_transfer | pass |  |
@@ -212,6 +232,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.provisioning.network_profile` | set_network_profile | pass |  |
 | `v201.provisioning.network_profile_failed` | set_network_profile | pass |  |
 | `v201.provisioning.report_configuration` | get_report_configuration | pass |  |
+| `v201.provisioning.report_custom` | get_report_custom | pass |  |
 | `v201.provisioning.report_full` | get_report_full | pass |  |
 | `v201.provisioning.report_summary` | get_base_report | pass |  |
 | `v201.provisioning.reset_evse` | reset_evse_on_idle | pass |  |

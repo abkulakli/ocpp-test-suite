@@ -49,7 +49,7 @@ Four more names are optional. A scenario that requires one of them is skipped wh
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 179 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 47 of the 200 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
 
 ## Optional features
 
@@ -231,6 +231,8 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `update_firmware` (name also used by OCPP 1.6) | UpdateFirmware with a `location`, a `signingCertificate` and a `signature`, a `retrieveDateTime` of now or at most 3 seconds ahead, and no `installDateTime` ([firmware updates](#firmware-updates-in-ocpp-201)) | `firmware.installed`, `firmware.certificate_revoked`, `firmware.certificate_invalid`, `firmware.signature_invalid`, `firmware.download_failed`, `firmware.verification_failed`, `firmware.installation_failed`, `firmware.replaced`, `firmware.not_replaced`, `firmware.waits_for_transaction` |
 | `update_firmware_install_later` | UpdateFirmware with a `location`, a `signingCertificate`, a `signature`, an `installDateTime` in the future and a `retrieveDateTime` of now or in the past | `firmware.install_scheduled` |
 | `update_firmware_download_later` | UpdateFirmware with a `location` and a `retrieveDateTime` in the future; an `installDateTime`, if there is one, must not be earlier than that | `firmware.download_scheduled` |
+| `publish_firmware` | PublishFirmware with a `location`, a `checksum` and a `requestId`; `retries` and `retryInterval` are up to you ([local publishing](#local-firmware-publishing-in-ocpp-201)) | `firmware.published`, `firmware.publish_checksum_invalid`, `firmware.publish_failed`, `firmware.publish_download_failed`, `firmware.unpublished`, `firmware.unpublish_refused` |
+| `unpublish_firmware` | UnpublishFirmware with the `checksum` that `publish_firmware` announced. One scenario runs it twice and needs a second request on the wire | `firmware.unpublished`, `firmware.unpublish_refused` |
 | `install_csms_root` | InstallCertificate for the type `CSMSRootCertificate`, with a certificate | `certificates.install_csms_root`, `certificates.install_failed` |
 | `install_manufacturer_root` (name also used by OCPP 1.6) | InstallCertificate for the type `ManufacturerRootCertificate`, with a certificate | `certificates.install_manufacturer_root` |
 | `install_v2g_root` | InstallCertificate for the type `V2GRootCertificate`, with a certificate | `certificates.install_v2g_root` |
@@ -275,6 +277,17 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `get_charging_profiles_by_source` | GetChargingProfiles whose `chargingLimitSource` names `EMS`, with no `chargingProfileId`, `stackLevel` or `chargingProfilePurpose`, and no `evseId` | `smart_charging.profiles_by_source`, `smart_charging.external_limit_reported` |
 | `request_start_with_profile` | RequestStartTransaction with `evseId` set to `OCPP_EVSE_ID`, a token your CSMS accepts and a `chargingProfile` of purpose `TxProfile` with no `transactionId` ([charging profiles](#charging-profiles-in-ocpp-201)) | `smart_charging.start_with_profile` |
 | `get_composite_schedule_station` | GetCompositeSchedule with `evseId` 0 | `smart_charging.composite_schedule_station` |
+| `get_monitoring_report_all` | GetMonitoringReport with a `requestId` and neither `monitoringCriteria` nor `componentVariable` | `monitoring.report_all` |
+| `get_monitoring_report_criteria` | GetMonitoringReport whose `monitoringCriteria` holds `ThresholdMonitoring`, `DeltaMonitoring` and `PeriodicMonitoring`, with no `componentVariable` | `monitoring.report_by_criteria` |
+| `get_monitoring_report_variable` | GetMonitoringReport whose `componentVariable` is the variable `Power` of the component `ChargingStation`, with no `monitoringCriteria` | `monitoring.report_by_variable` |
+| `get_monitoring_report_both` | GetMonitoringReport with all three `monitoringCriteria` and two `componentVariable` entries: `Power` of `ChargingStation`, and `Power` of `EVSE` with `evse.id` set to `OCPP_EVSE_ID` | `monitoring.report_by_both` |
+| `get_report_custom` | GetReport whose `componentCriteria` holds `Active`, `Available`, `Enabled` and `Problem`, with two `componentVariable` entries: `AvailabilityState` of `ChargingStation`, and `AvailabilityState` of `EVSE` with `evse.id` set to `OCPP_EVSE_ID` | `provisioning.report_custom` |
+| `set_monitoring_base` | SetMonitoringBase with `monitoringBase` `All` | `monitoring.base` |
+| `set_variable_monitoring` | SetVariableMonitoring with one entry: a monitor of `type` `UpperThreshold` and `severity` 4 on the variable `Power` of `ChargingStation`, with a `value` of your choice and no `id` | `monitoring.set_one` |
+| `set_variable_monitoring_many` | One SetVariableMonitoring with two such entries: one for `Power` of `ChargingStation` and one for `Power` of `EVSE` with `evse.id` set to `OCPP_EVSE_ID` | `monitoring.set_many` |
+| `set_variable_monitoring_periodic` | SetVariableMonitoring with one entry: a monitor of `type` `Periodic` and `severity` 8 on the variable `Power` of `ChargingStation`, with an interval in seconds as `value` and no `id` | `monitoring.periodic` |
+| `set_monitoring_level` | SetMonitoringLevel with a `severity` from 0 to 9 | `monitoring.level`, `monitoring.level_refused` |
+| `clear_variable_monitoring` | ClearVariableMonitoring whose `id` holds `OCPP_MONITOR_ID` and nothing else | `monitoring.clear_refused`, `monitoring.clear_error` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
@@ -338,6 +351,22 @@ The `get_charging_profiles_` hooks have your CSMS ask what is installed. The sta
 
 After a profile is set or cleared, a CSMS may ask the station for its profiles with GetChargingProfiles; the station answers `NoProfiles`, and a CSMS that does not ask passes too. It may also send ClearChargingProfile before it sets a profile; the station accepts that.
 
+### Monitoring and custom reports in OCPP 2.0.1
+
+The `get_monitoring_report_` hooks and `get_report_custom` send what the table above says. Names are written as shown. Give a component no `instance`, give `ChargingStation` no `evse`, and give `EVSE` no `connectorId`. The variables have no `instance`. Name no other variables: the station's report is made up for these only. The suite cannot tell that a request has an entry too many.
+
+The station answers `Accepted`. It then sends NotifyMonitoringReport, or NotifyReport for `get_report_custom`, with the `requestId` of your request: three parts in `monitoring.report_all`, two in `report_by_criteria`, `report_by_both` and `provisioning.report_custom`, and one in `report_by_variable`. Your CSMS has to answer each part. The monitors in the reports are invented, so no monitor has to exist first.
+
+In the monitor settings the station's answer names the `type` and `severity` of the table, so send those. The set hooks send no `id`, even if your CSMS already knows a monitor on that variable, from a report for instance. The station also answers for `Power` only, and for as many entries as the table says. Give the components and variables no `instance`, `ChargingStation` no `evse` and `EVSE` no `connectorId`. As with the reports, the suite cannot tell that a request has an entry too many. In `monitoring.set_many` the station accepts the monitor of `ChargingStation` and rejects the one of `EVSE`, whatever their order in your request.
+
+In `monitoring.periodic` the station accepts the monitor under the id 301 and then sends two NotifyEvent messages for it at once, without waiting for the interval. Your CSMS has to answer each with an empty NotifyEventResponse.
+
+`monitoring.alert_without_value` and `monitoring.alert_cleared_after_reboot` need no hook. The station reports events of preconfigured monitors that your CSMS never set: a change of `SecurityCtrlr` `BasicAuthPassword` with an empty `actualValue` (monitor 12), and a `Power` alert of `ChargingStation` (monitor 13) that it clears after a reboot. Your CSMS has to answer every NotifyEvent with an empty response, and to accept the BootNotification after the reboot with `expected_boot_status`.
+
+In `monitoring.clear_refused` and `monitoring.clear_error` your CSMS has not set the monitor it is told to remove. The id is the `evse_id` of your profile (1 unless you set it), which the scenario hands to the hook in `OCPP_MONITOR_ID`. Your CSMS has to send ClearVariableMonitoring for it even though it has no record of it. The suite cannot tell that the request holds an id too many. The station rejects the request in the first scenario and answers it with a CallError on purpose in the second. Some admin APIs then answer the hook with an HTTP error although the request reached the station. Your hook must still exit 0 in that case: see the rule on exit codes under [how a hook runs](#how-a-hook-runs).
+
+In `monitoring.base`, `set_one`, `set_many`, `periodic` and the two clearing scenarios a CSMS may send GetMonitoringReport by itself afterwards, and in `monitoring.alert_cleared_after_reboot` after the reboot. The station rejects it, and a CSMS that sends none passes too.
+
 ### Vehicle schedules
 
 The five scenarios that need `features.ev_schedules` follow use cases K15 to K17. Each also needs `id_tokens.valid`. The station starts a transaction with that token and then sends NotifyEVChargingNeeds for `evse_id`: `requestedEnergyTransfer` `AC_three_phase`, and `acChargingParameters` with `energyAmount` 22000, `evMinCurrent` 6, `evMaxCurrent` 32 and `evMaxVoltage` 400. It sends no `departureTime` and no `maxScheduleTuples`. It ends the transaction at the close of each scenario, and your CSMS has to accept the token on the events that start and end it.
@@ -389,6 +418,16 @@ A date "in the future" is compared with the clock of the machine that runs the s
 `firmware.replaced` and `firmware.not_replaced` run `update_firmware` twice, a little over a second apart, and need a CSMS that sends a second UpdateFirmware while the first is still running. Give the two requests different `requestId`s.
 
 `firmware.waits_for_transaction` needs a CSMS that sends UpdateFirmware while a transaction is running.
+
+### Local firmware publishing in OCPP 2.0.1
+
+The hooks `publish_firmware` and `unpublish_firmware` follow use cases L03 and L04. The station plays a local controller. It downloads nothing and reads no file, so the `location` may point anywhere (the CitrineOS hooks use a name under `example.invalid`), and the `checksum` is the MD5 of any stand-in file: 32 hexadecimal characters. Your CSMS chooses both, and the `requestId`, which the station sends back in every status report. Several of these scenarios publish the same file, and `firmware.published` leaves it published, so `publish_firmware` has to send the request even if your CSMS already lists the file as published. The suite checks that `location` and `checksum` are filled in. It cannot tell that a checksum is not an MD5 value.
+
+The station accepts PublishFirmware and reports how the publishing goes with PublishFirmwareStatusNotification, ending in `Published` (with two locations of its own), `InvalidChecksum`, `PublishFailed` or `DownloadFailed`. Your CSMS has to answer each report with an empty response and the Heartbeat at the end.
+
+`firmware.unpublished` and `firmware.unpublish_refused` need both hooks. Each runs `publish_firmware`, reports up to `Published` and then runs `unpublish_firmware`, whose `checksum` has to be the one in your PublishFirmware. A hook command receives no checksum from the suite, so both hooks have to know which file they mean.
+
+`firmware.unpublish_refused` runs `unpublish_firmware` twice. The station answers `DownloadOngoing` to the first request, because a charging station is fetching the file, and `NoFirmware` to the second, because the file is gone by then. It sends no status report after either, and expects an answer to a Heartbeat after each. Your CSMS has to send the second request although the first was refused.
 
 ### Certificates in OCPP 2.0.1
 
