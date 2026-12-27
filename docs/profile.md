@@ -14,6 +14,7 @@ A profile describes the station the suite simulates and the CSMS it talks to. Pa
 | `connector_id` | `1` | Connector the scenarios use. |
 | `evse_id` | `1` | EVSE the OCPP 2.0.1 and 2.1 scenarios use. |
 | `second_evse_id` | none | A second EVSE your CSMS accepts beside `evse_id`, a number from 1 up that differs from `evse_id`. OCPP 2.0.1 scenarios that need two EVSEs are skipped without it. |
+| `features` | none | The optional parts of OCPP 2.0.1 your CSMS implements, a list of names. See below. |
 | `expected_boot_status` | `Accepted` | The registration status that counts as success. See below. |
 | `default_timeout` | `5` | Seconds a step waits for the CSMS to answer when the scenario sets no limit. |
 | `hooks` | none | Trigger hooks, by name. See below. |
@@ -49,6 +50,21 @@ Four more names are optional. A scenario that requires one of them is skipped wh
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
 OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 132 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+
+## Optional features
+
+OCPP 2.0.1 lets a CSMS leave some parts out. `features` names the ones yours has, so the suite does not fail a CSMS for a part it never offered. A scenario that requires `features.<name>` is skipped when the name is not in the list.
+
+```yaml
+features: [ev_schedules, total_cost]
+```
+
+- `external_limits`: the CSMS takes NotifyChargingLimit and ClearedChargingLimit from the station.
+- `ev_schedules`: the CSMS answers NotifyEVChargingNeeds by sending a SetChargingProfile, and takes NotifyEVChargingSchedule.
+- `contract_tokens`: the CSMS checks contract certificates that are sent with Authorize.
+- `total_cost`: the CSMS returns `totalCost` in its answer to the event that ends a transaction.
+
+A name that is not on this list is a setup error.
 
 ## Registration status
 
@@ -99,6 +115,11 @@ hooks:
   | `OCPP_ID_TOKEN` | `id_tokens.valid`, or empty when it is not set. |
   | `OCPP_TRANSACTION_ID` | The id of the transaction the scenario started, or empty when none has started. |
   | `OCPP_RESERVATION_ID` | The value the scenario captured under the name `reservation_id`, or empty. An id captured under another name does not reach the hook. |
+  | `OCPP_CHARGING_PROFILE_ID` | The value captured under the name `charging_profile_id`, or empty. |
+  | `OCPP_DISPLAY_MESSAGE_ID` | The value captured under the name `display_message_id`, or empty. |
+  | `OCPP_MONITOR_ID` | The value captured under the name `monitor_id`, or empty. |
+
+  For the last three: a hook that sets something uses the id in the variable, or a new one when it is empty. A hook that clears uses the id it is given.
 
 - It must exit with code 0 and finish within `hooks_timeout` seconds (30 by default). A non-zero exit, a start failure or a timeout fails the scenario, and the report shows the exit code and the end of stderr. A timed-out hook is killed together with its children.
 - Exit 0 once the request has reached the station, whatever the station answered. The examples use `curl -f`, so that a wrong password or URL shows as a hook error. The exception is an admin API that answers a station's refusal with an HTTP error: the scenarios in which the station refuses then fail with a hook error. Let the hook accept that one status, here 409, and fail on everything else:

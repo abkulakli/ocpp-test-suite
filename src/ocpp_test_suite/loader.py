@@ -138,7 +138,12 @@ def _build_step(kind: str, raw: dict) -> Step | Include:
     if kind == "set_reply":
         return SetReply(raw["set_reply"], raw.get("reply"), raw.get("call_error"))
     if kind == "await":
-        return Await(raw["await"], _seconds(raw["within"]), raw.get("match"))
+        return Await(
+            raw["await"],
+            _seconds(raw["within"]),
+            raw.get("match"),
+            raw.get("after_send", False),
+        )
     if kind == "capture":
         return Capture(dict(raw["capture"]))
     if kind == "sleep":

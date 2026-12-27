@@ -120,6 +120,8 @@ class _Run:
     #: only takes CSMS calls that arrived later, so the CSMS's own earlier calls (after boot,
     #: say) cannot stand in for the one the hook is meant to cause.
     trigger_mark: int | None = None
+    #: Frame-log position when the latest ``send`` or ``send_raw`` began, for ``after_send``.
+    send_mark: int | None = None
 
     def render(self, value: Any) -> Any:
         try:
@@ -215,6 +217,9 @@ class _Run:
             "OCPP_ID_TOKEN": self.profile.id_tokens.get("valid", ""),
             "OCPP_TRANSACTION_ID": str(self.ctx.get("transaction_id", "")),
             "OCPP_RESERVATION_ID": str(self.ctx.get("reservation_id", "")),
+            "OCPP_CHARGING_PROFILE_ID": str(self.ctx.get("charging_profile_id", "")),
+            "OCPP_DISPLAY_MESSAGE_ID": str(self.ctx.get("display_message_id", "")),
+            "OCPP_MONITOR_ID": str(self.ctx.get("monitor_id", "")),
         }
         coroutine = run_hook(
             step.hook, self.profile.hooks[step.hook], env, self.profile.hooks_timeout
@@ -241,7 +246,8 @@ class _Run:
     async def await_call(self, step: Await) -> None:
         match = self.render(step.match) if step.match is not None else None
 
-        mark = self.trigger_mark
+        marks = [self.trigger_mark, self.send_mark if step.after_send else None]
+        mark = max((m for m in marks if m is not None), default=None)
 
         def candidates():
             return [
@@ -329,7 +335,7 @@ class _Run:
         self.last = None  # a later capture must not read an older reply
         limit = expect.within if expect.within is not None else self.profile.default_timeout
         await self.log.pull()
-        mark = self.log.cursor
+        mark = self.send_mark = self.log.cursor
         started = time.time()
         uid = await self.adapter.send(self.handle, step.action, payload)
 
@@ -386,7 +392,7 @@ class _Run:
         expect = step.expect
         limit = expect.within if expect.within is not None else self.profile.default_timeout
         await self.log.pull()
-        mark = self.log.cursor
+        mark = self.send_mark = self.log.cursor
         await self.adapter.send_raw(self.handle, text)
 
         def answered():

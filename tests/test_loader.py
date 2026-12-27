@@ -559,3 +559,23 @@ def test_resend_while_pending_elsewhere_or_not_boolean_is_a_scenario_error(tmp_p
     write(tmp_path, "v16/core/a.yaml", scenario_yaml(steps=step))
     with pytest.raises(ScenarioFileError, match=problem):
         load_scenarios(tmp_path, "v16")
+
+
+def test_await_after_send_defaults_to_false_and_loads(tmp_path):
+    steps = (
+        "  - await: Reset\n    within: 1s\n"
+        "  - await: Reset\n    within: 1s\n    after_send: true\n"
+        "  - await: Reset\n    within: 1s\n    after_send: false"
+    )
+    write(tmp_path, "v16/core/a.yaml", scenario_yaml(steps=steps))
+    (scenario,) = load_scenarios(tmp_path, "v16")
+    assert [step.after_send for step in scenario.steps] == [False, True, False]
+
+
+@pytest.mark.parametrize("value", ['"yes"', "1", "null"])
+def test_after_send_must_be_a_boolean(tmp_path, value):
+    steps = f"  - await: Reset\n    within: 1s\n    after_send: {value}"
+    write(tmp_path, "v16/core/a.yaml", scenario_yaml(steps=steps))
+    with pytest.raises(ScenarioFileError) as info:
+        load_scenarios(tmp_path, "v16")
+    assert "steps[0] (await)" in info.value.message and "after_send" in info.value.message
