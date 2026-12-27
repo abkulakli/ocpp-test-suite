@@ -121,11 +121,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-177 of 179 pass with each adapter and 2 are deviations. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 179 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 356.6 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 296.6 seconds. The two `csms_renegotiates` scenarios ran last, on their own, because one of them is a deviation that leaves its transaction open. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile.
-
-The monitoring scenarios and `v201.provisioning.report_custom` were added after those runs. Their rows come from runs with `ocpp-cp-simulator` only, where all 15 passed twice in a row under one charge point id on 2026-12-27. The counts in the paragraph above do not include them.
-
-The six local publishing scenarios (`v201.firmware.publish*` and `unpublish*`) were also added after those runs. They passed twice in a row with `ocpp-cp-simulator` on 2026-12-27, each time under a new charge point id.
+198 of 200 pass with each adapter and 2 are deviations. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 200 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 467.1 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 323.3 seconds. The two `csms_renegotiates` scenarios ran last, on their own, because one of them is a deviation that leaves its transaction open. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
