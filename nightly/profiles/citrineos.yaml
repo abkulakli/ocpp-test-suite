@@ -103,3 +103,5 @@ hooks:
   set_station_max_profile: nightly/hooks/citrineos.sh set_station_max_profile
   set_recurring_profile: nightly/hooks/citrineos.sh set_recurring_profile
   set_transaction_profile: nightly/hooks/citrineos.sh set_transaction_profile
+  clear_charging_profile: nightly/hooks/citrineos.sh clear_charging_profile
+  clear_charging_profile_criteria: nightly/hooks/citrineos.sh clear_charging_profile_criteria

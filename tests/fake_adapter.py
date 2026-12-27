@@ -534,6 +534,17 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
         payloads[action] = _v201_reservation(param, token, cmd)
     if version == "v201" and action == "SetChargingProfile":
         payloads[action] = _v201_set_profile(param, cmd, tx)
+    if version == "v201" and action == "ClearChargingProfile":
+        payloads[action] = (
+            {"chargingProfileId": int(cmd.get("charging_profile_id") or 1)}
+            if param == "by-id"
+            else {
+                "chargingProfileCriteria": {
+                    "chargingProfilePurpose": "TxDefaultProfile",
+                    "stackLevel": 0,
+                }
+            }
+        )
     if version == "v201" and action == "CancelReservation":
         payloads[action] = {"reservationId": int(cmd.get("reservation_id") or 1)}
     if action not in payloads:

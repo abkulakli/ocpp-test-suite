@@ -252,8 +252,11 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.rpc.unknown_message_type` | - | pass |  |
 | `v201.rpc.unsolicited_call_result` | - | pass |  |
 | `v201.security.security_event_notification` | - | pass |  |
+| `v201.smart_charging.cleared_by_criteria` | clear_charging_profile_criteria | pass |  |
+| `v201.smart_charging.cleared_by_id` | set_default_profile, clear_charging_profile | pass |  |
 | `v201.smart_charging.default_profile` | set_default_profile | pass |  |
 | `v201.smart_charging.default_profile_all` | set_default_profile_all | pass |  |
+| `v201.smart_charging.nothing_to_clear` | clear_charging_profile_criteria | pass |  |
 | `v201.smart_charging.profile_refused` | set_transaction_profile | pass |  |
 | `v201.smart_charging.profile_replaced` | set_default_profile | pass |  |
 | `v201.smart_charging.recurring_profile` | set_recurring_profile | pass |  |

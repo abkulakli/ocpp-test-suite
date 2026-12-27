@@ -397,6 +397,12 @@ case "$hook" in
     path=smartcharging/setChargingProfile
     running=${OCPP_TRANSACTION_ID:?no transaction is running}
     body=$(charging_profile "$evse" TxProfile Relative 12 ",\"transactionId\":\"$running\"") ;;
+  clear_charging_profile)
+    path=smartcharging/clearChargingProfile
+    body=$(printf '{"chargingProfileId":%s}' "${OCPP_CHARGING_PROFILE_ID:?no charging profile id}") ;;
+  clear_charging_profile_criteria)
+    path=smartcharging/clearChargingProfile
+    body='{"chargingProfileCriteria":{"chargingProfilePurpose":"TxDefaultProfile","stackLevel":0}}' ;;
   report_customer)
     path=reporting/customerInformation
     reference=$(token_reference)

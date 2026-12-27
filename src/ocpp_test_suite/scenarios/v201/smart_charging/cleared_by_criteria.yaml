@@ -1,0 +1,25 @@
+id: v201.smart_charging.cleared_by_criteria
+title: Default limits are removed by stack level
+ocpp: "2.0.1"
+spec_refs: [K10, K10.FR.02]
+summary: The CSMS sends ClearChargingProfile that names the purpose TxDefaultProfile and a stack level but no profile id, and answers a Heartbeat.
+tags: [remote, smart_charging]
+requires: [hooks.clear_charging_profile_criteria]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the installed profiles by itself afterwards.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - trigger: clear_charging_profile_criteria
+  - await: ClearChargingProfile
+    within: 30s
+    match:
+      chargingProfileId: {$empty: true}
+      chargingProfileCriteria:
+        chargingProfilePurpose: TxDefaultProfile
+        stackLevel: {$not_empty: true}
+  - send: Heartbeat

@@ -141,6 +141,8 @@ HOOKS = {
         "set_station_max_profile": ("SetChargingProfile", "ChargingStationMaxProfile"),
         "set_recurring_profile": ("SetChargingProfile", "recurring"),
         "set_transaction_profile": ("SetChargingProfile", "TxProfile"),
+        "clear_charging_profile": ("ClearChargingProfile", "by-id"),
+        "clear_charging_profile_criteria": ("ClearChargingProfile", "by-criteria"),
     },
 }
 
@@ -148,7 +150,7 @@ HOOKS = {
 HOOKS["v21"] = HOOKS["v201"]
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 160, "v21": 35}
+SCENARIO_COUNT = {"v16": 92, "v201": 163, "v21": 35}
 
 
 @dataclass

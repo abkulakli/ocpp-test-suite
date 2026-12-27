@@ -188,6 +188,10 @@ hooks:
     curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=0&purpose=ChargingStationMaxProfile"
   set_recurring_profile: >-
     curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&purpose=TxDefaultProfile&recurrency=Daily"
+  # clear_charging_profile is listed once, under OCPP 1.6 above. 2.0.1 needs it to name
+  # OCPP_CHARGING_PROFILE_ID.
+  clear_charging_profile_criteria: >-
+    curl -fsS -X POST "https://csms.example.com/admin/clear-charging-profile?cp=$OCPP_CP_ID&purpose=TxDefaultProfile&stack-level=0"
   reserve_now_connector_type: >-
     curl -fsS -X POST "https://csms.example.com/admin/reserve?cp=$OCPP_CP_ID&token=$OCPP_ID_TOKEN&connector-type=cType2"
   # update_firmware is listed once, under OCPP 1.6 above. For 2.0.1 it has to send a location, a

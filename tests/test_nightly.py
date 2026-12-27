@@ -498,6 +498,37 @@ def test_citrineos_charging_profile_hooks_take_the_given_id_and_else_a_new_one(f
     assert kept == 55 and schedule not in (first[1], second[1])
 
 
+@pytest.mark.parametrize(
+    ("hook", "expected"),
+    [
+        ("clear_charging_profile", {"chargingProfileId": 55}),
+        (
+            "clear_charging_profile_criteria",
+            {
+                "chargingProfileCriteria": {
+                    "chargingProfilePurpose": "TxDefaultProfile",
+                    "stackLevel": 0,
+                }
+            },
+        ),
+    ],
+)
+def test_citrineos_clear_profile_hooks_send_the_documented_request(fake_curl, hook, expected):
+    env = {**CIT_ENV, "OCPP_CHARGING_PROFILE_ID": "55"}
+    done, args = fake_curl(CSMS["citrineos"][1], hook, env)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == (
+        "http://127.0.0.1:18080/ocpp/2.0.1/smartcharging/clearChargingProfile"
+        "?identifier=CP1&tenantId=1"
+    )
+    assert _body(args) == expected
+
+
+def test_citrineos_clear_profile_hook_sends_nothing_without_an_id(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "clear_charging_profile", CIT_ENV)
+    assert done.returncode != 0 and args is None
+
+
 def test_citrineos_transaction_profile_hook_sends_nothing_without_a_transaction(fake_curl):
     env = {**CIT_ENV, "OCPP_TRANSACTION_ID": ""}
     done, args = fake_curl(CSMS["citrineos"][1], "set_transaction_profile", env)
@@ -900,7 +931,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 287
+    assert len(results) == 290
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]

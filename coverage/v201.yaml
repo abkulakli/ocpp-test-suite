@@ -919,9 +919,9 @@ requirements:
   "K09.FR.04": {status: planned}
   "K09.FR.05": {status: planned}
   "K09.FR.06": {status: planned}
-  "K10": {status: planned}
+  "K10": {}
   "K10.FR.01": {status: planned}
-  "K10.FR.02": {status: planned}
+  "K10.FR.02": {}
   "K10.FR.03": {status: planned}
   "K10.FR.04": {status: planned}
   "K10.FR.05": {status: planned}

@@ -2396,6 +2396,64 @@ V201_OWN_CALLS += [
 ]
 
 
+def clear_criteria(**changes):
+    """A CSMS whose ClearChargingProfile criteria differ; ``None`` leaves a field out."""
+
+    def change(payload):
+        criteria = {**payload["chargingProfileCriteria"], **changes}
+        kept = {k: v for k, v in criteria.items() if v is not None}
+        return {**payload, "chargingProfileCriteria": kept}
+
+    return call_changed("ClearChargingProfile", change)
+
+
+def wrong_criteria():
+    return (
+        clear_criteria(chargingProfilePurpose="ChargingStationMaxProfile"),
+        clear_criteria(chargingProfilePurpose=None),
+        clear_criteria(stackLevel=None),
+        call_changed("ClearChargingProfile", lambda p: {**p, "chargingProfileId": 1}),
+        call_changed("ClearChargingProfile", lambda p: {"chargingProfileId": 1}),
+    )
+
+
+V201_HOOK_CASES += [
+    (f"v201.smart_charging.{name}", case)
+    for name, cases in (
+        ("cleared_by_id", (
+            call_changed(
+                "ClearChargingProfile",
+                lambda p: {"chargingProfileId": p["chargingProfileId"] + 1},
+            ),
+            call_changed(
+                "ClearChargingProfile",
+                lambda p: {"chargingProfileCriteria": {"stackLevel": 0}},
+            ),
+            on_evse(2),
+            no_answer_after("status", "Accepted"),
+        )),
+        ("cleared_by_criteria", (*wrong_criteria(), no_answer_after("status", "Accepted"))),
+        ("nothing_to_clear", (*wrong_criteria(), no_answer_after("status", "Unknown"))),
+    )
+    for case in cases
+]
+
+
+V201_OWN_CALLS += [
+    ("v201.smart_charging.cleared_by_id", "SetChargingProfile", "set_default_profile"),
+    (
+        "v201.smart_charging.cleared_by_criteria",
+        "ClearChargingProfile",
+        "clear_charging_profile_criteria",
+    ),
+    (
+        "v201.smart_charging.nothing_to_clear",
+        "ClearChargingProfile",
+        "clear_charging_profile_criteria",
+    ),
+]
+
+
 def fake_hooks(scenario, version: str, queue_dir: Path) -> dict[str, str]:
     """Hook commands that make the fake CSMS send the call each trigger step is for."""
     from acceptance.common import HOOKS  # the hook name -> fake CSMS call table
@@ -2492,6 +2550,8 @@ OTHER_PARAM = {
     "all-TxDefaultProfile": "TxDefaultProfile",
     "ChargingStationMaxProfile": "TxDefaultProfile",
     "recurring": "TxDefaultProfile",
+    "by-id": "by-criteria",
+    "by-criteria": "by-id",
     "short": "",
     "station": "",
     "connector_type": "",

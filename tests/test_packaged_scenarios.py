@@ -519,6 +519,9 @@ V201_CHARGING_PROFILE_BATCH = [
     "v201.smart_charging.transaction_profile",
     "v201.smart_charging.profile_refused",
     "v201.smart_charging.profile_replaced",
+    "v201.smart_charging.cleared_by_id",
+    "v201.smart_charging.cleared_by_criteria",
+    "v201.smart_charging.nothing_to_clear",
 ]
 
 V201_IDS = {
@@ -649,6 +652,8 @@ V201_ONLY_HOOKS = {
     "set_station_max_profile",
     "set_recurring_profile",
     "set_transaction_profile",
+    "clear_charging_profile",
+    "clear_charging_profile_criteria",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -794,7 +799,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 160
+    assert len(ids) == len(set(ids)) == 163
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
