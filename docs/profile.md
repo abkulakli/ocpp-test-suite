@@ -332,7 +332,7 @@ After a profile is set or cleared, a CSMS may ask the station for its profiles w
 
 ### Vehicle schedules
 
-The five scenarios that need `features.ev_schedules` follow use cases K15 to K17. Each also needs `id_tokens.valid`. The station starts a transaction with that token and then sends NotifyEVChargingNeeds for `evse_id`: `requestedEnergyTransfer` `AC_three_phase`, and `acChargingParameters` with `energyAmount` 22000, `evMinCurrent` 6, `evMaxCurrent` 32 and `evMaxVoltage` 400. It sends no `departureTime` and no `maxScheduleTuples`.
+The five scenarios that need `features.ev_schedules` follow use cases K15 to K17. Each also needs `id_tokens.valid`. The station starts a transaction with that token and then sends NotifyEVChargingNeeds for `evse_id`: `requestedEnergyTransfer` `AC_three_phase`, and `acChargingParameters` with `energyAmount` 22000, `evMinCurrent` 6, `evMaxCurrent` 32 and `evMaxVoltage` 400. It sends no `departureTime` and no `maxScheduleTuples`. It ends the transaction at the close of each scenario, and your CSMS has to accept the token on the events that start and end it.
 
 Your CSMS then has to:
 

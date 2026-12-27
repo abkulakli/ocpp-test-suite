@@ -53,7 +53,7 @@ steps:
           chargingProfilePurpose: ChargingStationExternalConstraints
           chargingProfileKind: Absolute
           chargingSchedule:
-            - id: 1
+            - id: -1
               startSchedule: "{{now}}"
               chargingRateUnit: A
               chargingSchedulePeriod:
