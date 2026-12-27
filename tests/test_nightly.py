@@ -724,7 +724,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 279
+    assert len(results) == 280
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]

@@ -121,7 +121,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-151 of 152 pass with `ocpp-cp-simulator` and 1 is a deviation. The full run of 146 was on 2026-12-27, under one charge point id, and took 316.3 seconds; six certificate and customer scenarios added after it ran on their own the same day. Those six and the 14 local list and reservation scenarios have only run with `ocpp-cp-simulator`. The other 132 also ran on 2026-12-26 with the `simitnow` adapter, with 131 passes and the same deviation; that run was split into three parts under three charge point ids, and the longest part took 187.7 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
+152 of 153 pass with `ocpp-cp-simulator` and 1 is a deviation. The full run of 146 was on 2026-12-27, under one charge point id, and took 316.3 seconds; seven contract, certificate and customer scenarios added after it ran on their own the same day. Those seven and the 14 local list and reservation scenarios have only run with `ocpp-cp-simulator`. The other 132 also ran on 2026-12-26 with the `simitnow` adapter, with 131 passes and the same deviation; that run was split into three parts under three charge point ids, and the longest part took 187.7 seconds. CitrineOS allows one open transaction per token, so each part had its own tokens.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -131,6 +131,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.authorization.authorize_valid` | - | pass |  |
 | `v201.authorization.clear_cache` | clear_cache | pass |  |
 | `v201.authorization.clear_cache_refused` | clear_cache | pass |  |
+| `v201.authorization.contract_refused` | - | pass |  |
 | `v201.authorization.get_local_list_version` | get_local_list_version | pass |  |
 | `v201.authorization.group_token_stops` | - | pass |  |
 | `v201.authorization.local_list_blocked` | send_local_list_blocked | pass |  |

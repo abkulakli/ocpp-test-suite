@@ -10,7 +10,7 @@ A profile describes the station the suite simulates and the CSMS it talks to. Pa
 | --- | --- | --- |
 | `station` | vendor `OpenOCPPTest`, model `VirtualCP`, serial `OTS-0001` | Identity sent in the registration message. Set `vendor`, `model` and `serial`; keys you leave out keep the default. |
 | `id_tokens` | none | Named identifier tokens. `valid` and `invalid` are the main two; `expired`, `blocked`, `sibling` and `master` are optional. See below. |
-| `id_token_type` | `ISO14443` | The `type` of every `idToken` the OCPP 2.0.1 and 2.1 scenarios send. One of `Central`, `eMAID`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `MacAddress`, `NoAuthorization`. OCPP 1.6 has no token types and ignores it. |
+| `id_token_type` | `ISO14443` | The `type` of every `idToken` the OCPP 2.0.1 and 2.1 scenarios send, except the contract token of `v201.authorization.contract_refused`, which is always `eMAID`. One of `Central`, `eMAID`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `MacAddress`, `NoAuthorization`. OCPP 1.6 has no token types and ignores it. |
 | `connector_id` | `1` | Connector the scenarios use. |
 | `evse_id` | `1` | EVSE the OCPP 2.0.1 and 2.1 scenarios use. |
 | `second_evse_id` | none | A second EVSE your CSMS accepts beside `evse_id`, a number from 1 up that differs from `evse_id`. OCPP 2.0.1 scenarios that need two EVSEs are skipped without it. |
@@ -49,7 +49,7 @@ Four more names are optional. A scenario that requires one of them is skipped wh
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 152 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 45 of the 153 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
 
 ## Optional features
 
@@ -61,7 +61,7 @@ features: [ev_schedules, total_cost]
 
 - `external_limits`: the CSMS takes NotifyChargingLimit and ClearedChargingLimit from the station.
 - `ev_schedules`: the CSMS answers NotifyEVChargingNeeds by sending a SetChargingProfile, and takes NotifyEVChargingSchedule.
-- `contract_tokens`: the CSMS checks contract certificates that are sent with Authorize.
+- `contract_tokens`: the CSMS checks contract certificates that are sent with Authorize. `v201.authorization.contract_refused` sends an invented eMAID, `DE-ABC-C12345678-8`, with invented certificate hash data whose responder addresses end in `.invalid`. A CSMS may try to reach them. It has 30 seconds to answer with a token status other than `Accepted`.
 - `total_cost`: the CSMS returns `totalCost` in its answer to the event that ends a transaction.
 
 A name that is not on this list is a setup error.

@@ -1,0 +1,52 @@
+id: v201.authorization.contract_refused
+title: An eMAID whose certificate nobody can vouch for is turned down
+ocpp: "2.0.1"
+spec_refs: [C07, C07.FR.04]
+summary: The CSMS answers Authorize for an unknown eMAID, sent with certificate hash data it cannot verify, with a token status other than Accepted and does not call the certificate good.
+tags: [authorization, security]
+requires: [features.contract_tokens]
+steps:
+  - include: _fragments/boot.yaml
+  # The contract, its hash data and the responder address are invented. A .invalid host never
+  # resolves, so no CSMS can get a certificate status for this chain.
+  - send: Authorize
+    payload:
+      idToken:
+        idToken: DE-ABC-C12345678-8
+        type: eMAID
+      iso15118CertificateHashData:
+        - hashAlgorithm: SHA256
+          issuerNameHash: "1357924613579246135792461357924613579246135792461357924613579246"
+          issuerKeyHash: "8642975386429753864297538642975386429753864297538642975386429753"
+          serialNumber: "8001"
+          responderURL: "http://ocsp.sub-ca.example.invalid/status"
+        - hashAlgorithm: SHA256
+          issuerNameHash: "1122446611224466112244661122446611224466112244661122446611224466"
+          issuerKeyHash: "7788995577889955778899557788995577889955778899557788995577889955"
+          serialNumber: "8002"
+          responderURL: "http://ocsp.mo-root.example.invalid/status"
+    expect:
+      within: 30s
+      match:
+        idTokenInfo:
+          status:
+            $any_of:
+              - Blocked
+              - ConcurrentTx
+              - Expired
+              - Invalid
+              - NoCredit
+              - NotAllowedTypeEVSE
+              - NotAtThisLocation
+              - NotAtThisTime
+              - Unknown
+        # The field is optional. A chain that cannot be verified must not be reported as good.
+        certificateStatus:
+          $any_of:
+            - $empty: true
+            - CertChainError
+            - CertificateExpired
+            - CertificateRevoked
+            - ContractCancelled
+            - NoCertificateAvailable
+            - SignatureError

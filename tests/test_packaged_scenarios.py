@@ -488,6 +488,7 @@ V201_CUSTOMER_BATCH = [
     "v201.certificates.list_v2g_root",
     "v201.certificates.list_v2g_chain",
     "v201.certificates.list_mo_root",
+    "v201.authorization.contract_refused",
 ]
 
 V201_LOCAL_LIST_BATCH = [
@@ -639,7 +640,7 @@ ID_TOKENS_V201 = ("valid", "invalid", "expired", "blocked", "sibling", "master")
 PROFILE_KEYS_V201 = (
     {f"id_token.{name}" for name in ID_TOKENS_V201}
     | {f"hooks.{n}" for n in V201_HOOKS | V201_ONLY_HOOKS}
-    | {"second_evse_id"}
+    | {"second_evse_id", "features.contract_tokens"}
 )
 
 #: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
@@ -776,7 +777,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 152
+    assert len(ids) == len(set(ids)) == 153
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
@@ -1058,9 +1059,14 @@ def test_v201_every_id_token_type_comes_from_the_profile(v201):
             for item in value:
                 yield from walk(item)
 
-    types = [
-        t for s in v201 for step in s.steps if isinstance(step, Send) for t in walk(step.payload)
-    ]
+    # A contract id is an eMAID whatever type the profile's own tokens have.
+    contract = "v201.authorization.contract_refused"
+    sent = {
+        s.id: [t for step in s.steps if isinstance(step, Send) for t in walk(step.payload)]
+        for s in v201
+    }
+    assert sent.pop(contract) == ["eMAID"]
+    types = [t for of_scenario in sent.values() for t in of_scenario]
     assert types and set(types) == {"{{profile.id_token_type}}"}
 
 

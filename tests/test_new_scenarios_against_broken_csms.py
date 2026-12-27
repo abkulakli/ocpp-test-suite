@@ -66,6 +66,7 @@ def profile(**hooks: str) -> Profile:
             "master": MASTER,
         },
         second_evse_id=2,
+        features=("contract_tokens",),
         hooks=hooks,
         hooks_timeout=5,
         default_timeout=1,
@@ -590,6 +591,43 @@ WIRE_BATCH_FAULTS = [
     ("rpc.custom_data", broken("MeterValues", lambda r: None, has_custom_data)),
 ]
 WIRE_CASES += [("2.0.1", f"v201.{name}", csms, "fail") for name, csms in WIRE_BATCH_FAULTS]
+
+
+def contract_answer(status: str, certificate_status: str | None = None):
+    """A CSMS that answers Authorize with this token status and, if given, certificate status."""
+    reply = {"idTokenInfo": {"status": status}}
+    if certificate_status:
+        reply["certificateStatus"] = certificate_status
+    return broken("Authorize", lambda r: reply)
+
+
+WIRE_CASES += [
+    ("2.0.1", "v201.authorization.contract_refused", csms, "fail")
+    for csms in (
+        contract_answer("Accepted"),
+        contract_answer("Accepted", "CertChainError"),
+        # The token is refused, but the chain nobody could verify is called good.
+        contract_answer("Invalid", "Accepted"),
+    )
+]
+
+
+@pytest.mark.parametrize(
+    ("status", "certificate_status"),
+    [
+        ("Invalid", "CertChainError"),
+        ("Invalid", None),
+        ("Unknown", None),
+        ("Blocked", "ContractCancelled"),
+        ("Invalid", "NoCertificateAvailable"),
+    ],
+)
+async def test_a_csms_may_refuse_a_contract_in_more_than_one_way(status, certificate_status):
+    result = await verdict(
+        "2.0.1", "v201.authorization.contract_refused",
+        contract_answer(status, certificate_status),
+    )
+    assert result.status == "pass", result.reason
 
 
 @pytest.mark.parametrize("scenario_id", V201_TRANSACTION_FLOWS)
