@@ -498,6 +498,15 @@ def test_ocpp_2_1_is_a_known_version(cli, tmp_path):
     assert "v21.core.h" in result.output and "1 scenario" in result.output
 
 
+def test_a_scenarios_dir_with_only_v201_can_add_2_1_scenarios(cli, tmp_path):
+    other = tmp_path / "other"
+    text = scenario_yaml("v201.core.h", ocpp="2.0.1").replace("steps:", 'also: ["2.1"]\nsteps:')
+    put(other, "v201/core/h.yaml", text)
+    result = CliRunner().invoke(main, ["list", "--ocpp", "2.1", "--scenarios-dir", str(other)])
+    assert result.exit_code == 0, result.output
+    assert "v21.core.h" in result.output and "1 scenario" in result.output
+
+
 def test_scenarios_dir_with_only_the_other_version_is_fine(cli, tmp_path):
     other = tmp_path / "other"
     put(other, "v201/core/h.yaml", scenario_yaml("v201.core.h", ocpp="2.0.1"))

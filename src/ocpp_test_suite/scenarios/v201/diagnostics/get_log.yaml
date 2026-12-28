@@ -1,6 +1,7 @@
 id: v201.diagnostics.get_log
 title: The central system can ask the station to upload its log
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N01]
 summary: The CSMS sends GetLog with an upload location and answers the Uploading and Uploaded reports of that upload.
 tags: [diagnostics, remote]

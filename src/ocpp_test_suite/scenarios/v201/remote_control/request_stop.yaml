@@ -1,6 +1,7 @@
 id: v201.remote_control.request_stop
 title: A running transaction is stopped from the CSMS
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [F03, F03.FR.01]
 summary: Once the trigger hook has run, the CSMS asks the station to stop the transaction that is in progress, naming its id.
 tags: [remote_control, transaction]

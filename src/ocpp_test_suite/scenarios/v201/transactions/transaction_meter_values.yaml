@@ -1,6 +1,7 @@
 id: v201.transactions.transaction_meter_values
 title: Meter values inside a transaction are acknowledged
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [J02]
 summary: A station sends periodic meter readings inside a running transaction, and the central system answers every TransactionEvent.
 tags: [transactions, metering]

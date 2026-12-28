@@ -626,3 +626,140 @@ def test_a_bad_ignore_case_is_a_scenario_error_naming_it(tmp_path, value, needle
         load_one(tmp_path, steps)
     assert "steps[0]" in info.value.message
     assert "$ignore_case" in info.value.message and needle in info.value.message
+
+
+# --- a 2.0.1 file that also runs under 2.1 ---------------------------------------------
+
+ALSO = 'also: ["2.1"]'
+
+
+def shared_yaml(id_: str = "v201.core.a", *, extra: str = ALSO, **kw) -> str:
+    return scenario_yaml(id_, ocpp="2.0.1", extra=extra, **kw)
+
+
+def test_a_v201_file_with_also_loads_under_both_versions(tmp_path):
+    steps = "  - send: Heartbeat\n  - send_raw: x"
+    extra = ALSO + '\ntags: [core]\nrequires: ["id_token.valid"]'
+    path = write(tmp_path, "v201/core/a.yaml", shared_yaml(extra=extra, steps=steps))
+    write(tmp_path, "v21/core/b.yaml", scenario_yaml("v21.core.b", ocpp="2.1"))
+    (old,) = load_scenarios(tmp_path, "2.0.1")
+    new, own = load_scenarios(tmp_path, "2.1")
+    assert (old.id, old.ocpp) == ("v201.core.a", "2.0.1")
+    assert (new.id, new.ocpp, own.id) == ("v21.core.a", "2.1", "v21.core.b")
+    for field in ("title", "summary", "tags", "requires", "needs", "steps", "spec_refs", "source"):
+        assert getattr(new, field) == getattr(old, field), field
+    assert new.source == path
+
+
+def test_a_v201_file_without_also_is_only_2_0_1(tmp_path):
+    write(tmp_path, "v201/core/a.yaml", shared_yaml(extra=""))
+    assert [s.id for s in load_scenarios(tmp_path, "2.0.1")] == ["v201.core.a"]
+    assert load_scenarios(tmp_path, "2.1") == []
+
+
+def test_a_shared_file_is_found_without_a_v21_folder(tmp_path):
+    write(tmp_path, "v201/core/a.yml", shared_yaml())
+    assert not (tmp_path / "v21").exists()
+    assert [s.id for s in load_scenarios(tmp_path, "v21")] == ["v21.core.a"]
+
+
+@pytest.mark.parametrize("value", ['["1.6"]', '["2.0.1"]', "[]", '"2.1"', '["2.1", "2.1"]'])
+@pytest.mark.parametrize("version", ["2.0.1", "2.1"])
+def test_also_takes_only_the_list_with_2_1(tmp_path, value, version):
+    path = write(tmp_path, "v201/core/a.yaml", shared_yaml(extra=f"also: {value}"))
+    with pytest.raises(ScenarioFileError) as info:
+        load_scenarios(tmp_path, version)
+    assert info.value.path == path
+    assert "also" in info.value.message
+
+
+@pytest.mark.parametrize(("vdir", "ocpp"), [("v16", "1.6"), ("v21", "2.1")])
+def test_also_is_only_for_a_file_in_v201(tmp_path, vdir, ocpp):
+    text = scenario_yaml(f"{vdir}.core.a", ocpp=ocpp, extra=ALSO)
+    path = write(tmp_path, f"{vdir}/core/a.yaml", text)
+    with pytest.raises(ScenarioFileError) as info:
+        load_scenarios(tmp_path, vdir)
+    assert info.value.path == path
+    assert "also" in info.value.message and "v201/" in info.value.message
+
+
+def test_a_v21_file_with_the_id_of_a_shared_one_is_a_duplicate(tmp_path):
+    shared = write(tmp_path, "v201/core/a.yaml", shared_yaml())
+    own = write(tmp_path, "v21/core/a.yaml", scenario_yaml("v21.core.a", ocpp="2.1"))
+    with pytest.raises(ScenarioFileError, match="duplicate scenario id") as info:
+        load_scenarios(tmp_path, "2.1")
+    assert str(shared) in str(info.value) and str(own) in str(info.value)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "id: [",
+        shared_yaml(extra="alos: x"),
+        shared_yaml("v21.core.a"),
+        shared_yaml(steps="  - sned: Heartbeat"),
+    ],
+)
+def test_a_broken_v201_file_raises_when_2_1_is_loaded(tmp_path, text):
+    path = write(tmp_path, "v201/core/a.yaml", text)
+    with pytest.raises(ScenarioFileError) as info:
+        load_scenarios(tmp_path, "2.1")
+    assert info.value.path == path
+
+
+def fragment(root: Path, rel: str, action: str) -> None:
+    write(root, rel, f"- send: {action}\n")
+
+
+def including(id_: str, ocpp: str, target: str = "_fragments/x.yaml", extra: str = "") -> str:
+    return scenario_yaml(id_, ocpp=ocpp, extra=extra, steps=f"  - include: {target}")
+
+
+def test_a_shared_file_includes_from_v201(tmp_path):
+    fragment(tmp_path, "v201/_fragments/x.yaml", "Heartbeat")
+    fragment(tmp_path, "v21/_fragments/x.yaml", "Authorize")
+    write(tmp_path, "v201/core/a.yaml", including("v201.core.a", "2.0.1", extra=ALSO))
+    (scenario,) = load_scenarios(tmp_path, "2.1")
+    assert scenario.steps == (Send("Heartbeat", {}, Expect()),)
+
+
+def test_a_v21_file_includes_from_v21_first_and_then_from_v201(tmp_path):
+    fragment(tmp_path, "v201/_fragments/x.yaml", "Heartbeat")
+    write(tmp_path, "v21/core/a.yaml", including("v21.core.a", "2.1"))
+    (scenario,) = load_scenarios(tmp_path, "2.1")
+    assert scenario.steps == (Send("Heartbeat", {}, Expect()),)
+    fragment(tmp_path, "v21/_fragments/x.yaml", "Authorize")
+    (scenario,) = load_scenarios(tmp_path, "2.1")
+    assert scenario.steps == (Send("Authorize", {}, Expect()),)
+
+
+@pytest.mark.parametrize(
+    ("vdir", "ocpp", "target"),
+    [
+        ("v21", "2.1", "../v16/_fragments/x.yaml"),
+        ("v201", "2.0.1", "../v21/_fragments/x.yaml"),
+        ("v16", "1.6", "../v21/_fragments/x.yaml"),
+        ("v16", "1.6", "../v201/_fragments/x.yaml"),
+    ],
+)
+def test_an_include_that_leaves_the_allowed_folders_is_refused(tmp_path, vdir, ocpp, target):
+    for folder in ("v16", "v201", "v21"):
+        fragment(tmp_path, f"{folder}/_fragments/x.yaml", "Heartbeat")
+    write(tmp_path, f"{vdir}/core/a.yaml", including(f"{vdir}.core.a", ocpp, target))
+    with pytest.raises(ScenarioFileError, match="points outside"):
+        load_scenarios(tmp_path, vdir)
+
+
+def test_a_missing_include_in_a_v21_file_is_reported(tmp_path):
+    write(tmp_path, "v21/core/a.yaml", including("v21.core.a", "2.1"))
+    with pytest.raises(ScenarioFileError, match="does not exist"):
+        load_scenarios(tmp_path, "2.1")
+
+
+def test_select_and_tags_work_on_a_shared_scenario(tmp_path):
+    write(tmp_path, "v201/core/a.yaml", shared_yaml(extra=ALSO + "\ntags: [core]"))
+    assert [s.id for s in load_scenarios(tmp_path, "2.1", select=["v21."], tags=["core"])] == [
+        "v21.core.a"
+    ]
+    assert load_scenarios(tmp_path, "2.1", select=["v201."]) == []
+    assert load_scenarios(tmp_path, "2.1", tags=["other"]) == []

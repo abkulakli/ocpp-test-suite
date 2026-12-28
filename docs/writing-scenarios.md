@@ -17,7 +17,7 @@ my-scenarios/
     ...
 ```
 
-Run them next to the packaged ones with `--scenarios-dir my-scenarios`. The folder must hold `v16/`, `v201/`, `v21/` or any of them. Files end in `.yaml` or `.yml`. Files below a `_fragments` folder are step lists, not scenarios. A scenario id that exists twice, in your folder and in the package, is an error.
+Run them next to the packaged ones with `--scenarios-dir my-scenarios`. The folder must hold `v16/`, `v201/`, `v21/` or any of them; a `v201/` folder alone can add 2.1 scenarios with [`also`](#one-file-for-201-and-21). Files end in `.yaml` or `.yml`. Files below a `_fragments` folder are step lists, not scenarios. A scenario id that exists twice, in your folder and in the package, is an error.
 
 `ocpp-test list --ocpp 1.6 --scenarios-dir my-scenarios` loads and validates every file without contacting a simulator, so run it after each edit. A mistake in a file is reported with the file name and the step number (`steps[3]`).
 
@@ -43,11 +43,25 @@ steps:
 | `id` | yes | `<v16\|v201\|v21>.<group>.<name>`: lower-case letters, digits and underscores. It starts with `v16.`, `v201.` or `v21.`, matching the version folder the file sits in. The group in the id is not tied to a folder name. |
 | `title` | yes | One line for the report. |
 | `ocpp` | yes | `"1.6"`, `"2.0.1"` or `"2.1"`, matching the folder. |
+| `also` | no | Only in `v201/`, and only `["2.1"]`: the file is a 2.1 scenario too. See [below](#one-file-for-201-and-21). |
 | `spec_refs` | yes | The requirements the scenario checks, by id or section number (`B01`, `F03.FR.01`, `1.6:4.8`; `1.6J:` marks the OCPP-J 1.6 guide and `1.6S:` the OCPP 1.6 security extension). Cite them; do not copy specification text into a scenario. Cite a requirement only when the scenario checks the CSMS's behavior for it: a requirement that binds only the charging station is not covered by a scenario that merely sends the simulator's traffic to the CSMS. |
 | `summary` | yes | One sentence in your own words saying what passes. |
 | `tags` | no | Words you can select with `--tag`. |
 | `requires` | no | Profile keys the scenario needs, such as `id_token.valid`, `hooks.remote_start` or `features.ev_schedules` (the names are in [profile.md](profile.md#optional-features)). A missing key skips the scenario. A `trigger` step adds its hook to this list on its own. |
 | `steps` | yes | At least one step. |
+
+### One file for 2.0.1 and 2.1
+
+A scenario that reads the same under OCPP 2.0.1 and 2.1 is written once, in `v201/`:
+
+```yaml
+id: v201.availability.heartbeat
+title: A heartbeat returns the server time
+ocpp: "2.0.1"
+also: ["2.1"]
+```
+
+It loads twice: as `v201.availability.heartbeat` and, under `--ocpp 2.1`, as `v21.availability.heartbeat` with `ocpp` 2.1. Everything else is the same, `spec_refs` included, so both `coverage/v201.yaml` and `coverage/v21.yaml` must know the ids it cites. Payloads are checked against the schemas of the version that runs. A file in `v21/` with the id of a shared scenario is an error. If the two versions need different steps, leave `also` out and write one file in each folder.
 
 ## Steps
 
@@ -153,7 +167,7 @@ The path starts with `$` and supports `.key` and `[0]`. A value that is a `{{...
 
 ### include
 
-`include: _fragments/boot.yaml` inlines the steps of a fragment, relative to the version folder. Fragments can include other fragments; cycles are an error. A fragment is a list of steps, or a mapping with a `steps` key.
+`include: _fragments/boot.yaml` inlines the steps of a fragment, relative to the version folder. A shared file reads `v201/_fragments`. A file in `v21/` reads `v21/_fragments` first and then `v201/_fragments`. Fragments can include other fragments; cycles are an error. A fragment is a list of steps, or a mapping with a `steps` key.
 
 ## Matching
 

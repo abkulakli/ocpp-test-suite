@@ -1,6 +1,7 @@
 id: v201.provisioning.set_variables
 title: The central system can change station variables
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [B05]
 summary: After the trigger hook runs, the central system sends SetVariables and the station's answer is checked against the schema.
 tags: [provisioning, remote]

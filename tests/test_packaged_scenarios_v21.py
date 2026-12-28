@@ -51,11 +51,15 @@ def test_the_packaged_v21_scenarios_are_the_v201_ones_under_the_v21_prefix(v21):
     assert all(s.ocpp == "2.1" for s in v21)
 
 
-def test_v21_each_id_matches_the_file_path(v21):
-    root = packaged_root() / "v21"
+def test_v21_each_id_matches_the_path_of_the_shared_v201_file(v21):
+    root = packaged_root() / "v201"
     for s in v21:
         relative = s.source.relative_to(root).with_suffix("")
         assert s.id == "v21." + ".".join(relative.parts), s.source
+
+
+def test_the_package_ships_no_copy_under_v21():
+    assert not [p for p in (packaged_root() / "v21").rglob("*") if p.is_file()]
 
 
 def test_v21_scenarios_check_what_their_v201_twin_checks(v21, v201):
@@ -171,12 +175,7 @@ def test_v21_wire_only_scenarios_need_nothing_from_the_profile(v21):
         assert (name in WIRE_ONLY_V201) == (not s.requires and not has_trigger), s.id
 
 
-def test_v21_has_its_own_boot_fragment_and_scenarios_do_not_include_themselves(v21, v201):
-    fragment = packaged_root() / "v21" / FRAGMENTS_DIR / "boot.yaml"
-    assert fragment.is_file()
-    assert fragment.read_text(encoding="utf-8") == (
-        packaged_root() / "v201" / FRAGMENTS_DIR / "boot.yaml"
-    ).read_text(encoding="utf-8")
+def test_v21_scenarios_do_not_include_themselves(v21):
     assert all(FRAGMENTS_DIR not in s.source.parts for s in v21)
 
 

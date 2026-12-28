@@ -32,7 +32,7 @@ class RunOutcome:
 
 
 def packaged_root() -> Path:
-    """The scenario root shipped inside the package (it holds ``v16/``, ``v201/`` and ``v21/``)."""
+    """The scenario root shipped inside the package (it holds ``v16/`` and ``v201/``)."""
     return Path(str(resources.files("ocpp_test_suite").joinpath("scenarios")))
 
 
