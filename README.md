@@ -128,9 +128,9 @@ jobs:
 
 To use a `profile:` input, add an `actions/checkout` step first so the file is in the workspace. The action writes `ocpp-test-results/junit.xml` and `ocpp-test-results/report.html`. [examples/github-workflow.yml](https://github.com/abkulakli/ocpp-test-suite/blob/main/examples/github-workflow.yml) is a complete workflow that runs all three OCPP versions and uploads the reports. It is written for SimItNow; for ocpp-cp-simulator, add the service, the `simulator` input and the `env` value shown above. Inputs: `csms-url`, `cp-id`, `ocpp`, `simulator`, `profile`, `select`, `tag`, `lenient`, `security-profile`, `junit` and `html`. Secrets are environment variables, never inputs. The Action runs as root, so the report files it writes belong to root; a later cleanup or cache step may need `sudo` to touch them.
 
-OCPP 1.6 and 2.0.1 share the token names, so keep [separate profiles](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/profile.md#identifier-tokens) if the two answer a token differently.
+OCPP 1.6 and 2.0.1 share the token names, so keep [separate profiles](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/profile.md#identifier-tokens) if the two answer a token differently. Some hook names are shared as well, and the two versions send different requests for them. If one profile serves both, an update of the suite can start 2.0.1 scenarios that were skipped before, and they fail when the hook only sends the 1.6 request. [Hook names](https://github.com/abkulakli/ocpp-test-suite/blob/main/docs/profile.md#hook-names) lists the shared names. `@v1` and the `:1` image move with every release; pin a version such as `@v0.8.0` if a new scenario must not turn your build red.
 
-Without a profile file, scenarios that need an identifier token or a way to start a CSMS action are skipped, and the rest run. Add a [profile](#profile-and-hooks) with the tokens and hooks you need to run more of them.
+Without a profile file, scenarios that need an identifier token, a way to start a CSMS action or an optional feature switched on are skipped, and the rest run. Add a [profile](#profile-and-hooks) with the tokens, hooks and features you need to run more of them.
 
 ## Reaching your CSMS
 

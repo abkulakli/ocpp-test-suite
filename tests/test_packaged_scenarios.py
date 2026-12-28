@@ -1213,7 +1213,7 @@ def test_v201_transaction_full_is_started_updated_twice_ended(v201):
 
 def test_v201_request_stop_pins_the_open_transaction(v201):
     await_step = first_step(by_id(v201, "v201.remote_control.request_stop"), Await)
-    assert await_step.match == {"transactionId": "{{transaction_id}}"}
+    assert await_step.match == {"transactionId": {"$ignore_case": "{{transaction_id}}"}}
 
 
 def test_v16_authorize_invalid_accepts_each_refusal_for_an_unknown_identifier(v16):
