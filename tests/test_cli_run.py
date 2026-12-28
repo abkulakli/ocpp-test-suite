@@ -14,6 +14,7 @@ from ocpp_test_suite import adapters, runner
 from ocpp_test_suite.adapters import AdapterSetupError, StationSpec
 from ocpp_test_suite.cli import main
 from ocpp_test_suite.executor import Timing
+from ocpp_test_suite.loader import ScenarioFileError
 from ocpp_test_suite.model import Scenario, Send
 from ocpp_test_suite.profile import Profile
 
@@ -365,6 +366,23 @@ def test_duplicate_ids_across_roots_are_a_setup_error(cli, mine, packaged):
     put(packaged, "v16/core/a_first.yaml", scenario_yaml("v16.core.a_first"))
     result, _ = cli(*run_args(mine))
     assert result.exit_code == 2 and "duplicate" in result.output.lower()
+
+
+@pytest.mark.parametrize("shared_is_packaged", [True, False])
+def test_a_duplicate_across_roots_says_which_file_is_shared(packaged, tmp_path, shared_is_packaged):
+    other = tmp_path / "other"
+    shared_root, own_root = (packaged, other) if shared_is_packaged else (other, packaged)
+    text = scenario_yaml("v201.core.h", ocpp="2.0.1").replace("steps:", 'also: ["2.1"]\nsteps:')
+    put(shared_root, "v201/core/h.yaml", text)
+    put(own_root, "v21/core/h.yaml", scenario_yaml("v21.core.h", ocpp="2.1"))
+    with pytest.raises(ScenarioFileError, match="duplicate scenario id") as info:
+        runner.collect_scenarios("2.1", scenarios_dir=other)
+    shared = f'{shared_root / "v201/core/h.yaml"} (through its also: ["2.1"])'
+    own = str(own_root / "v21/core/h.yaml")
+    # The file of the second root comes first in the message.
+    first, second = (own, shared) if shared_is_packaged else (shared, own)
+    assert str(info.value).startswith(f"{first}: ")
+    assert str(info.value).endswith(f"also defined in {second}")
 
 
 def test_select_and_tag_filters(cli, tmp_path):

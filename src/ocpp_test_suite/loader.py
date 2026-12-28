@@ -76,10 +76,29 @@ _DURATION = re.compile(r"^([0-9]+(?:\.[0-9]+)?)(ms|s)$")
 class ScenarioFileError(SetupError):
     """A scenario file is unreadable, invalid, or conflicts with another."""
 
-    def __init__(self, path: Path, message: str) -> None:
+    def __init__(self, path: Path, message: str, note: str = "") -> None:
         self.path = path
         self.message = message
-        super().__init__(f"{path}: {message}")
+        super().__init__(f"{path}{note}: {message}")
+
+
+def _also_note(scenario: Scenario) -> str:
+    """What to add after the path of a shared file, whose own id starts with ``v201.``."""
+    folder = next(part for part in reversed(scenario.source.parts) if part in VERSION_DIRS)
+    return (
+        ' (through its also: ["2.1"])'
+        if scenario.id.startswith("v21.") and folder == "v201"
+        else ""
+    )
+
+
+def duplicate_id_error(scenario: Scenario, first: Scenario) -> ScenarioFileError:
+    """The error for ``scenario``, which has the id of the already loaded ``first``."""
+    return ScenarioFileError(
+        scenario.source,
+        f"duplicate scenario id {scenario.id!r}, also defined in {first.source}{_also_note(first)}",
+        _also_note(scenario),
+    )
 
 
 @cache
@@ -364,11 +383,7 @@ def load_scenarios(
 
     def add(scenario: Scenario) -> None:
         if scenario.id in scenarios:
-            raise ScenarioFileError(
-                scenario.source,
-                f"duplicate scenario id {scenario.id!r}, also defined in "
-                f"{scenarios[scenario.id].source}",
-            )
+            raise duplicate_id_error(scenario, scenarios[scenario.id])
         scenarios[scenario.id] = scenario
 
     for path in _files(vroot):

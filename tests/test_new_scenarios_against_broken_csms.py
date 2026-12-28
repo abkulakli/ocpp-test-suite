@@ -663,11 +663,12 @@ async def test_a_transaction_flow_accepts_an_empty_answer_to_an_event_without_a_
 # OCPP 2.1 keeps these rules, so each of these 2.0.1 rows has a 2.1 twin: the same CSMS fault, the
 # v21 id. The scenarios in PROVED_BY_2_0_1_ROWS have no twin: most are the very same file under
 # both versions, so the 2.0.1 row proves it can go red, and the run of every 2.1 scenario against
-# the correct CSMS below proves it passes. That holds except for the required fields the 2.1 schemas
-# drop, which the 2.0.1 schema check no longer covers under 2.1: the test in
-# test_packaged_scenarios_v21.py lists each one and where it is covered.
-# A scenario with a file of its own in v21/ is another
-# file, so its 2.1 rows are written out (see the hook rows).
+# the correct CSMS below proves it passes. A 2.0.1 row carries over except for what the 2.1 schemas
+# allow more widely (free strings such as idToken.type, longer texts, more enum values), which 2.1
+# intends. The required fields the 2.1 schemas drop are in DROPPED_IN_2_1 of
+# test_packaged_scenarios_v21.py, with where each one is covered.
+# A scenario with a file of its own in v21/ is another file, so its 2.1 rows are written out (see
+# the hook rows).
 WIRE_CASES += [
     ("2.1", scenario_id.replace("v201.", "v21.", 1), csms, expected)
     for ocpp, scenario_id, csms, expected in WIRE_CASES

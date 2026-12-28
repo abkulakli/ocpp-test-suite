@@ -691,7 +691,18 @@ def test_a_v21_file_with_the_id_of_a_shared_one_is_a_duplicate(tmp_path):
     own = write(tmp_path, "v21/core/a.yaml", scenario_yaml("v21.core.a", ocpp="2.1"))
     with pytest.raises(ScenarioFileError, match="duplicate scenario id") as info:
         load_scenarios(tmp_path, "2.1")
-    assert str(shared) in str(info.value) and str(own) in str(info.value)
+    # The shared file's own id starts with v201., so the error says how it got a v21. one.
+    assert str(info.value).startswith(f'{shared} (through its also: ["2.1"]): ')
+    assert str(info.value).endswith(f"also defined in {own}")
+
+
+@pytest.mark.parametrize(("vdir", "ocpp"), [("v201", "2.0.1"), ("v21", "2.1")])
+def test_a_duplicate_without_a_shared_scenario_does_not_name_also(tmp_path, vdir, ocpp):
+    for name in ("a", "b"):
+        write(tmp_path, f"{vdir}/core/{name}.yaml", scenario_yaml(f"{vdir}.core.a", ocpp=ocpp))
+    with pytest.raises(ScenarioFileError, match="duplicate scenario id") as info:
+        load_scenarios(tmp_path, vdir)
+    assert "through its also" not in str(info.value)
 
 
 @pytest.mark.parametrize(

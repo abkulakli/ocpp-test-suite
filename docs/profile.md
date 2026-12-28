@@ -204,7 +204,7 @@ OCPP 2.0.1 and 2.1 (the OCPP 2.1 scenarios use the same hooks, so one profile se
 | `get_composite_schedule` | GetCompositeSchedule for the EVSE |
 | `get_log` | GetLog with an upload location |
 
-The hooks below also serve 2.0.1 and 2.1:
+More hooks for 2.0.1 and 2.1, with the scenarios that need them:
 
 | Hook | The CSMS should then send | Needed by (`v201.` and `v21.`) |
 | --- | --- | --- |
