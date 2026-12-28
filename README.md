@@ -167,7 +167,7 @@ Narrow a run with `--select TEXT` (scenario ids that contain the text) and `--ta
 
 ## Profile and hooks
 
-A profile file describes your station and your CSMS: the station identity, a valid and an invalid identifier token, connector and EVSE ids, the optional parts of OCPP 2.0.1 your CSMS implements (`features`), timeouts, and the commands that make your CSMS start its own actions. Pass it with `--profile ocpp-test.yaml`.
+A profile file describes your station and your CSMS: the station identity, a valid and an invalid identifier token, connector and EVSE ids, the optional parts of OCPP 2.0.1 and 2.1 your CSMS implements (`features`), timeouts, and the commands that make your CSMS start its own actions. Pass it with `--profile ocpp-test.yaml`.
 
 ```yaml
 id_tokens:

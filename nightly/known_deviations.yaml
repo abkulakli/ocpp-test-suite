@@ -42,6 +42,5 @@
 - scenario: v21.smart_charging.csms_renegotiates_needs
   csms: "CitrineOS 2.1.0"
   reason: >-
-    Carried over from the OCPP 2.0.1 entry above, because both versions run the same file; no 2.1
-    run has confirmed it yet. CitrineOS answers the second NotifyEVChargingNeeds with Rejected
-    and sends no SetChargingProfile, while K16.FR.12 asks for a new TxProfile.
+    As over OCPP 2.0.1: CitrineOS answers the second NotifyEVChargingNeeds with Rejected and sends
+    no SetChargingProfile, while K16.FR.12 asks for a new TxProfile.
