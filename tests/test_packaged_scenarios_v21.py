@@ -8,6 +8,7 @@ any other difference is a deliberate change and has to be named here.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -224,3 +225,81 @@ def test_no_v21_scenario_cites_a_requirement_that_binds_only_the_station(v21):
     cited = {ref for scenario in v21 for ref in scenario.spec_refs}
     assert not cited & set(STATION_SIDE_REFS)
     assert {"B01", "B12", "G01"} <= cited
+
+
+def test_every_awaited_charging_period_asks_for_a_limit(v21, v201):
+    def periods(node):
+        if isinstance(node, dict):
+            yield from node.get("chargingSchedulePeriod", [])
+            for value in node.values():
+                yield from periods(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from periods(value)
+
+    for scenarios in (v21, v201):
+        found = [
+            (s.id, period)
+            for s in scenarios
+            for step in s.steps
+            if isinstance(step, Await)
+            for period in periods(step.match)
+        ]
+        assert found
+        assert [i for i, p in found if p.get("limit") != {"$not_empty": True}] == []
+
+
+#: The actions a 2.0.1 station starts; the CSMS starts every other one, and DataTransfer both sides.
+STATION_ACTIONS = set(
+    """Authorize BootNotification ClearedChargingLimit DataTransfer FirmwareStatusNotification
+    Get15118EVCertificate GetCertificateStatus Heartbeat LogStatusNotification MeterValues
+    NotifyChargingLimit NotifyCustomerInformation NotifyDisplayMessages NotifyEVChargingNeeds
+    NotifyEVChargingSchedule NotifyEvent NotifyMonitoringReport NotifyReport
+    PublishFirmwareStatusNotification ReportChargingProfiles ReservationStatusUpdate
+    SecurityEventNotification SignCertificate StatusNotification TransactionEvent""".split()
+)
+
+_LIMIT = "chargingProfile.chargingSchedule[].chargingSchedulePeriod[].limit"
+_ASKED = "the scenarios ask for it: test_every_awaited_charging_period_asks_for_a_limit"
+#: Every field a CSMS message must have in 2.0.1 and may leave out in 2.1, with where that is
+#: covered. A shared file is proved by its 2.0.1 rows only for what is not listed here.
+DROPPED_IN_2_1 = {
+    ("SetChargingProfileRequest", _LIMIT): _ASKED,
+    ("RequestStartTransactionRequest", _LIMIT): _ASKED,
+    ("SetNetworkProfileRequest", "connectionData.ocppVersion"): "own files in v21/: 2.1 ignores it",
+}
+
+
+def required_fields(version: str, message: str) -> set[str]:
+    """The path of every field the bundled schema of ``message`` requires, however deep."""
+    path = packaged_root().parent / "schemas" / version / f"{message}.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    found = set()
+
+    def walk(node, prefix, seen):
+        if "$ref" in node:
+            name = node["$ref"].rsplit("/", 1)[1]
+            if name not in seen:
+                walk(schema["definitions"][name], prefix, seen | {name})
+            return
+        found.update(prefix + field for field in node.get("required", ()))
+        for field, child in node.get("properties", {}).items():
+            walk(child, f"{prefix}{field}.", seen)
+        if "items" in node:
+            walk(node["items"], prefix.removesuffix(".") + "[].", seen)
+
+    walk(schema, "", frozenset())
+    return found
+
+
+def test_the_fields_2_1_no_longer_requires_of_a_csms_are_all_covered():
+    both = known_actions("2.0.1") & known_actions("2.1")
+    assert STATION_ACTIONS <= both
+    sent = [f"{a}Request" for a in (both - STATION_ACTIONS) | {"DataTransfer"}]
+    sent += [f"{a}Response" for a in STATION_ACTIONS]
+    dropped = {
+        (message, field)
+        for message in sent
+        for field in required_fields("v201", message) - required_fields("v21", message)
+    }
+    assert dropped == set(DROPPED_IN_2_1)

@@ -33,6 +33,7 @@ steps:
               - startSchedule: {$empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+                    limit: {$not_empty: true}
           - chargingProfilePurpose: TxDefaultProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
             transactionId: {$empty: true}
@@ -40,6 +41,7 @@ steps:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+                    limit: {$not_empty: true}
   # Not captured as charging_profile_id: the next hook must pick an id of its own.
   - trigger: set_station_max_profile
   - await: SetChargingProfile
@@ -55,4 +57,5 @@ steps:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+                    limit: {$not_empty: true}
   - send: Heartbeat
