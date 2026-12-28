@@ -6,7 +6,9 @@ from pathlib import Path
 from textwrap import dedent
 
 import pytest
+import yaml
 
+from ocpp_test_suite import loader
 from ocpp_test_suite.adapters import SetupError
 from ocpp_test_suite.loader import ScenarioFileError, load_scenarios
 from ocpp_test_suite.model import (
@@ -22,6 +24,7 @@ from ocpp_test_suite.model import (
     Trigger,
 )
 from ocpp_test_suite.profile import FEATURES
+from ocpp_test_suite.runner import packaged_root
 
 
 def scenario_yaml(
@@ -763,3 +766,17 @@ def test_select_and_tags_work_on_a_shared_scenario(tmp_path):
     ]
     assert load_scenarios(tmp_path, "2.1", select=["v201."]) == []
     assert load_scenarios(tmp_path, "2.1", tags=["other"]) == []
+
+
+# --- the two YAML loaders ----------------------------------------------------------------
+
+
+@pytest.mark.skipif(not hasattr(yaml, "CSafeLoader"), reason="PyYAML without libyaml")
+def test_both_yaml_loaders_read_the_packaged_scenarios_alike(monkeypatch):
+    def read_with(yaml_loader) -> dict:
+        monkeypatch.setattr(loader, "_YAML_LOADER", yaml_loader)
+        return {v: load_scenarios(packaged_root(), v) for v in ("v16", "v201", "v21")}
+
+    fast, plain = read_with(yaml.CSafeLoader), read_with(yaml.SafeLoader)
+    assert all(fast.values())
+    assert fast == plain
