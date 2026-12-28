@@ -1,6 +1,7 @@
 id: v201.monitoring.clear_error
 title: A removal of a monitor ends in an error from the station
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N06]
 summary: The CSMS sends ClearVariableMonitoring for the given monitor id, gets a CallError back and still answers a Heartbeat.
 tags: [remote, monitoring]

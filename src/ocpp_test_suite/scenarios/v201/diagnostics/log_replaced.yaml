@@ -2,6 +2,7 @@
 id: v201.diagnostics.log_replaced
 title: A second log request replaces the running upload
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N01]
 summary: The CSMS sends a second GetLog while an upload runs, and answers the reports for the cancelled upload and for the new one.
 tags: [diagnostics, remote]

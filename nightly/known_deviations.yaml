@@ -38,3 +38,10 @@
     CitrineOS answers a truncated frame with a CallError whose code is InternalError, as it does
     over OCPP 2.0.1. The scenario accepts the format and protocol error codes that OCPP-J 4.2.3
     lists for a frame that cannot be parsed. The connection stays usable afterwards.
+
+- scenario: v21.smart_charging.csms_renegotiates_needs
+  csms: "CitrineOS 2.1.0"
+  reason: >-
+    Carried over from the OCPP 2.0.1 entry above, because both versions run the same file; no 2.1
+    run has confirmed it yet. CitrineOS answers the second NotifyEVChargingNeeds with Rejected
+    and sends no SetChargingProfile, while K16.FR.12 asks for a new TxProfile.

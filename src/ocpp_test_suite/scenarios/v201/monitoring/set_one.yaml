@@ -1,6 +1,7 @@
 id: v201.monitoring.set_one
 title: The CSMS puts an upper limit monitor on the station's power
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N04]
 summary: The CSMS sends SetVariableMonitoring for a new UpperThreshold monitor of severity 4 on ChargingStation Power, the station accepts it and the CSMS answers a Heartbeat.
 tags: [remote, monitoring]

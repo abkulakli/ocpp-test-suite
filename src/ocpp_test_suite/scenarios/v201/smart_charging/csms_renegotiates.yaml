@@ -1,6 +1,7 @@
 id: v201.smart_charging.csms_renegotiates
 title: The CSMS changes the limit of a vehicle that has its schedule
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K16, K01.FR.03, K01.FR.16]
 summary: With a schedule for the vehicle in place, the CSMS sends another TxProfile for the transaction and answers the schedule the vehicle returns for it.
 tags: [smart_charging, transaction]

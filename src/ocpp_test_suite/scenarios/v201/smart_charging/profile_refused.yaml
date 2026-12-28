@@ -1,6 +1,7 @@
 id: v201.smart_charging.profile_refused
 title: The station turns down a charging limit
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K01, K01.FR.03]
 summary: After the station answers Rejected to a TxProfile, the CSMS still answers a Heartbeat and accepts the event that ends the transaction.
 tags: [remote, smart_charging, transaction]

@@ -1,6 +1,7 @@
 id: v201.monitoring.periodic
 title: The station reports its power on a timer the CSMS set
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N04, N08, N08.FR.02]
 summary: The CSMS sets a Periodic monitor of severity 8 on ChargingStation Power and answers both NotifyEvent messages of that monitor and a Heartbeat.
 tags: [remote, monitoring]

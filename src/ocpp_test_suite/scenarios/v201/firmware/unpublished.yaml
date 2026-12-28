@@ -5,6 +5,7 @@
 id: v201.firmware.unpublished
 title: The CSMS stops a local controller from publishing a firmware file
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [L03, L04]
 summary: The CSMS has a firmware file published, sends UnpublishFirmware with the same checksum, the local controller unpublishes the file and the CSMS answers a Heartbeat.
 tags: [remote, firmware]

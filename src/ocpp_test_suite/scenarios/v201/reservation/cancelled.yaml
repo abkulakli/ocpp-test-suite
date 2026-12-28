@@ -1,6 +1,7 @@
 id: v201.reservation.cancelled
 title: The CSMS cancels a reservation
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [H01, H02]
 summary: The CSMS reserves the EVSE, then sends CancelReservation with the id of that reservation and answers the report that the EVSE is free.
 tags: [remote, reservation]

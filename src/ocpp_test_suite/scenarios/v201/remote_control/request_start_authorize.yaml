@@ -4,6 +4,7 @@
 id: v201.remote_control.request_start_authorize
 title: A remote start whose token the station authorizes first
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [F01, F01.FR.04, C01, C01.FR.07, E02.FR.02]
 summary: The CSMS accepts the token it sent in RequestStartTransaction when the station authorizes it and when the transaction then starts with it.
 tags: [remote_control, authorization, transaction]

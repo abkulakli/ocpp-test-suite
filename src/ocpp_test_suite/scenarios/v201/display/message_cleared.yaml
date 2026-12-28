@@ -1,6 +1,7 @@
 id: v201.display.message_cleared
 title: The CSMS removes a message it set
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [O05]
 summary: The CSMS sets a message, sends ClearDisplayMessage with its id and answers a Heartbeat.
 tags: [remote, display]

@@ -4,6 +4,7 @@
 id: v201.firmware.published
 title: A local controller publishes a firmware file
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [L03]
 summary: The CSMS sends PublishFirmware with a location and a checksum and answers each status report up to Published with its two locations.
 tags: [remote, firmware]

@@ -1,6 +1,7 @@
 id: v201.cost.running_total
 title: The CSMS tells the station the running cost
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [I02, I02.FR.01]
 summary: While a transaction runs, the CSMS sends CostUpdated with a total for it and accepts the event that ends it.
 tags: [remote, cost, transaction]

@@ -2,6 +2,7 @@
 id: v201.transactions.sequence_restarts
 title: A second transaction counts from zero again
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E01, E02.FR.02]
 summary: The CSMS answers a second transaction whose sequence numbers start over, and accepts the token that the first one used.
 tags: [transactions]

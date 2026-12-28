@@ -1,6 +1,7 @@
 id: v201.smart_charging.profiles_by_id
 title: A charging profile is fetched by its number
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K09, K09.FR.03]
 summary: The CSMS sends GetChargingProfiles with a profile id and no EVSE, answers the report that holds that profile and then a Heartbeat.
 tags: [remote, smart_charging]

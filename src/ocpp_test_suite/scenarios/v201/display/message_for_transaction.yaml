@@ -1,6 +1,7 @@
 id: v201.display.message_for_transaction
 title: The CSMS ties a message to one transaction
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [O02]
 summary: The CSMS sends SetDisplayMessage that names the running transaction and accepts the event that ends it.
 tags: [remote, display, transaction]

@@ -1,6 +1,7 @@
 id: v201.authorization.local_list_group
 title: Two tokens of a group on the local list
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [D01, D01.FR.01, C09, C09.FR.02, C09.FR.09, C09.FR.12]
 summary: The CSMS lists the valid and the sibling token with the group id it uses in Authorize, and accepts a transaction that one starts and the other stops.
 tags: [authorization, remote, local_list]

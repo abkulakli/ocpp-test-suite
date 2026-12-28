@@ -22,16 +22,18 @@ import pytest
 import yaml
 from click.testing import CliRunner
 from fake_adapter import CsmsBehavior, FakeAdapter, _csms_call
-from test_packaged_scenarios import ONLY_IN_V201, V201_TRANSACTION_FLOWS
+from test_packaged_scenarios import PROVED_BY_2_0_1_ROWS, V201_TRANSACTION_FLOWS
+from test_packaged_scenarios_v21 import OWN_FILE_V21
 
 from ocpp_test_suite import adapters
 from ocpp_test_suite.adapters import StationSpec
 from ocpp_test_suite.cli import main
 from ocpp_test_suite.executor import Timing, run_scenario
 from ocpp_test_suite.loader import load_scenarios
-from ocpp_test_suite.model import Await, Sleep
+from ocpp_test_suite.model import Await, SetReply, Sleep
 from ocpp_test_suite.profile import Profile
 from ocpp_test_suite.runner import packaged_root
+from ocpp_test_suite.schemas import known_actions, validate
 
 FAST = Timing(poll_interval=0.01, grace=0.3, boot_interval_bounds=(0.0, 0.05))
 VALID = "VALID-TOKEN-1"
@@ -658,11 +660,15 @@ async def test_a_transaction_flow_accepts_an_empty_answer_to_an_event_without_a_
     assert empty and all(empty)
 
 
-# OCPP 2.1 keeps these rules, so each 2.0.1 row has a 2.1 twin: the same CSMS fault, the v21 id.
+# OCPP 2.1 keeps these rules, so each of these 2.0.1 rows has a 2.1 twin: the same CSMS fault, the
+# v21 id. The scenarios in PROVED_BY_2_0_1_ROWS have no twin: most are the very same file under
+# both versions, so the 2.0.1 row proves it can go red, and the run of every 2.1 scenario against
+# the correct CSMS below proves it passes. A scenario with a file of its own in v21/ is another
+# file, so its 2.1 rows are written out (see the hook rows).
 WIRE_CASES += [
     ("2.1", scenario_id.replace("v201.", "v21.", 1), csms, expected)
     for ocpp, scenario_id, csms, expected in WIRE_CASES
-    if ocpp == "2.0.1" and scenario_id not in ONLY_IN_V201
+    if ocpp == "2.0.1" and scenario_id not in PROVED_BY_2_0_1_ROWS
 ]
 
 WIRE_CASES += [
@@ -798,7 +804,9 @@ WIRE_CASES += [
 def test_every_wire_scenario_with_a_row_in_2_0_1_has_the_same_row_in_2_1():
     rows = {(o, i) for o, i, _, _ in WIRE_CASES}
     assert {i for o, i in rows if o == "2.1"} == {
-        i.replace("v201.", "v21.", 1) for o, i in rows if o == "2.0.1" and i not in ONLY_IN_V201
+        i.replace("v201.", "v21.", 1)
+        for o, i in rows
+        if o == "2.0.1" and i not in PROVED_BY_2_0_1_ROWS
     }
     assert {i for o, i in rows if o == "2.1"} <= set(SCENARIOS["2.1"])
 
@@ -2402,11 +2410,20 @@ V201_OWN_CALLS += [
 ]
 
 
-@pytest.mark.parametrize(("scenario_id", "action", "hook"), V201_OWN_CALLS)
-async def test_a_call_the_csms_makes_at_connect_does_not_count_for_a_2_0_1_hook(
+@pytest.mark.parametrize(
+    ("scenario_id", "action", "hook"),
+    V201_OWN_CALLS
+    + [
+        (i.replace("v201.", "v21.", 1), action, hook)
+        for i, action, hook in V201_OWN_CALLS
+        if i.replace("v201.", "v21.", 1) in OWN_FILE_V21
+    ],
+)
+async def test_a_call_the_csms_makes_at_connect_does_not_count_for_a_2_x_hook(
     scenario_id, action, hook
 ):
-    scenario = shrunk(SCENARIOS["2.0.1"][scenario_id])
+    ocpp = "2.1" if scenario_id.startswith("v21.") else "2.0.1"
+    scenario = shrunk(SCENARIOS[ocpp][scenario_id])
     payload = own_call(action, hook)
 
     async def calls_at_connect(station):
@@ -2416,7 +2433,7 @@ async def test_a_call_the_csms_makes_at_connect_does_not_count_for_a_2_0_1_hook(
     hooks = {s.hook: "true" for s in scenario.steps if type(s).__name__ == "Trigger"}
     assert hook in hooks
     result = await run_scenario(
-        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+        scenario, adapter, spec(ocpp), profile(**hooks), False, timing=FAST
     )
     assert adapter.calls(action, "from_csms") == 1
     assert result.status == "fail", result.reason
@@ -3438,6 +3455,32 @@ def test_a_monitoring_report_part_names_a_component_and_variable_once(name):
         assert len(named) == len(set(named)), named
 
 
+# The files of v21/: the monitoring reports keep every fault of their 2.0.1 twins. 2.1 ignores
+# ocppVersion, and the list of every certificate type is one type longer.
+V201_HOOK_CASES += [
+    (scenario_id.replace("v201.", "v21.", 1), case)
+    for scenario_id, case in V201_HOOK_CASES
+    if scenario_id.startswith("v201.monitoring.report_")
+]
+FIVE_TYPES = (V2G_ROOT, MO_ROOT, CSMS_ROOT, V2G_CHAIN, MANUFACTURER_ROOT)
+V201_HOOK_CASES += [
+    (f"v21.{name}", case)
+    for name, case in (
+        ("provisioning.network_profile", connection_data(ocppTransport="SOAP")),
+        ("provisioning.network_profile", no_answer_after("status", "Accepted")),
+        ("provisioning.network_profile_failed", connection_data(ocppTransport="SOAP")),
+        ("provisioning.network_profile_failed", no_answer_after("status", "Failed")),
+        ("certificates.list_all", listed(CSMS_ROOT)),
+        ("certificates.list_all", listed(*FIVE_TYPES)),
+        ("certificates.list_all", no_answer_after("status", "Accepted")),
+    )
+]
+
+
+def test_every_v21_file_has_its_own_broken_csms_rows():
+    assert set(OWN_FILE_V21) <= {scenario_id for scenario_id, _ in V201_HOOK_CASES}
+
+
 @pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES + V201_HOOK_CASES)
 async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csms, tmp_path):
     version = scenario_id.split(".")[0]
@@ -4089,6 +4132,12 @@ NOT_REACHED_BY_THE_MUTATION = {
     "v201.firmware.unpublished",
     "v201.firmware.unpublish_refused",
 }
+# The 2.1 runs of the firmware files are the same files.
+NOT_REACHED_BY_THE_MUTATION |= {
+    scenario_id.replace("v201.", "v21.", 1)
+    for scenario_id in NOT_REACHED_BY_THE_MUTATION
+    if scenario_id.startswith("v201.firmware.")
+}
 
 
 def awaits_with_a_match(ocpp: str) -> list[str]:
@@ -4459,4 +4508,78 @@ async def test_a_refused_certificate_needs_no_signature_from_the_csms(name, tmp_
     adapter = FakeAdapter(update_changed(signature=""), queue_dir=tmp_path)
     prof = profile(**fake_hooks(scenario, "v201", tmp_path))
     result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason
+
+
+# -- OCPP 2.1 --------------------------------------------------------------------------
+
+
+def frame_problems(adapter: FakeAdapter) -> tuple[int, list]:
+    """How many of the station's frames were checked against the 2.1 schemas, and what failed."""
+    known = known_actions("2.1")
+    checked, problems, asked = 0, [], {}
+    for station in adapter.stations.values():
+        for direction, text in station.emitted:
+            try:
+                frame = json.loads(text)
+                kind, call_id = frame[0], frame[1]
+            except (ValueError, IndexError):
+                continue  # a deliberately broken frame
+            if direction == "from_csms" and kind == 2:
+                asked[call_id] = frame[2]
+            elif direction == "to_csms" and kind == 2 and frame[2] in known:
+                checked += 1
+                problems += validate("2.1", frame[2], "request", frame[3])
+            elif direction == "to_csms" and kind == 3 and call_id in asked:
+                checked += 1
+                problems += validate("2.1", asked[call_id], "response", frame[2])
+    return checked, problems
+
+
+@pytest.mark.parametrize("scenario_id", sorted(SCENARIOS["2.1"]))
+async def test_a_2_1_scenario_passes_on_the_correct_csms_and_sends_2_1_messages(
+    scenario_id, tmp_path
+):
+    scenario = SCENARIOS["2.1"][scenario_id]
+    adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v21", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason
+    checked, problems = frame_problems(adapter)
+    assert checked and not problems, problems
+    # A reply for a call the CSMS may also leave out is not among the frames: check it as written.
+    # One with a placeholder has no value until it is sent, so its call must have been made.
+    for step in scenario.steps:
+        if not isinstance(step, SetReply) or step.reply is None:
+            continue
+        if "{{" in json.dumps(step.reply):
+            assert adapter.calls(step.action, "from_csms"), step.action
+        else:
+            assert validate("2.1", step.action, "response", step.reply) == [], step.action
+
+
+@pytest.mark.parametrize("name", ["network_profile", "network_profile_failed"])
+@pytest.mark.parametrize("version", [None, "OCPP201", "OCPP21"])
+async def test_a_2_1_csms_may_leave_out_or_choose_the_ocpp_version_of_a_network_profile(
+    name, version, tmp_path
+):
+    def rewritten(payload):
+        data = without(payload["connectionData"], "ocppVersion")
+        if version:
+            data["ocppVersion"] = version
+        return {**payload, "connectionData": data}
+
+    scenario = SCENARIOS["2.1"][f"v21.provisioning.{name}"]
+    adapter = FakeAdapter(call_changed("SetNetworkProfile", rewritten), queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v21", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason
+
+
+async def test_a_2_1_csms_may_name_all_six_certificate_types(tmp_path):
+    scenario = SCENARIOS["2.1"]["v21.certificates.list_all"]
+    csms = listed(*FIVE_TYPES, "OEMRootCertificate")
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v21", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.1"), prof, False, timing=FAST)
     assert result.status == "pass", result.reason

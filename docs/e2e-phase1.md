@@ -346,7 +346,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.1 on CitrineOS 2.1.0
 
-**Run date:** 2026-12-28, by hand, with the `ocpp-cp-simulator` adapter (daemon image `ghcr.io/shiv3/ocpp-cp-simulator:latest`, version `73403a8-dev`) on the same Docker network as CitrineOS, with `nightly/profiles/citrineos-21.yaml`. The 2.1 scenarios are the 2.0.1 ones checked against the 2.1 schemas. The summary line of the run:
+**Run date:** 2026-12-28, by hand, with the `ocpp-cp-simulator` adapter (daemon image `ghcr.io/shiv3/ocpp-cp-simulator:latest`, version `73403a8-dev`) on the same Docker network as CitrineOS, with `nightly/profiles/citrineos-21.yaml`. The 2.1 scenarios are the 2.0.1 ones checked against the 2.1 schemas. The run covered the 35 scenarios that 2.1 had then. 2.1 has 218 now: a row for one of the other 183 carries the result of the 2.0.1 table and says so, until a 2.1 run replaces it. The summary line of the run of the 35:
 
 ```
 34 passed, 1 failed, 0 warnings, 0 skipped in 47.0s
@@ -356,18 +356,120 @@ The one failure is the same deviation as in 2.0.1. CitrineOS handles the connect
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
+| `v21.authorization.authorize_blocked` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.authorization.authorize_expired` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.authorization.authorize_invalid` | - | pass |  |
 | `v21.authorization.authorize_valid` | - | pass |  |
 | `v21.authorization.clear_cache` | clear_cache | pass |  |
+| `v21.authorization.clear_cache_refused` | clear_cache | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.authorization.contract_refused` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.authorization.get_local_list_version` | get_local_list_version | pass |  |
+| `v21.authorization.group_token_stops` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.authorization.local_list_blocked` | send_local_list_blocked | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.authorization.local_list_emptied` | send_local_list_empty | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.authorization.local_list_full` | send_local_list_full | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.authorization.local_list_group` | send_local_list_group | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.authorization.local_list_remove` | send_local_list_remove | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.authorization.local_list_update` | send_local_list_differential | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.authorization.master_stops_all` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.authorization.master_stops_one` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.authorization.start_without_authorize` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.availability.connector_busy` | change_connector_inoperative, change_connector_operative | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.availability.connector_cycle` | change_connector_inoperative, change_connector_operative | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.availability.evse_busy` | change_availability_inoperative, change_availability_operative | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.availability.heartbeat` | - | pass |  |
+| `v21.availability.lock_failure` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.availability.meter_values_outside_transaction` | - | pass |  |
+| `v21.availability.station_busy` | change_station_inoperative, change_station_operative | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.availability.station_cycle` | change_station_inoperative, change_station_operative | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.availability.status_notification` | - | pass |  |
 | `v21.availability.status_notification_cycle` | - | pass |  |
+| `v21.certificates.delete` | list_manufacturer_root, delete_certificate | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.delete_failed` | list_manufacturer_root, delete_certificate | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.install_csms_root` | install_csms_root | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.install_failed` | install_csms_root | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.install_manufacturer_root` | install_manufacturer_root | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.install_mo_root` | install_mo_root | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.install_v2g_root` | install_v2g_root | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.list_all` | list_all_certificates | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.list_csms_root` | list_csms_root | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.list_manufacturer_root` | list_manufacturer_root | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.list_mo_root` | list_mo_root | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.list_none_found` | list_csms_root | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.list_two_types` | list_two_certificate_types | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.list_v2g_chain` | list_v2g_chain | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.certificates.list_v2g_root` | list_v2g_root | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.connection.reconnect_reboot` | - | pass |  |
+| `v21.cost.final_total` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.cost.running_total` | cost_updated | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.customer_data.by_certificate` | clear_and_report_customer_certificate | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.customer_data.by_identifier` | clear_and_report_customer_id | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.customer_data.cleared_and_reported` | clear_and_report_customer | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.customer_data.cleared_silently` | clear_customer | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.customer_data.nothing_to_clear` | clear_and_report_customer | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.customer_data.nothing_to_report` | report_customer | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.customer_data.refused` | report_customer | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.customer_data.reported` | report_customer | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.diagnostics.firmware_status_notification` | - | pass |  |
 | `v21.diagnostics.get_log` | get_log | pass |  |
+| `v21.diagnostics.log_refused` | get_log | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.diagnostics.log_replaced` | get_log | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.diagnostics.log_status_notification` | - | pass |  |
+| `v21.diagnostics.security_log` | get_security_log | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.clear_unknown` | clear_display_message | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.list_all` | set_display_message, get_display_messages_all | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.list_by_id` | set_display_message, get_display_messages_by_id | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.list_by_priority` | set_display_message, get_display_messages_by_priority | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.list_by_state` | set_display_message_state, get_display_messages_by_state | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.list_no_match` | get_display_messages_by_id | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.list_none` | get_display_messages_all | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.message_cleared` | set_display_message, clear_display_message | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.message_for_state` | set_display_message_state | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.message_for_transaction` | set_display_message_transaction | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.message_refused` | set_display_message, set_display_message_state | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.message_replaced` | set_display_message | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.message_scheduled` | set_display_message_scheduled | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.message_scheduled_transaction` | set_display_message_scheduled_transaction | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.message_set` | set_display_message | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.display.transaction_unknown` | set_display_message_transaction | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.certificate_invalid` | update_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.certificate_revoked` | update_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.download_failed` | update_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.download_scheduled` | update_firmware_download_later | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.install_scheduled` | update_firmware_install_later | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.installation_failed` | update_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.installed` | update_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.not_replaced` | update_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.publish_checksum_invalid` | publish_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.publish_download_failed` | publish_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.publish_failed` | publish_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.published` | publish_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.replaced` | update_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.signature_invalid` | update_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.unpublish_refused` | publish_firmware, unpublish_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.unpublished` | publish_firmware, unpublish_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.verification_failed` | update_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.firmware.waits_for_transaction` | update_firmware | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.metering.clock_at_end` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.metering.clock_during_transaction` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.metering.clock_signed` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.metering.sampled_at_start` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.metering.sampled_evse_unknown` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.metering.sampled_signed` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.alert_cleared_after_reboot` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.alert_without_value` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.base` | set_monitoring_base | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.clear_error` | clear_variable_monitoring | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.clear_refused` | clear_variable_monitoring | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.level` | set_monitoring_level | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.level_refused` | set_monitoring_level | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.periodic` | set_variable_monitoring_periodic | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.report_all` | get_monitoring_report_all | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.report_by_both` | get_monitoring_report_both | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.report_by_criteria` | get_monitoring_report_criteria | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.report_by_variable` | get_monitoring_report_variable | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.set_many` | set_variable_monitoring_many | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.monitoring.set_one` | set_variable_monitoring | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.provisioning.boot_accepted` | - | pass |  |
 | `v21.provisioning.change_availability` | change_availability_inoperative, change_availability_operative | pass |  |
 | `v21.provisioning.data_transfer_from_csms` | data_transfer | pass |  |
@@ -375,22 +477,103 @@ The one failure is the same deviation as in 2.0.1. CitrineOS handles the connect
 | `v21.provisioning.get_base_report` | get_base_report | pass |  |
 | `v21.provisioning.get_composite_schedule` | get_composite_schedule | pass |  |
 | `v21.provisioning.get_variables` | get_variables | pass |  |
+| `v21.provisioning.get_variables_many` | get_variables_many | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.provisioning.network_profile` | set_network_profile | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.provisioning.network_profile_failed` | set_network_profile | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.provisioning.report_configuration` | get_report_configuration | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.provisioning.report_custom` | get_report_custom | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.provisioning.report_full` | get_report_full | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.provisioning.report_summary` | get_base_report | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.provisioning.reset_evse` | reset_evse_on_idle | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.provisioning.reset_evse_immediate` | reset_evse_immediate | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.provisioning.reset_evse_waits` | reset_evse_on_idle | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.provisioning.reset_on_idle` | reset_on_idle | pass |  |
+| `v21.provisioning.reset_waits_for_transaction` | reset_on_idle | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.provisioning.reset_with_transaction` | reset_with_transaction | pass |  |
 | `v21.provisioning.set_variables` | set_variables | pass |  |
+| `v21.provisioning.set_variables_many` | set_variables_many | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.remote_control.request_start` | request_start | pass |  |
+| `v21.remote_control.request_start_authorize` | request_start | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.remote_control.request_start_no_plug` | request_start | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.remote_control.request_start_unplugged` | request_start | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.remote_control.request_stop` | request_stop | pass |  |
+| `v21.remote_control.trigger_firmware_status` | trigger_firmware_status | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.remote_control.trigger_heartbeat` | trigger_heartbeat | pass |  |
+| `v21.remote_control.trigger_log_status` | trigger_log_status | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.remote_control.trigger_meter_values` | trigger_meter_values | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.remote_control.trigger_meter_values_all` | trigger_meter_values_all | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.remote_control.trigger_not_implemented` | trigger_heartbeat | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.remote_control.trigger_status_notification` | trigger_status_notification | pass |  |
+| `v21.remote_control.trigger_status_occupied` | trigger_status_notification | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.remote_control.trigger_transaction_event` | trigger_transaction_event | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.remote_control.trigger_transaction_event_all` | trigger_transaction_event_all | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.remote_control.unlock_connector` | unlock_connector | pass |  |
+| `v21.reservation.any_evse` | reserve_now_station | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.reservation.cancelled` | reserve_now, cancel_reservation | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.reservation.connector_type` | reserve_now_connector_type | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.reservation.expired` | reserve_now_short | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.reservation.refused` | reserve_now | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.reservation.removed_on_fault` | reserve_now | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.reservation.used` | reserve_now | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.reservation.used_by_group` | reserve_now_parent | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.rpc.custom_data` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.rpc.malformed_frame` | - | deviation | CitrineOS answers the truncated frame with an InternalError CallError. The scenario accepts the format and protocol error codes (OCPP-J 4.2.3). Recorded in [known_deviations.yaml](../nightly/known_deviations.yaml). |
 | `v21.rpc.unknown_action` | - | pass |  |
 | `v21.rpc.unknown_message_type` | - | pass |  |
 | `v21.rpc.unsolicited_call_result` | - | pass |  |
 | `v21.security.security_event_notification` | - | pass |  |
+| `v21.smart_charging.cleared_by_criteria` | clear_charging_profile_criteria | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.cleared_by_id` | set_default_profile, clear_charging_profile | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.composite_schedule` | get_composite_schedule | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.composite_schedule_station` | get_composite_schedule_station | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.csms_renegotiates` | set_transaction_profile | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.csms_renegotiates_needs` | set_transaction_profile | deviation | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.default_profile` | set_default_profile | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.default_profile_all` | set_default_profile_all | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.ev_renegotiates` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.ev_schedule` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.ev_schedule_over_limit` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.external_limit` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.external_limit_reported` | get_charging_profiles_by_source | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.external_limit_transaction` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.nothing_to_clear` | clear_charging_profile_criteria | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.profile_refused` | set_transaction_profile | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.profile_replaced` | set_default_profile, replace_default_profile | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.profiles_by_id` | get_charging_profiles_by_id | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.profiles_by_source` | get_charging_profiles_by_source | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.profiles_of_evse` | get_charging_profiles_evse | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.profiles_of_evse_level` | get_charging_profiles_evse_level | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.profiles_of_station` | get_charging_profiles_station | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.recurring_profile` | set_recurring_profile | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.start_with_profile` | request_start_with_profile | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.station_maximum` | set_default_profile, set_station_max_profile | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.smart_charging.transaction_profile` | set_transaction_profile | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.ev_not_ready` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.sequence_restarts` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.start_authorized` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.start_data_signed` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.start_energy_transfer` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.start_parking_bay` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.start_power_path_closed` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.status_ended_queued` | get_transaction_status | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.status_ongoing` | get_transaction_status | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.status_ongoing_queued` | get_transaction_status | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.status_station` | get_transaction_status_all | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.status_station_queued` | get_transaction_status_all | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.stop_connect_timeout` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.stop_deauthorized_on_unplug` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.stop_energy_ended` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.stop_ev_suspended` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.stop_parking_bay_left` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.stop_power_path_opened` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.stop_token_refused` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.stop_unplugged_at_ev` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.stop_unplugged_at_station` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
+| `v21.transactions.token_before_cable` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 | `v21.transactions.transaction_full` | - | pass |  |
 | `v21.transactions.transaction_invalid_token` | - | pass |  |
 | `v21.transactions.transaction_meter_values` | - | pass |  |
+| `v21.transactions.unplug_and_resume` | - | pass | Carried over from the 2.0.1 table; waits for a 2.1 run. |
 
 ## An earlier OCPP 1.6 run through the local adapter
 

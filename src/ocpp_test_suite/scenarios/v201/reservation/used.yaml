@@ -1,6 +1,7 @@
 id: v201.reservation.used
 title: A reservation is used by its driver
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [H01, H03]
 summary: The CSMS reserves the EVSE for the valid token, then authorizes that token and accepts its transaction that names the reservation.
 tags: [remote, reservation, transaction]

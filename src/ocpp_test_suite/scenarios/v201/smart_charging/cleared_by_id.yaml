@@ -1,6 +1,7 @@
 id: v201.smart_charging.cleared_by_id
 title: The CSMS removes the charging limit it set
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K10, K10.FR.02]
 summary: The CSMS sets a default profile and then sends ClearChargingProfile with the id of that profile, and answers a Heartbeat.
 tags: [remote, smart_charging]

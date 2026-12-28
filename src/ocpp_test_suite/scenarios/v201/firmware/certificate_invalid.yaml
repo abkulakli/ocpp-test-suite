@@ -3,6 +3,7 @@
 id: v201.firmware.certificate_invalid
 title: A firmware update refused for an invalid certificate
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [L01, L01.FR.11, A04, A04.FR.03]
 summary: The CSMS sends a signed UpdateFirmware and, after the station answers InvalidCertificate, confirms the security event and answers a Heartbeat.
 tags: [remote, security, firmware]

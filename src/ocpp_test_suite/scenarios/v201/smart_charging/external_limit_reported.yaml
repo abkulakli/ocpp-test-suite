@@ -1,6 +1,7 @@
 id: v201.smart_charging.external_limit_reported
 title: The outside limit shows up among the installed profiles
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K09, K09.FR.03, K12]
 summary: After a limit from an energy management system, the CSMS asks every EVSE for profiles of the limit source EMS, answers the report that holds the limit, and answers when the limit is lifted.
 tags: [remote, smart_charging]

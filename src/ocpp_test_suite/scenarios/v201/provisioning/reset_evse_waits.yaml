@@ -3,6 +3,7 @@
 id: v201.provisioning.reset_evse_waits
 title: A reset of one EVSE that waits for its transaction
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [B12]
 summary: The CSMS asks for an OnIdle reset of the EVSE that is charging, keeps serving the transaction after the station answers Scheduled, and serves the EVSE once it has restarted.
 tags: [provisioning, remote, transaction]

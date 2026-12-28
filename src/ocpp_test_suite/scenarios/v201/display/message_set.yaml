@@ -1,6 +1,7 @@
 id: v201.display.message_set
 title: The CSMS puts a message on the station's display
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [O01, O01.FR.04]
 summary: The CSMS sends SetDisplayMessage for a message of normal priority that belongs to no state or transaction, and answers a Heartbeat.
 tags: [remote, display]

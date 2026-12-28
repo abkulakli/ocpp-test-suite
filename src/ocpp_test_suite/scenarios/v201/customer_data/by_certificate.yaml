@@ -1,6 +1,7 @@
 id: v201.customer_data.by_certificate
 title: A customer known only by a certificate has their data reported and erased
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N10, N10.FR.08]
 summary: The CSMS asks to report and clear the data behind one certificate's hash data, with no token or identifier, and answers the report.
 tags: [remote, diagnostics]

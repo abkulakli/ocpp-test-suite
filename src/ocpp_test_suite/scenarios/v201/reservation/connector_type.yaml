@@ -1,6 +1,7 @@
 id: v201.reservation.connector_type
 title: A reservation that asks for a kind of connector
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [H01, H03]
 summary: The CSMS sends ReserveNow for a connector type and no EVSE, then accepts the transaction of the valid token that names the reservation.
 tags: [remote, reservation, transaction]

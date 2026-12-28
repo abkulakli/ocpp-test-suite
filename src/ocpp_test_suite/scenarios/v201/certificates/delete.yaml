@@ -1,6 +1,7 @@
 id: v201.certificates.delete
 title: The central system deletes a certificate the station reported
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [M03, M04, M04.FR.07]
 summary: The CSMS asks for the manufacturer roots, sends DeleteCertificate with the exact hash data of one of them and answers a Heartbeat.
 tags: [remote, security]

@@ -1,6 +1,7 @@
 id: v201.customer_data.cleared_and_reported
 title: The central system has customer data cleared and reported
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N10, N10.FR.08]
 summary: The CSMS asks to report and clear the data of one token and answers both parts of the report.
 tags: [remote, diagnostics]

@@ -1,6 +1,7 @@
 id: v201.smart_charging.profile_replaced
 title: The CSMS overwrites a default limit it set
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K01, K01.FR.06]
 summary: The CSMS sends a default profile for the EVSE twice, the second time under the id of the first, and answers a Heartbeat.
 tags: [remote, smart_charging]

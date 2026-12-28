@@ -3,6 +3,7 @@
 id: v201.authorization.master_stops_all
 title: A master pass token stops every transaction
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [C16, C01.FR.06, C01.FR.07, C09.FR.12, E01.FR.12]
 summary: With transactions on two EVSEs, the CSMS accepts a master pass token with its group id and names the same group on the stop of each of them.
 tags: [authorization, transactions]

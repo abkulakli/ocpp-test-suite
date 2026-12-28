@@ -1,6 +1,7 @@
 id: v201.smart_charging.ev_schedule
 title: A vehicle states its needs and gets a charging schedule
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K15, K15.FR.02, K15.FR.03, K15.FR.05, K15.FR.07, K01.FR.31, K01.FR.40, K01.FR.41]
 summary: The CSMS answers NotifyEVChargingNeeds with Accepted or Processing, sends a TxProfile for the transaction within 60 seconds and answers the schedule the vehicle returns.
 tags: [smart_charging, transaction]

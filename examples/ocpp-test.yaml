@@ -162,7 +162,7 @@ hooks:
     curl -fsS -X POST "https://csms.example.com/admin/base-report?cp=$OCPP_CP_ID&report=SummaryInventory"
   get_log: curl -fsS -X POST "https://csms.example.com/admin/get-log?cp=$OCPP_CP_ID"
 
-  # OCPP 2.0.1 only. get_security_log is also a 2.0.1 hook: it is listed once, under the OCPP 1.6
+  # OCPP 2.0.1 and 2.1. get_security_log is also a 2.0.1 hook: it is listed once, under the OCPP 1.6
   # security extension above. If your CSMS needs another command for 2.0.1, keep a profile per
   # version (docs/profile.md).
   # send_local_list_full, send_local_list_differential, reserve_now, reserve_now_short,

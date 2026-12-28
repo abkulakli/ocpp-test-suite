@@ -1,6 +1,7 @@
 id: v201.certificates.list_manufacturer_root
 title: The central system asks for the installed manufacturer roots
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [M03]
 summary: The CSMS sends GetInstalledCertificateIds for the manufacturer root type and answers a Heartbeat after the station reports one.
 tags: [remote, security]

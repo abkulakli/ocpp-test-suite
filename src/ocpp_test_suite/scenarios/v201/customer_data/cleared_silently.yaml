@@ -1,6 +1,7 @@
 id: v201.customer_data.cleared_silently
 title: The central system has customer data cleared without a report
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N10, N10.FR.08]
 summary: The CSMS asks to clear the data of one token without a report and answers the confirmation.
 tags: [remote, diagnostics]

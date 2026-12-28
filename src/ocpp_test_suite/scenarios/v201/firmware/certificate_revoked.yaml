@@ -3,6 +3,7 @@
 id: v201.firmware.certificate_revoked
 title: A firmware update refused for a revoked certificate
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [L01, L01.FR.11]
 summary: The CSMS sends a signed UpdateFirmware and, after the station answers RevokedCertificate, still answers a Heartbeat.
 tags: [remote, security, firmware]

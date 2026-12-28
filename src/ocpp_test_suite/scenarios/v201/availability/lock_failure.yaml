@@ -1,6 +1,7 @@
 id: v201.availability.lock_failure
 title: A connector that cannot lock is reported
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [G05, G05.FR.03]
 summary: The CSMS answers the NotifyEvent that reports a connector lock problem.
 tags: [availability]

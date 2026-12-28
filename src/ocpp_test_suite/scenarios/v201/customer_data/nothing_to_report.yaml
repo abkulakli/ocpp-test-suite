@@ -2,6 +2,7 @@
 id: v201.customer_data.nothing_to_report
 title: The station holds nothing about the customer
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N09, N09.FR.01, N09.FR.04]
 summary: The CSMS asks for a report about one token and answers the single empty report.
 tags: [remote, diagnostics]

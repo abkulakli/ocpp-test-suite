@@ -1,0 +1,56 @@
+# As v201/monitoring/report_by_both.yaml, except that the station gives an eventNotificationType
+# for every monitor: OCPP 2.1 requires the field (N02.FR.22) and the 2.0.1 schema does not have
+# it.
+id: v21.monitoring.report_by_both
+title: A monitoring report is filtered by kind and by two variables at once
+ocpp: "2.1"
+spec_refs: [N02]
+summary: The CSMS names all three kinds of monitor and the Power of both the station and its EVSE, and answers both parts of the report.
+tags: [remote, monitoring]
+requires: [hooks.get_monitoring_report_both]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetMonitoringReport
+    reply:
+      status: Accepted
+  - trigger: get_monitoring_report_both
+  - await: GetMonitoringReport
+    within: 30s
+    match:
+      monitoringCriteria: [ThresholdMonitoring, DeltaMonitoring, PeriodicMonitoring]
+      componentVariable:
+        - component: {name: ChargingStation, instance: {$empty: true}, evse: {$empty: true}}
+          variable: {name: Power, instance: {$empty: true}}
+        - component:
+            name: EVSE
+            instance: {$empty: true}
+            evse: {id: "{{profile.evse_id}}", connectorId: {$empty: true}}
+          variable: {name: Power, instance: {$empty: true}}
+  - capture:
+      report_request: $.requestId
+  - send: NotifyMonitoringReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: true
+      monitor:
+        - component: {name: ChargingStation}
+          variable: {name: Power}
+          variableMonitoring:
+            - {id: 101, transaction: false, value: 11000, type: UpperThreshold, severity: 3, eventNotificationType: PreconfiguredMonitor}
+            - {id: 102, transaction: false, value: 500, type: Delta, severity: 6, eventNotificationType: PreconfiguredMonitor}
+            - {id: 103, transaction: false, value: 900, type: Periodic, severity: 7, eventNotificationType: PreconfiguredMonitor}
+  - send: NotifyMonitoringReport
+    payload:
+      requestId: "{{report_request}}"
+      generatedAt: "{{now}}"
+      seqNo: 1
+      tbc: false
+      monitor:
+        - component: {name: EVSE, evse: {id: "{{profile.evse_id}}"}}
+          variable: {name: Power}
+          variableMonitoring:
+            - {id: 201, transaction: false, value: 7400, type: UpperThreshold, severity: 3, eventNotificationType: PreconfiguredMonitor}
+            - {id: 202, transaction: false, value: 900, type: Periodic, severity: 7, eventNotificationType: PreconfiguredMonitor}
+  - send: Heartbeat

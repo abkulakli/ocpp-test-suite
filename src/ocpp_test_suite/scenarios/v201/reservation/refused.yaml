@@ -1,6 +1,7 @@
 id: v201.reservation.refused
 title: The station refuses a reservation
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [H01]
 summary: After the station answers Rejected to a ReserveNow for the EVSE, the CSMS still answers a Heartbeat.
 tags: [remote, reservation]

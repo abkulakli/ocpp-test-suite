@@ -1,6 +1,7 @@
 id: v201.certificates.install_mo_root
 title: A mobility operator's root is added to the station's trust store
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [M05]
 summary: The CSMS sends InstallCertificate for a mobility operator root with a certificate and answers a Heartbeat after the station accepts it.
 tags: [remote, security]

@@ -1,6 +1,7 @@
 id: v201.smart_charging.ev_schedule_over_limit
 title: The vehicle plans to draw more than it was given
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K15, K15.FR.07, K15.FR.13]
 summary: After a vehicle schedule far above the limit of the TxProfile, the CSMS answers it and sends a new TxProfile for the transaction.
 tags: [smart_charging, transaction]

@@ -2,6 +2,7 @@
 id: v201.certificates.delete_failed
 title: The station fails to delete a certificate
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [M03, M04, M04.FR.07]
 summary: After the station answers DeleteCertificate with Failed, the CSMS still answers a Heartbeat.
 tags: [remote, security]

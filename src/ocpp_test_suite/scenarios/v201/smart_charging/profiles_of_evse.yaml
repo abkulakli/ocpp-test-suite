@@ -1,6 +1,7 @@
 id: v201.smart_charging.profiles_of_evse
 title: The default limits of one EVSE are read back
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K09, K09.FR.03]
 summary: The CSMS sends GetChargingProfiles for the EVSE with the purpose TxDefaultProfile, answers both parts of the report and then a Heartbeat.
 tags: [remote, smart_charging]

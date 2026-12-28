@@ -3,6 +3,7 @@
 id: v201.metering.sampled_at_start
 title: Readings arrive with the start of a transaction
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [J02, J02.FR.19]
 summary: The CSMS answers a Started event that carries several sampled measurands.
 tags: [metering, transactions]

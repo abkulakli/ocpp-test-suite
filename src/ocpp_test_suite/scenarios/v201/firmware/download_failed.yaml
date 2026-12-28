@@ -2,6 +2,7 @@
 id: v201.firmware.download_failed
 title: A firmware download fails
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [L01]
 summary: The CSMS sends UpdateFirmware and answers the reports of a download that fails.
 tags: [remote, firmware]

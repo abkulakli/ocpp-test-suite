@@ -2,6 +2,7 @@
 id: v201.transactions.stop_unplugged_at_station
 title: A transaction ends when the cable leaves the station
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E01.FR.12, E06, E07]
 summary: After the driver stops charging with a token, the CSMS answers the connector turning Available and the end event sent once the cable is gone.
 tags: [transactions]

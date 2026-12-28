@@ -59,7 +59,7 @@ ocpp: "2.0.1"
 also: ["2.1"]
 ```
 
-A file with the id `v201.availability.heartbeat` then loads twice: under that id and, under `--ocpp 2.1`, as `v21.availability.heartbeat` with `ocpp` 2.1. Everything else is the same, `spec_refs` included, so both `coverage/v201.yaml` and `coverage/v21.yaml` must know the ids it cites. Payloads are checked against the schemas of the version that runs. A file in `v21/` with the id of a shared scenario is an error. If the two versions need different steps, leave `also` out and write one file in each folder.
+A file with the id `v201.availability.heartbeat` then loads twice: under that id and, under `--ocpp 2.1`, as `v21.availability.heartbeat` with `ocpp` 2.1. Everything else is the same, `spec_refs` included, so both `coverage/v201.yaml` and `coverage/v21.yaml` must know the ids it cites. Payloads are checked against the schemas of the version that runs. A file in `v21/` with the id of a shared scenario is an error. If the two versions need different steps, leave `also` out and write one file in each folder. A file goes into `v21/` only when 2.1 differs from 2.0.1 or the scenario is for 2.1 only. Such a file may include a fragment of `v201/`: the loader looks in `v21/_fragments/` first and then in `v201/_fragments/`.
 
 ## Steps
 

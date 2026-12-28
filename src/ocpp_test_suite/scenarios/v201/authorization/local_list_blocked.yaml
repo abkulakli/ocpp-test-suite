@@ -1,6 +1,7 @@
 id: v201.authorization.local_list_blocked
 title: A blocked token is on the local list as refused
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [D01, D01.FR.01]
 summary: The CSMS sends SendLocalList with an entry for the blocked token whose status is not Accepted, and answers Authorize for that token with Blocked.
 tags: [authorization, remote, local_list]

@@ -3,6 +3,7 @@
 id: v201.transactions.stop_connect_timeout
 title: No vehicle is connected in time and the transaction ends
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E03, E03.FR.02, E06]
 summary: The CSMS accepts the token and then answers the end event sent because no cable was connected within the station's time limit.
 tags: [transactions, authorization]

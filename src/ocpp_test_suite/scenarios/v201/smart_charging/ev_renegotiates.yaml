@@ -1,6 +1,7 @@
 id: v201.smart_charging.ev_renegotiates
 title: The vehicle asks for a new schedule while charging
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K17, K17.FR.02, K17.FR.03, K17.FR.05, K17.FR.07]
 summary: The CSMS answers a second NotifyEVChargingNeeds of the same transaction with Accepted or Processing and sends a new TxProfile.
 tags: [smart_charging, transaction]

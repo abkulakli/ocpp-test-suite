@@ -642,7 +642,7 @@ V201_IDS = {
     "v201.transactions.transaction_meter_values",
 }
 
-#: The hook names the profile documents for OCPP 2.0.1.
+#: The hook names the profile documents for OCPP 2.0.1 and 2.1.
 V201_HOOKS = {
     "request_start",
     "request_stop",
@@ -661,10 +661,6 @@ V201_HOOKS = {
     "get_base_report",
     "get_composite_schedule",
     "get_log",
-}
-
-#: Hook names documented for OCPP 2.0.1 that no OCPP 2.1 scenario uses.
-V201_ONLY_HOOKS = {
     "get_variables_many",
     "set_variables_many",
     "get_report_configuration",
@@ -762,13 +758,14 @@ V201_ONLY_HOOKS = {
 ID_TOKENS_V201 = ("valid", "invalid", "expired", "blocked", "sibling", "master")
 PROFILE_KEYS_V201 = (
     {f"id_token.{name}" for name in ID_TOKENS_V201}
-    | {f"hooks.{n}" for n in V201_HOOKS | V201_ONLY_HOOKS}
+    | {f"hooks.{n}" for n in V201_HOOKS}
     | {"second_evse_id", "features.contract_tokens", "features.external_limits"}
     | {"features.ev_schedules", "features.total_cost"}
 )
 
-#: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
-ONLY_IN_V201: set[str] = {
+#: Scenarios whose broken-CSMS rows are written for 2.0.1 alone. Most are one file for both
+#: versions; the few with a file of their own in v21/ have 2.1 rows written next to the others.
+PROVED_BY_2_0_1_ROWS: set[str] = {
     *V201_DISPLAY_BATCH,
     *V201_MONITORING_BATCH,
     *V201_TRANSACTION_FLOWS,
@@ -943,13 +940,13 @@ def test_v201_requires_and_hooks_use_documented_names(v201):
         assert set(s.requires) <= PROFILE_KEYS_V201, (s.id, s.requires)
         for step in s.steps:
             if isinstance(step, Trigger):
-                assert step.hook in V201_HOOKS | V201_ONLY_HOOKS, (s.id, step.hook)
+                assert step.hook in V201_HOOKS, (s.id, step.hook)
                 assert f"hooks.{step.hook}" in s.requires, (s.id, step.hook)
 
 
 def test_every_documented_v201_hook_is_used(v201):
     used = {step.hook for s in v201 for step in s.steps if isinstance(step, Trigger)}
-    assert used == V201_HOOKS | V201_ONLY_HOOKS
+    assert used == V201_HOOKS
 
 
 #: The hooks that have the CSMS set a charging profile.

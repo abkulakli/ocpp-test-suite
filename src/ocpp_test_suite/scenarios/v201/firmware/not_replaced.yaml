@@ -3,6 +3,7 @@
 id: v201.firmware.not_replaced
 title: A second firmware update is rejected during installation
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [L01, L01.FR.11, A04, A04.FR.03]
 summary: The CSMS sends a second UpdateFirmware while the station installs a signed update and, after the station answers Rejected, still answers the reports of the first update.
 tags: [remote, firmware]

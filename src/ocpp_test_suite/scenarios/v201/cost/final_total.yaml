@@ -1,6 +1,7 @@
 id: v201.cost.final_total
 title: The CSMS gives the total cost when the transaction ends
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [I03, I03.FR.02]
 summary: The CSMS answers the event that ends a metered transaction with a totalCost.
 tags: [cost, transaction]

@@ -1,6 +1,7 @@
 id: v201.rpc.custom_data
 title: Unknown customData does not get a request refused
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [OCPP-J:9]
 summary: The CSMS answers requests normally when they carry customData from a vendor it does not know, at the top level and nested.
 tags: [rpc]

@@ -1,6 +1,7 @@
 id: v201.authorization.contract_refused
 title: An eMAID whose certificate nobody can vouch for is turned down
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [C07, C07.FR.04]
 summary: The CSMS answers Authorize for an unknown eMAID, sent with certificate hash data it cannot verify, with a token status other than Accepted and does not call the certificate good.
 tags: [authorization, security]

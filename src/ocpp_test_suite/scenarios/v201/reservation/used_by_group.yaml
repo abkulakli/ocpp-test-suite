@@ -1,6 +1,7 @@
 id: v201.reservation.used_by_group
 title: Another member of the group uses a reservation
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [H01, H03, C09, C09.FR.09, C09.FR.12]
 summary: The CSMS reserves the EVSE with a group id, gives the sibling token that group id and accepts its transaction that names the reservation.
 tags: [remote, reservation, transaction]

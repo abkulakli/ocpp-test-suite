@@ -2,6 +2,7 @@
 id: v201.transactions.token_before_cable
 title: Token first, cable second
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E03, E03.FR.02]
 summary: The CSMS accepts a known token that opens a transaction before the cable is in, then answers the cable and charging events that follow without a token.
 tags: [transactions, authorization]

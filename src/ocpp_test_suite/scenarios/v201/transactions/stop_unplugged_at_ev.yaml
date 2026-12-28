@@ -4,6 +4,7 @@
 id: v201.transactions.stop_unplugged_at_ev
 title: A transaction ends when the cable leaves the vehicle
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E02.FR.02, E06, E09]
 summary: The CSMS answers an end event for a cable pulled out of the vehicle mid-charge while the connector is still occupied, and the Available report that comes later.
 tags: [transactions]

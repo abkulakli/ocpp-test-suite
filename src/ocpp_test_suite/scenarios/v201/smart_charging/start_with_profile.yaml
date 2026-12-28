@@ -3,6 +3,7 @@
 id: v201.smart_charging.start_with_profile
 title: A remote start brings its own charging limit
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K05, K05.FR.02, F02.FR.17, F02.FR.19, K01.FR.16, K01.FR.31, K01.FR.40, K01.FR.41]
 summary: The CSMS sends RequestStartTransaction for the EVSE with a TxProfile that names no transaction, and accepts its token on the events of the transaction.
 tags: [remote, smart_charging, transaction]

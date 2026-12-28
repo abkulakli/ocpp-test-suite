@@ -1,6 +1,7 @@
 id: v201.certificates.list_two_types
 title: The central system asks for two certificate types in one request
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [M03]
 summary: The CSMS names both the CSMS root and the manufacturer root types in one GetInstalledCertificateIds and answers a Heartbeat after the report.
 tags: [remote, security]

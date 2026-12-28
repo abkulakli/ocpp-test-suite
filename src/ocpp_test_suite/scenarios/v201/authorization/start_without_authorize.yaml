@@ -4,6 +4,7 @@
 id: v201.authorization.start_without_authorize
 title: A blocked token that was never sent to Authorize is refused at the start
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E05, E05.FR.01, C12, C12.FR.03]
 summary: The CSMS answers Blocked to a blocked token that first arrives on the event starting a transaction, and answers the end event that reports the station deauthorizing it.
 tags: [authorization, transactions]
