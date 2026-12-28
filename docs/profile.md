@@ -260,7 +260,7 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `reserve_now_connector_type` | ReserveNow for the token in `OCPP_ID_TOKEN` with a `connectorType` and no `evseId` | `reservation.connector_type` |
 | `reserve_now_parent` (name also used by OCPP 1.6) | ReserveNow with `evseId` set to `OCPP_EVSE_ID`, the token in `OCPP_ID_TOKEN` and the `groupIdToken` that `id_tokens.valid` and `id_tokens.sibling` share | `reservation.used_by_group` |
 | `cancel_reservation` (name also used by OCPP 1.6) | CancelReservation with `reservationId` set to `OCPP_RESERVATION_ID` | `reservation.cancelled` |
-| `set_default_profile` (name also used by OCPP 1.6) | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxDefaultProfile` ([charging profiles](#charging-profiles-in-ocpp-201)) | `smart_charging.default_profile`, `smart_charging.station_maximum`, `smart_charging.profile_replaced` |
+| `set_default_profile` (name also used by OCPP 1.6) | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxDefaultProfile` ([charging profiles](#charging-profiles-in-ocpp-201)) | `smart_charging.default_profile`, `smart_charging.cleared_by_id`, `smart_charging.station_maximum`, `smart_charging.profile_replaced` |
 | `replace_default_profile` | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxDefaultProfile` whose `id` is `OCPP_CHARGING_PROFILE_ID`, which is always set | `smart_charging.profile_replaced` |
 | `set_default_profile_all` | SetChargingProfile with `evseId` 0 and a `TxDefaultProfile` | `smart_charging.default_profile_all` |
 | `set_station_max_profile` | SetChargingProfile with `evseId` 0 and a `ChargingStationMaxProfile` whose `chargingProfileKind` is `Absolute` or `Recurring` | `smart_charging.station_maximum` |

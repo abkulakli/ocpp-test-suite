@@ -13,8 +13,8 @@ both values  338 of 426 conditions (79.3%)
 ```
 
 Measured on commit 1cc9d39 by `tools/mcdc_pin.py` (426 conditions, 852 pins, 200 of them re-run
-once without the generic tests). Commits after it change documentation, CLAUDE.md and the
-harness's report formatting, not the package or its tests.
+once without the generic tests). The package has changed since; conditions added later are at the
+end of this page.
 
 ## How to read the numbers
 
@@ -678,3 +678,33 @@ tests/test_loader.py tests/test_executor.py tests/test_cli_run.py`.
 | 285 | `head == "features"` | test_loader::test_requires_accepts_every_known_feature_and_any_other_name | test_loader::test_requires_rejects_an_unknown_feature_and_lists_the_known_ones[features.ev_schedule] | both values |
 | 285 | `dot` | test_loader::test_requires_accepts_every_known_feature_and_any_other_name | test_loader::test_requires_rejects_an_unknown_feature_and_lists_the_known_ones[features.ev_schedule] | both values |
 | 285 | `feature not in FEATURES` | test_loader::test_requires_accepts_every_known_feature_and_any_other_name | test_loader::test_requires_rejects_an_unknown_feature_and_lists_the_known_ones[features.ev_schedule] | both values |
+
+### The $ignore_case match operator
+
+```
+pinning rule 9 of 9 conditions (100%)
+both values  8 of 9 conditions (88.9%)
+```
+
+Measured on commit 4f71e77 with `tools/mcdc_pin.py run --only _matching.py:55 _matching.py:57
+_matching.py:97 _matching.py:112 loader.py:171 loader.py:172 loader.py:174 --tests
+tests/test_matching.py tests/test_loader.py`.
+
+#### _matching.py
+
+| Line | Condition | Red when pinned True | Red when pinned False | Status |
+| --- | --- | --- | --- | --- |
+| 55 | `operator == IGNORE_CASE` | test_matching::test_matches[expected0-actual0] | test_matching::test_the_ignore_case_operator[want0-actual0-True] | both values |
+| 57 | `_same_text(wanted, actual)` | test_matching::test_the_ignore_case_operator[want3-actual3-False] | test_matching::test_the_ignore_case_operator[want0-actual0-True] | both values |
+| 97 | `key == IGNORE_CASE` | - | test_matching::test_the_ignore_case_operator[want0-actual0-True] | one value |
+| 112 | `isinstance(wanted, str)` | test_matching::test_the_ignore_case_operator[want7-actual7-False] | test_matching::test_the_ignore_case_operator[want0-actual0-True] | both values |
+| 112 | `isinstance(actual, str)` | test_matching::test_the_ignore_case_operator[want5-actual5-False] | test_matching::test_the_ignore_case_operator[want0-actual0-True] | both values |
+| 112 | `wanted.lower() == actual.lower()` | test_matching::test_the_ignore_case_operator[want3-actual3-False] | test_matching::test_the_ignore_case_operator[want0-actual0-True] | both values |
+
+#### loader.py
+
+| Line | Condition | Red when pinned True | Red when pinned False | Status |
+| --- | --- | --- | --- | --- |
+| 171 | `IGNORE_CASE in value` | test_loader::test_every_step_kind_is_parsed | - | both values |
+| 172 | `isinstance(value[IGNORE_CASE], str)` | - | test_loader::test_the_ignore_case_operator_loads_with_a_string_or_a_placeholder | both values |
+| 174 | `len(value) > 1` | test_loader::test_the_ignore_case_operator_loads_with_a_string_or_a_placeholder | - | both values |

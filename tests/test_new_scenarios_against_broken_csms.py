@@ -3910,6 +3910,58 @@ async def test_a_hook_scenario_passes_when_the_csms_makes_the_call(ocpp, scenari
     assert result.status == "pass", (scenario_id, result.reason)
 
 
+def matches_the_transaction_id(value) -> bool:
+    """Whether an awaited match pins the transaction id somewhere inside it."""
+    if isinstance(value, dict):
+        return "{{transaction_id}}" in str(value.get("transactionId")) or any(
+            matches_the_transaction_id(item) for item in value.values()
+        )
+    return isinstance(value, list) and any(matches_the_transaction_id(item) for item in value)
+
+
+def in_capitals(value):
+    """The payload with every transaction id in it written in capitals."""
+    if isinstance(value, dict):
+        return {
+            k: v.upper() if k == "transactionId" and isinstance(v, str) else in_capitals(v)
+            for k, v in value.items()
+        }
+    return [in_capitals(item) for item in value] if isinstance(value, list) else value
+
+
+TRANSACTION_ID_AWAITS = [
+    (ocpp, scenario_id)
+    for ocpp in ("2.0.1", "2.1")
+    for scenario_id, scenario in sorted(SCENARIOS[ocpp].items())
+    if any(isinstance(s, Await) and matches_the_transaction_id(s.match) for s in scenario.steps)
+]
+
+
+@pytest.mark.parametrize(("ocpp", "scenario_id"), TRANSACTION_ID_AWAITS)
+async def test_a_csms_that_writes_the_transaction_id_in_capitals_passes(
+    ocpp, scenario_id, tmp_path
+):
+    """The transaction id is an identifierString, so its case carries nothing."""
+    changed = []
+
+    async def csms(station):
+        correct = station._csms_calls
+
+        def calls(action, payload):
+            sent = in_capitals(payload)
+            changed.append(sent != payload)
+            correct(action, sent)
+
+        station._csms_calls = calls
+
+    scenario = SCENARIOS[ocpp][scenario_id]
+    hooks = fake_hooks(scenario, VERSION_DIR[ocpp], tmp_path)
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    result = await run_scenario(scenario, adapter, spec(ocpp), profile(**hooks), False, timing=FAST)
+    assert result.status == "pass", (scenario_id, result.reason)
+    assert any(changed)
+
+
 #: The same command with the other value, so a hook that names the wrong thing is a real call.
 OTHER_PARAM = {
     "Inoperative": "Operative",

@@ -63,14 +63,14 @@ steps:
         $any_of:
           - chargingProfilePurpose: TxProfile
             chargingProfileKind: Relative
-            transactionId: "{{transaction_id}}"
+            transactionId: {$ignore_case: "{{transaction_id}}"}
             chargingSchedule:
               - startSchedule: {$empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
           - chargingProfilePurpose: TxProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
-            transactionId: "{{transaction_id}}"
+            transactionId: {$ignore_case: "{{transaction_id}}"}
             chargingSchedule:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:
@@ -96,14 +96,14 @@ steps:
         $any_of:
           - chargingProfilePurpose: TxProfile
             chargingProfileKind: Relative
-            transactionId: "{{transaction_id}}"
+            transactionId: {$ignore_case: "{{transaction_id}}"}
             chargingSchedule:
               - startSchedule: {$empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
           - chargingProfilePurpose: TxProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
-            transactionId: "{{transaction_id}}"
+            transactionId: {$ignore_case: "{{transaction_id}}"}
             chargingSchedule:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:

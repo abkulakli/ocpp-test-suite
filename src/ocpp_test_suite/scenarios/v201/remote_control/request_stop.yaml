@@ -40,7 +40,7 @@ steps:
   - await: RequestStopTransaction
     within: 30s
     match:
-      transactionId: "{{transaction_id}}"
+      transactionId: {$ignore_case: "{{transaction_id}}"}
   - sleep: 1s
   - send: TransactionEvent
     payload:

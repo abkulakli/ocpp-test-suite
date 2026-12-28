@@ -22,7 +22,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 1.6 on SteVe 3.15.0
 
-92 of 92 pass with each adapter. Run on 2026-12-24 with the `ocpp-cp-simulator` and the `simitnow` adapter at the same time. Each run was split into three parts under three charge point ids, all with exit code 0; the longest part took 119.4 seconds with `ocpp-cp-simulator` and 123.7 seconds with `simitnow`.
+92 of 92 pass with each adapter. Run on 2026-12-28 with the `ocpp-cp-simulator` and the `simitnow` adapter at the same time. Each run was split into three parts under three charge point ids, all with exit code 0; the longest part took 122.3 seconds with `ocpp-cp-simulator` and 132.4 seconds with `simitnow`.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -121,7 +121,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-216 of 218 pass with each adapter and 2 are deviations. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 218 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 443.8 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 320.7 seconds. The two `csms_renegotiates` scenarios ran last, on their own, because one of them is a deviation that leaves its transaction open. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile. The rig sets no tariff in CitrineOS, so the `totalCost` it returns in `v201.cost.final_total` is 0.
+216 of 218 pass with each adapter and 2 are deviations. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 218 scenarios on 2026-12-28. The `ocpp-cp-simulator` run was under one charge point id and took 495.1 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 348.0 seconds. The two `csms_renegotiates` scenarios ran last, on their own, because one of them is a deviation that leaves its transaction open. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile. The rig sets no tariff in CitrineOS, so the `totalCost` it returns in `v201.cost.final_total` is 0.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -346,10 +346,10 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.1 on CitrineOS 2.1.0
 
-**Run date:** 2026-12-21, by hand, with the `ocpp-cp-simulator` adapter (daemon image `ghcr.io/shiv3/ocpp-cp-simulator:latest`, version `73403a8-dev`) on the same Docker network as CitrineOS, with `nightly/profiles/citrineos-21.yaml`. The 2.1 scenarios are the 2.0.1 ones checked against the 2.1 schemas. The summary line of the run:
+**Run date:** 2026-12-28, by hand, with the `ocpp-cp-simulator` adapter (daemon image `ghcr.io/shiv3/ocpp-cp-simulator:latest`, version `73403a8-dev`) on the same Docker network as CitrineOS, with `nightly/profiles/citrineos-21.yaml`. The 2.1 scenarios are the 2.0.1 ones checked against the 2.1 schemas. The summary line of the run:
 
 ```
-34 passed, 1 failed, 0 warnings, 0 skipped in 37.9s
+34 passed, 1 failed, 0 warnings, 0 skipped in 47.0s
 ```
 
 The one failure is the same deviation as in 2.0.1. CitrineOS handles the connection as OCPP 2.1 (its log names the `ocpp2.1` subprotocol).
