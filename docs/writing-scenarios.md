@@ -55,13 +55,11 @@ steps:
 A scenario that reads the same under OCPP 2.0.1 and 2.1 is written once, in `v201/`:
 
 ```yaml
-id: v201.availability.heartbeat
-title: A heartbeat returns the server time
 ocpp: "2.0.1"
 also: ["2.1"]
 ```
 
-It loads twice: as `v201.availability.heartbeat` and, under `--ocpp 2.1`, as `v21.availability.heartbeat` with `ocpp` 2.1. Everything else is the same, `spec_refs` included, so both `coverage/v201.yaml` and `coverage/v21.yaml` must know the ids it cites. Payloads are checked against the schemas of the version that runs. A file in `v21/` with the id of a shared scenario is an error. If the two versions need different steps, leave `also` out and write one file in each folder.
+A file with the id `v201.availability.heartbeat` then loads twice: under that id and, under `--ocpp 2.1`, as `v21.availability.heartbeat` with `ocpp` 2.1. Everything else is the same, `spec_refs` included, so both `coverage/v201.yaml` and `coverage/v21.yaml` must know the ids it cites. Payloads are checked against the schemas of the version that runs. A file in `v21/` with the id of a shared scenario is an error. If the two versions need different steps, leave `also` out and write one file in each folder.
 
 ## Steps
 

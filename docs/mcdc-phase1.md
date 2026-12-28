@@ -708,3 +708,23 @@ tests/test_matching.py tests/test_loader.py`.
 | 171 | `IGNORE_CASE in value` | test_loader::test_every_step_kind_is_parsed | - | both values |
 | 172 | `isinstance(value[IGNORE_CASE], str)` | - | test_loader::test_the_ignore_case_operator_loads_with_a_string_or_a_placeholder | both values |
 | 174 | `len(value) > 1` | test_loader::test_the_ignore_case_operator_loads_with_a_string_or_a_placeholder | - | both values |
+
+### One scenario file for 2.0.1 and 2.1
+
+Measured on commit a23a1a9 with `tools/mcdc_pin.py run --only loader.py:255 loader.py:256
+loader.py:261 loader.py:305 loader.py:337 loader.py:361 loader.py:376 loader.py:379 --tests
+tests/test_loader.py tests/test_cli_run.py`.
+
+#### loader.py
+
+| Line | Condition | Red when pinned True | Red when pinned False | Status |
+| --- | --- | --- | --- | --- |
+| 255 | `any(t.is_relative_to(root) for root in allowed)` | test_loader::test_include_missing_or_escaping_path_is_error | test_loader::test_include_inlines_fragment_steps | both values |
+| 256 | `inside` | test_loader::test_include_missing_or_escaping_path_is_error | test_loader::test_include_inlines_fragment_steps | both values |
+| 261 | `t.is_file()` | test_loader::test_a_v21_file_includes_from_v21_first_and_then_from_v201 | test_loader::test_a_v21_file_includes_from_v21_first_and_then_from_v201 | both values |
+| 305 | `"also" in doc` | test_loader::test_loads_and_sorts_by_id | test_loader::test_also_is_only_for_a_file_in_v201[v16-1.6] | both values |
+| 305 | `vdir != "v201"` | test_loader::test_a_v201_file_with_also_loads_under_both_versions | test_loader::test_also_is_only_for_a_file_in_v201[v16-1.6] | both values |
+| 337 | `FRAGMENTS_DIR not in p.relative_to(vroot).parts` | test_loader::test_include_inlines_fragment_steps | test_loader::test_loads_and_sorts_by_id | both values |
+| 361 | `vdir == "v21"` | test_loader::test_an_include_that_leaves_the_allowed_folders_is_refused[v16-1.6-../v201/_fragments/x.yaml] | test_loader::test_a_v21_file_includes_from_v21_first_and_then_from_v201 | both values |
+| 376 | `vdir == "v21"` | test_loader::test_a_v201_file_with_also_loads_under_both_versions | test_loader::test_a_v201_file_with_also_loads_under_both_versions | both values |
+| 379 | `"also" in doc` | test_loader::test_loads_the_2_1_version_directory_by_either_name | test_loader::test_a_v201_file_with_also_loads_under_both_versions | both values |
