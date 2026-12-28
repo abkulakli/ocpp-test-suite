@@ -1,0 +1,28 @@
+id: v201.display.message_set
+title: The CSMS puts a message on the station's display
+ocpp: "2.0.1"
+spec_refs: [O01, O01.FR.04]
+summary: The CSMS sends SetDisplayMessage for a message of normal priority that belongs to no state or transaction, and answers a Heartbeat.
+tags: [remote, display]
+requires: [hooks.set_display_message]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the station's messages by itself once one was accepted.
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Accepted
+  - set_reply: SetDisplayMessage
+    reply:
+      status: Accepted
+  - trigger: set_display_message
+  - await: SetDisplayMessage
+    within: 30s
+    match:
+      message:
+        id: {$not_empty: true}
+        priority: NormalCycle
+        state: {$empty: true}
+        transactionId: {$empty: true}
+        message:
+          content: {$not_empty: true}
+  - send: Heartbeat

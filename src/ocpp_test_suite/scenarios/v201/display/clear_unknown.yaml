@@ -1,0 +1,24 @@
+id: v201.display.clear_unknown
+title: A message that was never set cannot be removed
+ocpp: "2.0.1"
+spec_refs: [O05]
+summary: The CSMS sends ClearDisplayMessage for the given id and, after the station answers Unknown, answers a Heartbeat.
+tags: [remote, display]
+requires: [hooks.clear_display_message]
+steps:
+  - include: _fragments/boot.yaml
+  # The CSMS has not set this message, so the scenario picks its id and the hook is given it.
+  - capture:
+      display_message_id: "{{profile.evse_id}}"
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Unknown
+  - set_reply: ClearDisplayMessage
+    reply:
+      status: Unknown
+  - trigger: clear_display_message
+  - await: ClearDisplayMessage
+    within: 30s
+    match:
+      id: "{{display_message_id}}"
+  - send: Heartbeat

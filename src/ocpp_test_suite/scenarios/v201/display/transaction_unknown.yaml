@@ -1,0 +1,79 @@
+# The transaction has stopped on the station, and the event that ends it has not been sent yet
+# when the message arrives. The CSMS cannot know this.
+id: v201.display.transaction_unknown
+title: The transaction a message belongs to is already over on the station
+ocpp: "2.0.1"
+spec_refs: [O02]
+summary: The station has stopped the transaction and not yet reported it, so it answers UnknownTransaction to a message for it, and the CSMS answers a Heartbeat and accepts the late event that ends the transaction.
+tags: [remote, display, transaction]
+requires: [id_token.valid, hooks.set_display_message_transaction]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - capture:
+      transaction_id: "{{uuid}}"
+  # A CSMS may send the running cost of the transaction by itself.
+  - set_reply: CostUpdated
+    reply: {}
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  # The transaction stops here. The station sends the event after it has answered the message.
+  - capture:
+      stopped_at: "{{now}}"
+  # A CSMS may ask for the station's messages by itself.
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Unknown
+  - set_reply: SetDisplayMessage
+    reply:
+      status: UnknownTransaction
+  - trigger: set_display_message_transaction
+  - await: SetDisplayMessage
+    within: 30s
+    match:
+      message:
+        id: {$not_empty: true}
+        priority: NormalCycle
+        state: {$empty: true}
+        transactionId: {$ignore_case: "{{transaction_id}}"}
+        message:
+          content: {$not_empty: true}
+  - send: Heartbeat
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{stopped_at}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat

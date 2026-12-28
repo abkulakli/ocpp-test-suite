@@ -121,7 +121,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.0.1 on CitrineOS 2.1.0
 
-198 of 200 pass with each adapter and 2 are deviations. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 200 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 467.1 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 323.3 seconds. The two `csms_renegotiates` scenarios ran last, on their own, because one of them is a deviation that leaves its transaction open. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile.
+216 of 218 pass with each adapter and 2 are deviations. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 218 scenarios on 2026-12-27. The `ocpp-cp-simulator` run was under one charge point id and took 443.8 seconds. The `simitnow` run was split into three parts under three charge point ids, and the longest part took 320.7 seconds. The two `csms_renegotiates` scenarios ran last, on their own, because one of them is a deviation that leaves its transaction open. CitrineOS allows one open transaction per token, so each part had its own tokens. `v201.authorization.local_list_group` therefore failed in those runs, since its hook names the sibling token of the packaged profile, and it passed on both adapters when run again with that profile. The rig sets no tariff in CitrineOS, so the `totalCost` it returns in `v201.cost.final_total` is 0.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -169,6 +169,8 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.certificates.list_v2g_chain` | list_v2g_chain | pass |  |
 | `v201.certificates.list_v2g_root` | list_v2g_root | pass |  |
 | `v201.connection.reconnect_reboot` | - | pass |  |
+| `v201.cost.final_total` | - | pass |  |
+| `v201.cost.running_total` | cost_updated | pass |  |
 | `v201.customer_data.by_certificate` | clear_and_report_customer_certificate | pass |  |
 | `v201.customer_data.by_identifier` | clear_and_report_customer_id | pass |  |
 | `v201.customer_data.cleared_and_reported` | clear_and_report_customer | pass |  |
@@ -183,6 +185,22 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v201.diagnostics.log_replaced` | get_log | pass |  |
 | `v201.diagnostics.log_status_notification` | - | pass |  |
 | `v201.diagnostics.security_log` | get_security_log | pass |  |
+| `v201.display.clear_unknown` | clear_display_message | pass |  |
+| `v201.display.list_all` | set_display_message, get_display_messages_all | pass |  |
+| `v201.display.list_by_id` | set_display_message, get_display_messages_by_id | pass |  |
+| `v201.display.list_by_priority` | set_display_message, get_display_messages_by_priority | pass |  |
+| `v201.display.list_by_state` | set_display_message_state, get_display_messages_by_state | pass |  |
+| `v201.display.list_no_match` | get_display_messages_by_id | pass |  |
+| `v201.display.list_none` | get_display_messages_all | pass |  |
+| `v201.display.message_cleared` | set_display_message, clear_display_message | pass |  |
+| `v201.display.message_for_state` | set_display_message_state | pass |  |
+| `v201.display.message_for_transaction` | set_display_message_transaction | pass |  |
+| `v201.display.message_refused` | set_display_message, set_display_message_state | pass |  |
+| `v201.display.message_replaced` | set_display_message | pass |  |
+| `v201.display.message_scheduled` | set_display_message_scheduled | pass |  |
+| `v201.display.message_scheduled_transaction` | set_display_message_scheduled_transaction | pass |  |
+| `v201.display.message_set` | set_display_message | pass |  |
+| `v201.display.transaction_unknown` | set_display_message_transaction | pass |  |
 | `v201.firmware.certificate_invalid` | update_firmware | pass |  |
 | `v201.firmware.certificate_revoked` | update_firmware | pass |  |
 | `v201.firmware.download_failed` | update_firmware | pass |  |

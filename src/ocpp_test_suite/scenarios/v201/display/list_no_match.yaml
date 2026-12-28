@@ -1,0 +1,26 @@
+id: v201.display.list_no_match
+title: No message has the id the CSMS asks for
+ocpp: "2.0.1"
+spec_refs: [O04]
+summary: The CSMS asks for a message by the given id and, after the station answers Unknown, answers a Heartbeat.
+tags: [remote, display]
+requires: [hooks.get_display_messages_by_id]
+steps:
+  - include: _fragments/boot.yaml
+  # The CSMS has not set this message, so the scenario picks its id and the hook is given it.
+  - capture:
+      display_message_id: "{{profile.evse_id}}"
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Unknown
+  # A request the CSMS sends by itself has arrived by now and cannot pass for the hook's.
+  - sleep: 1s
+  - trigger: get_display_messages_by_id
+  - await: GetDisplayMessages
+    within: 30s
+    match:
+      requestId: {$not_empty: true}
+      id: ["{{display_message_id}}"]
+      priority: {$empty: true}
+      state: {$empty: true}
+  - send: Heartbeat

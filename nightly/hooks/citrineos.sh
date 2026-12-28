@@ -6,7 +6,8 @@
 #   nightly/hooks/citrineos.sh <hook name>
 #
 # Inputs from ocpp-test: OCPP_CP_ID, OCPP_EVSE_ID, OCPP_CONNECTOR_ID, OCPP_ID_TOKEN,
-# OCPP_TRANSACTION_ID, OCPP_RESERVATION_ID, OCPP_CHARGING_PROFILE_ID, OCPP_MONITOR_ID. Optional input from you: CITRINEOS_API (default
+# OCPP_TRANSACTION_ID, OCPP_RESERVATION_ID, OCPP_CHARGING_PROFILE_ID, OCPP_DISPLAY_MESSAGE_ID,
+# OCPP_MONITOR_ID. Optional input from you: CITRINEOS_API (default
 # http://127.0.0.1:18080) and CITRINEOS_OCPP, the OCPP version whose REST routes are called: 2.0.1
 # (default) or 2.1. The 2.1 profile sets it on every hook.
 #
@@ -209,6 +210,29 @@ if install_in:
 print(json.dumps({"requestId": int(request_id), "firmware": firmware}))
 PY
 )
+
+# A SetDisplayMessage request: a message of normal priority in US English. The argument holds
+# further members of the message, each with its leading comma. The message keeps
+# OCPP_DISPLAY_MESSAGE_ID when it is set, so a second send replaces the first.
+display_message() {
+  number=${OCPP_DISPLAY_MESSAGE_ID:-}
+  [ -n "$number" ] || number=$(new_number) || return 1
+  printf '{"message":{"id":%s,"priority":"NormalCycle"%s,"message":{"format":"UTF8","language":"en-US","content":"OCPP test message"}}}' \
+    "$number" "${1:-}"
+}
+
+# A GetDisplayMessages request. The argument holds the filters, each with its leading comma.
+display_messages_request() {
+  asked=$(date +%s) || return 1
+  printf '{"requestId":%s%s}' "$asked" "${1:-}"
+}
+
+# The start and the end of a message shown from one hour ahead for one hour.
+display_times() {
+  begins=$(seconds_ahead 3600) || return 1
+  ends=$(seconds_ahead 7200) || return 1
+  printf ',"startDateTime":"%s","endDateTime":"%s"' "$begins" "$ends"
+}
 
 case "$hook" in
   request_start)
@@ -542,6 +566,46 @@ case "$hook" in
     path=monitoring/clearVariableMonitoring
     : "${OCPP_MONITOR_ID:?no monitor id}"
     body=$(printf '{"id":[%s]}' "$OCPP_MONITOR_ID") ;;
+  set_display_message)
+    path=configuration/setDisplayMessage
+    body=$(display_message) ;;
+  set_display_message_state)
+    path=configuration/setDisplayMessage
+    body=$(display_message ',"state":"Idle"') ;;
+  set_display_message_transaction)
+    path=configuration/setDisplayMessage
+    running=${OCPP_TRANSACTION_ID:?no transaction is running}
+    body=$(display_message ",\"transactionId\":\"$running\"") ;;
+  set_display_message_scheduled)
+    path=configuration/setDisplayMessage
+    times=$(display_times)
+    body=$(display_message "$times") ;;
+  set_display_message_scheduled_transaction)
+    path=configuration/setDisplayMessage
+    running=${OCPP_TRANSACTION_ID:?no transaction is running}
+    times=$(display_times)
+    body=$(display_message ",\"transactionId\":\"$running\"$times") ;;
+  get_display_messages_all)
+    path=configuration/getDisplayMessages
+    body=$(display_messages_request) ;;
+  get_display_messages_by_id)
+    path=configuration/getDisplayMessages
+    number=${OCPP_DISPLAY_MESSAGE_ID:?no display message id}
+    body=$(display_messages_request ",\"id\":[$number]") ;;
+  get_display_messages_by_priority)
+    path=configuration/getDisplayMessages
+    body=$(display_messages_request ',"priority":"NormalCycle"') ;;
+  get_display_messages_by_state)
+    path=configuration/getDisplayMessages
+    body=$(display_messages_request ',"state":"Idle"') ;;
+  clear_display_message)
+    path=configuration/clearDisplayMessage
+    number=${OCPP_DISPLAY_MESSAGE_ID:?no display message id}
+    body=$(printf '{"id":%s}' "$number") ;;
+  cost_updated)
+    path=transactions/costUpdated
+    running=${OCPP_TRANSACTION_ID:?no transaction is running}
+    body=$(printf '{"totalCost":4.5,"transactionId":"%s"}' "$running") ;;
   *)
     echo "citrineos.sh: unknown hook '$hook'" >&2
     exit 2 ;;

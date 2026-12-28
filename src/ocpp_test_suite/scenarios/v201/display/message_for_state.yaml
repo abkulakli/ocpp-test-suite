@@ -1,0 +1,28 @@
+id: v201.display.message_for_state
+title: Text that is meant to appear while nobody is charging
+ocpp: "2.0.1"
+spec_refs: [O01]
+summary: The CSMS sends SetDisplayMessage for a message to be shown while the station is idle and answers a Heartbeat.
+tags: [remote, display]
+requires: [hooks.set_display_message_state]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the station's messages by itself once one was accepted.
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Accepted
+  - set_reply: SetDisplayMessage
+    reply:
+      status: Accepted
+  - trigger: set_display_message_state
+  - await: SetDisplayMessage
+    within: 30s
+    match:
+      message:
+        id: {$not_empty: true}
+        priority: NormalCycle
+        state: Idle
+        transactionId: {$empty: true}
+        message:
+          content: {$not_empty: true}
+  - send: Heartbeat

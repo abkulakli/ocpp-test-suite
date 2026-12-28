@@ -149,7 +149,7 @@ _KNOWN_STATION_ACTIONS = {
         "LogStatusNotification", "SecurityEventNotification", "NotifyEvent",
         "ReportChargingProfiles", "NotifyChargingLimit", "ClearedChargingLimit",
         "NotifyEVChargingNeeds", "NotifyEVChargingSchedule",
-        "PublishFirmwareStatusNotification",
+        "PublishFirmwareStatusNotification", "NotifyDisplayMessages",
     },
 }  # fmt: skip
 
@@ -436,6 +436,39 @@ def _v201_monitoring(action: str, param: str, cmd: dict) -> dict:
     return request
 
 
+def _v201_display(action: str, param: str, cmd: dict, tx) -> dict:
+    """The display message and cost requests; the parameter names the hook or its variant."""
+    number = int(cmd.get("display_message_id") or 4711)
+    if action == "ClearDisplayMessage":
+        return {"id": number + 1000 if param == "other-message-id" else number}
+    if action == "CostUpdated":
+        running = "other" if param == "other-transaction" else str(tx or "unknown")
+        return {"totalCost": 4.5, "transactionId": running}
+    if action == "GetDisplayMessages":
+        request: dict = {"requestId": 61}
+        if param == "messages-id":
+            request["id"] = [number]
+        if param == "messages-priority":
+            request["priority"] = "NormalCycle"
+        if param == "messages-state":
+            request["state"] = "Idle"
+        return request
+    message = {
+        "id": number,
+        "priority": "NormalCycle",
+        "message": {"format": "UTF8", "language": "en-US", "content": "Test message"},
+    }
+    if param == "shown-idle":
+        message["state"] = "Idle"
+    if param in ("in-transaction", "scheduled-in-transaction"):
+        message["transactionId"] = str(tx)
+    if param.startswith("scheduled"):
+        for name, hours in (("startDateTime", 1), ("endDateTime", 2)):
+            when = datetime.now(timezone.utc) + timedelta(hours=hours)
+            message[name] = when.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    return {"message": message}
+
+
 def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
     """Build the CSMS-initiated call for one hook command line."""
     action = cmd["action"]
@@ -610,6 +643,13 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
         "ClearVariableMonitoring",
     ):
         payloads[action] = _v201_monitoring(action, param, cmd)
+    if version == "v201" and action in (
+        "SetDisplayMessage",
+        "GetDisplayMessages",
+        "ClearDisplayMessage",
+        "CostUpdated",
+    ):
+        payloads[action] = _v201_display(action, param, cmd, tx)
     if version == "v201" and action == "SendLocalList":
         payloads[action] = _v201_local_list(param, token)
     if version == "v201" and action == "ReserveNow":
@@ -806,9 +846,12 @@ class FakeStation:
             if info.get("transactionId"):
                 self.last_transaction_id = info["transactionId"]
             token = (payload.get("idToken") or {}).get("idToken")
-            if token is not None:
-                return {"idTokenInfo": self._token_info(token)}
-            return {}
+            if token is None:
+                return {}
+            answer = {"idTokenInfo": self._token_info(token)}
+            if payload.get("eventType") == "Ended":
+                answer["totalCost"] = 2.5
+            return answer
         if action == "DataTransfer":
             return {"status": "UnknownVendorId"}
         if action in ("NotifyEVChargingNeeds", "NotifyEVChargingSchedule"):

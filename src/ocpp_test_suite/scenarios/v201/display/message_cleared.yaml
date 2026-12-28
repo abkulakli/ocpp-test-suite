@@ -1,0 +1,43 @@
+id: v201.display.message_cleared
+title: The CSMS removes a message it set
+ocpp: "2.0.1"
+spec_refs: [O05]
+summary: The CSMS sets a message, sends ClearDisplayMessage with its id and answers a Heartbeat.
+tags: [remote, display]
+requires: [hooks.set_display_message, hooks.clear_display_message]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the station's messages by itself once one was accepted.
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Accepted
+  - set_reply: SetDisplayMessage
+    reply:
+      status: Accepted
+  - trigger: set_display_message
+  - await: SetDisplayMessage
+    within: 30s
+    match:
+      message:
+        id: {$not_empty: true}
+        priority: NormalCycle
+        state: {$empty: true}
+        transactionId: {$empty: true}
+  - capture:
+      display_message_id: $.message.id
+  - send: Heartbeat
+  # A GetDisplayMessages the CSMS sends by itself has arrived by now, before the reply changes.
+  - sleep: 1s
+  # The message was the station's only one.
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Unknown
+  - set_reply: ClearDisplayMessage
+    reply:
+      status: Accepted
+  - trigger: clear_display_message
+  - await: ClearDisplayMessage
+    within: 30s
+    match:
+      id: "{{display_message_id}}"
+  - send: Heartbeat

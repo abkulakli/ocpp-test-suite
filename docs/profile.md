@@ -49,7 +49,7 @@ Four more names are optional. A scenario that requires one of them is skipped wh
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 47 of the 200 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 47 of the 218 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
 
 ## Optional features
 
@@ -62,9 +62,7 @@ features: [ev_schedules, total_cost]
 - `external_limits`: the CSMS takes NotifyChargingLimit and ClearedChargingLimit from the station. In the three `v201.smart_charging.external_limit` scenarios the station reports a limit of 10 A from the limit source `EMS` for `evse_id`, with `isGridCritical` `false` and a schedule of one period, and later that the limit is lifted. Your CSMS has to answer each of the two messages within `default_timeout` seconds; the answers carry no fields. It may ask for the profiles, set one or clear one on its own, and the station accepts that. `external_limit_transaction` does this while a transaction runs, needs `id_tokens.valid` and sends a TransactionEvent with `triggerReason` `ChargingRateChanged` after each. `external_limit_reported` also runs the hook `get_charging_profiles_by_source` while the limit is in place, and the station reports the limit as a `ChargingStationExternalConstraints` profile.
 - `ev_schedules`: the CSMS answers NotifyEVChargingNeeds by sending a SetChargingProfile, and takes NotifyEVChargingSchedule. See [vehicle schedules](#vehicle-schedules).
 - `contract_tokens`: the CSMS checks contract certificates that are sent with Authorize. `v201.authorization.contract_refused` sends an invented eMAID, `DE-ABC-C12345678-8`, with invented certificate hash data whose responder host names end in `.invalid`. A CSMS may try to reach them. It has 30 seconds to answer with a token status other than `Accepted`.
-- `total_cost`: the CSMS returns `totalCost` in its answer to the event that ends a transaction.
-
-Of these four, the packaged scenarios use `external_limits`, `ev_schedules` and `contract_tokens`. `total_cost` is accepted, but no packaged scenario uses it yet.
+- `total_cost`: the CSMS returns `totalCost` in its answer to the event that ends a transaction. `v201.cost.final_total` runs only with it. It needs `id_tokens.valid`. The station starts a transaction with a meter reading of 1000 Wh and ends it with 11000 Wh, and the answer to that last event has to carry `totalCost` (I03.FR.02). Any number passes, 0 too, which says that the transaction was free. The suite does not check the amount.
 
 A name that is not on this list is a setup error. The same holds for an unknown `features.<name>` in the `requires` list of a scenario.
 
@@ -288,6 +286,17 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `set_variable_monitoring_periodic` | SetVariableMonitoring with one entry: a monitor of `type` `Periodic` and `severity` 8 on the variable `Power` of `ChargingStation`, with an interval in seconds as `value` and no `id` | `monitoring.periodic` |
 | `set_monitoring_level` | SetMonitoringLevel with a `severity` from 0 to 9 | `monitoring.level`, `monitoring.level_refused` |
 | `clear_variable_monitoring` | ClearVariableMonitoring whose `id` holds `OCPP_MONITOR_ID` and nothing else | `monitoring.clear_refused`, `monitoring.clear_error` |
+| `set_display_message` | SetDisplayMessage with a message of `priority` `NormalCycle` and a `content` of your choice, with no `state` and no `transactionId`. Its `id` is `OCPP_DISPLAY_MESSAGE_ID`, or a new one when that is empty ([display messages](#display-messages-in-ocpp-201)) | `display.message_set`, `display.message_replaced`, `display.message_refused`, `display.list_all`, `display.list_by_id`, `display.list_by_priority`, `display.message_cleared` |
+| `set_display_message_state` | SetDisplayMessage as above, with `state` `Idle` and no `transactionId` | `display.message_for_state`, `display.list_by_state`, `display.message_refused` |
+| `set_display_message_transaction` | SetDisplayMessage as above, with no `state` and the `transactionId` `OCPP_TRANSACTION_ID` | `display.message_for_transaction`, `display.transaction_unknown` |
+| `set_display_message_scheduled` | SetDisplayMessage as for `set_display_message`, with no `state` and no `transactionId`, and with a `startDateTime` and a later `endDateTime`, both in the future | `display.message_scheduled` |
+| `set_display_message_scheduled_transaction` | SetDisplayMessage as for `set_display_message`, with no `state`, with the `transactionId` `OCPP_TRANSACTION_ID` and with a `startDateTime` and a later `endDateTime`, both in the future | `display.message_scheduled_transaction` |
+| `get_display_messages_all` | GetDisplayMessages with a `requestId` and no `id`, `priority` or `state` | `display.list_all`, `display.list_none` |
+| `get_display_messages_by_id` | GetDisplayMessages whose `id` holds `OCPP_DISPLAY_MESSAGE_ID` and nothing else, with no `priority` or `state` | `display.list_by_id`, `display.list_no_match` |
+| `get_display_messages_by_priority` | GetDisplayMessages with `priority` `NormalCycle` and no `id` or `state` | `display.list_by_priority` |
+| `get_display_messages_by_state` | GetDisplayMessages with `state` `Idle` and no `id` or `priority` | `display.list_by_state` |
+| `clear_display_message` | ClearDisplayMessage with `id` `OCPP_DISPLAY_MESSAGE_ID` | `display.message_cleared`, `display.clear_unknown` |
+| `cost_updated` | CostUpdated with the `transactionId` `OCPP_TRANSACTION_ID` and a `totalCost` of your choice ([running cost](#running-cost-in-ocpp-201)) | `cost.running_total` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
@@ -428,6 +437,28 @@ The station accepts PublishFirmware and reports how the publishing goes with Pub
 `firmware.unpublished` and `firmware.unpublish_refused` need both hooks. Each runs `publish_firmware`, reports up to `Published` and then runs `unpublish_firmware`, whose `checksum` has to be the one in your PublishFirmware. A hook command receives no checksum from the suite, so both hooks have to know which file they mean.
 
 `firmware.unpublish_refused` runs `unpublish_firmware` twice. The station answers `DownloadOngoing` to the first request, because a charging station is fetching the file, and `NoFirmware` to the second, because the file is gone by then. It sends no status report after either, and expects an answer to a Heartbeat after each. Your CSMS has to send the second request although the first was refused.
+
+### Display messages in OCPP 2.0.1
+
+The `v201.display.` scenarios follow use cases O01 to O06. The station shows nothing: it accepts or refuses a request as the scenario tells it. Your CSMS has to answer a Heartbeat after a refusal.
+
+Every message a set hook sends has a `priority` of `NormalCycle`, a `content` of your choice and an `id`. Use `OCPP_DISPLAY_MESSAGE_ID` when it is set. When it is empty, pick an id that no other message has, a number from 0 up. `display.message_replaced` runs `set_display_message` twice and gives the second run the id of the first message, so your CSMS has to send SetDisplayMessage again under an id it has already used (O06). `display.message_refused` needs `set_display_message` and `set_display_message_state`. It has your CSMS send four messages, and the station answers `NotSupportedPriority`, `NotSupportedMessageFormat`, `NotSupportedState` and `Rejected`. The third comes from `set_display_message_state`, the others from `set_display_message`. Your CSMS has to send each of the four requests.
+
+The `language` of a message is optional and yours to choose, as an RFC 5646 tag. The CitrineOS hooks send `en-US`, and the suite does not check it. A message that belongs to no transaction must have no `transactionId` (O01.FR.04), and every set scenario without a transaction checks that. The suite checks that the two times of a scheduled message lie in the future. It cannot tell that the end is after the start, so send it that way. It does not look at `display` or `format`.
+
+In the three scenarios with a transaction the station starts one with `id_tokens.valid` and ends it at the close, and your CSMS has to accept the token on both events. In `display.transaction_unknown` the transaction has already stopped on the station, and the station has not yet sent the event that ends it. Your CSMS cannot know this and sends the message as for a running transaction. The station answers `UnknownTransaction` and then sends the `Ended` event with the time of the stop.
+
+Some scenarios have your CSMS set a message before they list or remove one, so they need a set hook too. `display.list_all`, `list_by_id`, `list_by_priority` and `message_cleared` need `set_display_message`. `display.list_by_state` needs `set_display_message_state`.
+
+The station has no messages of its own to report. In the four `display.list_` scenarios that set a message, it reports that message, as your CSMS sent it. In `list_all` and `list_by_priority` it adds messages that it makes up, under the ids 900001 and 900002. It answers `Accepted` and sends NotifyDisplayMessages with the `requestId` of your request: three parts in `list_all`, two in `list_by_priority` and one in the other two. Your CSMS has to answer each. The suite cannot tell that a request has an `id` too many.
+
+In `display.list_none` and `display.list_no_match` the station answers `Unknown`. In `display.list_no_match` and `display.clear_unknown` the scenario does not have your CSMS set the message it is asked about. The id is the `evse_id` of your profile (1 unless you set it), which the scenario hands to the hook in `OCPP_DISPLAY_MESSAGE_ID`. Your CSMS has to send the request even though it has no record of that message. If it gave that id to a message in an earlier scenario, the station answers `Unknown` all the same. In `display.clear_unknown` the station answers `Unknown`. Some admin APIs then answer the hook with an HTTP error although the request reached the station, and your hook must still exit 0: see the rule on exit codes under [how a hook runs](#how-a-hook-runs).
+
+After a message is set or cleared, a CSMS may ask the station for its messages with GetDisplayMessages. The station accepts and reports nothing, and a CSMS that does not ask passes too. During a transaction it may also send CostUpdated, which the station accepts.
+
+### Running cost in OCPP 2.0.1
+
+`v201.cost.running_total` follows use case I02. It needs `id_tokens.valid`. The station starts a transaction, reports 6000 Wh against 1000 Wh at the start, and then the hook `cost_updated` runs. Your CSMS has to send CostUpdated for that transaction, also if it has no tariff for the station. The suite does not check the amount. A CSMS may instead give the running cost in its answers to TransactionEvent (I02.FR.01). Leave the hook out for such a CSMS, and the scenario is skipped. A CSMS that sends CostUpdated by itself passes too, and then the suite cannot tell which of the two calls came from the hook.
 
 ### Certificates in OCPP 2.0.1
 

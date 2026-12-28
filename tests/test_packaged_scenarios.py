@@ -570,7 +570,29 @@ V201_MONITORING_BATCH = [
     "v201.monitoring.alert_cleared_after_reboot",
 ]
 
+V201_DISPLAY_BATCH = [
+    "v201.display.message_set",
+    "v201.display.message_for_state",
+    "v201.display.message_for_transaction",
+    "v201.display.transaction_unknown",
+    "v201.display.message_replaced",
+    "v201.display.message_scheduled",
+    "v201.display.message_scheduled_transaction",
+    "v201.display.message_refused",
+    "v201.display.list_all",
+    "v201.display.list_none",
+    "v201.display.list_by_id",
+    "v201.display.list_by_priority",
+    "v201.display.list_by_state",
+    "v201.display.list_no_match",
+    "v201.display.message_cleared",
+    "v201.display.clear_unknown",
+    "v201.cost.running_total",
+    "v201.cost.final_total",
+]
+
 V201_IDS = {
+    *V201_DISPLAY_BATCH,
     *V201_MONITORING_BATCH,
     *V201_SCHEDULE_BATCH,
     *V201_CHARGING_PROFILE_BATCH,
@@ -723,6 +745,17 @@ V201_ONLY_HOOKS = {
     "set_variable_monitoring_periodic",
     "publish_firmware",
     "unpublish_firmware",
+    "set_display_message",
+    "set_display_message_state",
+    "set_display_message_transaction",
+    "set_display_message_scheduled",
+    "set_display_message_scheduled_transaction",
+    "get_display_messages_all",
+    "get_display_messages_by_id",
+    "get_display_messages_by_priority",
+    "get_display_messages_by_state",
+    "clear_display_message",
+    "cost_updated",
 }
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
@@ -731,11 +764,12 @@ PROFILE_KEYS_V201 = (
     {f"id_token.{name}" for name in ID_TOKENS_V201}
     | {f"hooks.{n}" for n in V201_HOOKS | V201_ONLY_HOOKS}
     | {"second_evse_id", "features.contract_tokens", "features.external_limits"}
-    | {"features.ev_schedules"}
+    | {"features.ev_schedules", "features.total_cost"}
 )
 
 #: OCPP 2.0.1 scenarios that have no OCPP 2.1 copy.
 ONLY_IN_V201: set[str] = {
+    *V201_DISPLAY_BATCH,
     *V201_MONITORING_BATCH,
     *V201_TRANSACTION_FLOWS,
     *V201_WIRE_BATCH,
@@ -873,7 +907,7 @@ def covered_refs_v201() -> set[str]:
 
 def test_the_packaged_v201_scenarios_are_exactly_the_documented_ones(v201):
     ids = [s.id for s in v201]
-    assert len(ids) == len(set(ids)) == 200
+    assert len(ids) == len(set(ids)) == 218
     assert set(ids) == V201_IDS
     assert all(s.ocpp == "2.0.1" for s in v201)
 
