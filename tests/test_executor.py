@@ -459,6 +459,7 @@ async def test_hook_env_failure_timeout(tmp_path):
         "OCPP_CHARGING_PROFILE_ID": "",
         "OCPP_DISPLAY_MESSAGE_ID": "",
         "OCPP_MONITOR_ID": "",
+        "OCPP_TARIFF_ID": "",
     }
 
     failing = Profile(hooks={"h": "echo 'admin api down' >&2; exit 3"}, default_timeout=1)
@@ -1112,7 +1113,12 @@ async def test_after_send_keeps_the_first_attempts_position_without_the_stations
 
 # -- ids a hook is given ------------------------------------------------------------------
 
-HOOK_IDS = ("OCPP_CHARGING_PROFILE_ID", "OCPP_DISPLAY_MESSAGE_ID", "OCPP_MONITOR_ID")
+HOOK_IDS = (
+    "OCPP_CHARGING_PROFILE_ID",
+    "OCPP_DISPLAY_MESSAGE_ID",
+    "OCPP_MONITOR_ID",
+    "OCPP_TARIFF_ID",
+)
 
 
 async def _hook_ids(tmp_path, *captures) -> list[str]:
@@ -1133,14 +1139,15 @@ async def test_hook_gets_the_captured_ids(tmp_path):
                 "charging_profile_id": "$.interval",
                 "display_message_id": "$.status",
                 "monitor_id": "$.interval",
+                "tariff_id": "$.status",
             }
         ),
     )
-    assert ids == ["10", "Accepted", "10"]
+    assert ids == ["10", "Accepted", "10", "Accepted"]
 
 
 async def test_hook_ids_are_empty_without_a_capture(tmp_path):
-    assert await _hook_ids(tmp_path) == ["", "", ""]
+    assert await _hook_ids(tmp_path) == ["", "", "", ""]
 
 
 async def test_an_await_after_send_timeout_says_no_call_came_after_the_last_send():

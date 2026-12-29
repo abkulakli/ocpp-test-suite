@@ -25,7 +25,13 @@ ID_TOKEN_TYPES = (
 )
 
 #: The optional parts of OCPP 2.0.1 a profile can say its CSMS implements, under ``features``.
-FEATURES = ("external_limits", "ev_schedules", "contract_tokens", "total_cost")
+FEATURES = (
+    "external_limits",
+    "ev_schedules",
+    "contract_tokens",
+    "total_cost",
+    "payment_terminal",
+)
 
 _DEFAULT_STATION = {"vendor": "OpenOCPPTest", "model": "VirtualCP", "serial": "OTS-0001"}
 

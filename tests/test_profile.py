@@ -270,8 +270,14 @@ def test_features_are_off_by_default():
     assert not p.has("features.ev_schedules")
 
 
-def test_the_four_feature_names():
-    assert FEATURES == ("external_limits", "ev_schedules", "contract_tokens", "total_cost")
+def test_the_feature_names():
+    assert FEATURES == (
+        "external_limits",
+        "ev_schedules",
+        "contract_tokens",
+        "total_cost",
+        "payment_terminal",
+    )
 
 
 def test_only_the_named_features_are_set(tmp_path):
