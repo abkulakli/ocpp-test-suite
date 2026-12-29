@@ -187,9 +187,9 @@ def test_the_two_citrineos_profiles_differ_in_hook_prefix_and_station_serial():
         assert getattr(one, field) == getattr(two, field), field
     # What only 2.1 has comes on top: one token and the hooks of its new scenarios.
     assert two.id_tokens == {**one.id_tokens, "no_credit": "C0DE000F"}
-    assert two.features == one.features == tuple(
-        name for name in FEATURES if name not in _lacked("features")
-    )
+    # payment_terminal is a 2.1 feature, so the 2.0.1 profile leaves it out whatever 2.1 lacks.
+    assert one.features == tuple(name for name in FEATURES if name != "payment_terminal")
+    assert two.features == tuple(name for name in FEATURES if name not in _lacked("features"))
     shared = {k: v for k, v in two.hooks.items() if k not in V21_ONLY_HOOKS}
     assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in shared.items()} == one.hooks
 
@@ -379,6 +379,45 @@ def test_citrineos_hooks_send_the_documented_request(fake_curl, hook, path, expe
     assert done.returncode == 0, done.stderr
     assert _url(args) == f"http://127.0.0.1:18080/ocpp/2.0.1/{path}?identifier=CP1&tenantId=1"
     assert _body(args) == expected
+
+
+CIT_21_ENV = {**CIT_ENV, "CITRINEOS_OCPP": "2.1"}
+CIT_21_URL = "http://127.0.0.1:18080/ocpp/2.1/"
+
+
+def test_citrineos_network_variables_hook_writes_the_whole_connection_in_one_request(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "set_network_variables", CIT_21_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == f"{CIT_21_URL}monitoring/setVariables?identifier=CP1&tenantId=1"
+    values = {
+        "OcppCsmsUrl": "wss://csms.example.invalid/ocpp",
+        "OcppTransport": "JSON",
+        "OcppInterface": "Wired0",
+        "MessageTimeout": "30",
+        "SecurityProfile": "2",
+        "ApnEnabled": "false",
+        "VpnEnabled": "false",
+    }
+    component = {"name": "NetworkConfiguration", "instance": "2"}
+    assert _body(args) == {
+        "setVariableData": [
+            {"attributeValue": value, "component": component, "variable": {"name": name}}
+            for name, value in values.items()
+        ]
+    }
+
+
+def test_citrineos_default_tariff_hook_sends_a_new_energy_tariff_each_time(fake_curl):
+    ids = []
+    for _ in range(2):
+        done, args = fake_curl(CSMS["citrineos"][1], "set_default_tariff", CIT_21_ENV)
+        assert done.returncode == 0, done.stderr
+        assert _url(args) == f"{CIT_21_URL}transactions/setDefaultTariff?identifier=CP1&tenantId=1"
+        body = _body(args)
+        ids.append(body["tariff"].pop("tariffId"))
+        energy = {"prices": [{"priceKwh": 0.25}]}
+        assert body == {"evseId": 2, "tariff": {"currency": "EUR", "energy": energy}}
+    assert all(i.startswith("OTS-") for i in ids) and ids[0] != ids[1], ids
 
 
 def _token(value: str) -> dict:

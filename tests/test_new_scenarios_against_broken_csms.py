@@ -3275,8 +3275,9 @@ V2X_OWN_CALLS += [
 ]
 
 
-def heartbeat_lost_after(action: str):
-    """``no_heartbeat_once_answered`` that also takes a CallError for the station's answer."""
+def heartbeat_lost_after(action: str, answers: int = 1):
+    """``no_heartbeat_once_answered`` that also takes a CallError for the station's answer. It
+    starts once the station has answered ``answers`` calls of ``action``."""
 
     async def script(station):
         correct = station.default_reply
@@ -3284,8 +3285,9 @@ def heartbeat_lost_after(action: str):
         def reply_for(called, payload):
             frames = [(direction, json.loads(text)) for direction, text in station.emitted]
             asked = {f[1] for d, f in frames if d == "from_csms" and f[0] == 2 and f[2] == action}
-            answered = any(d == "to_csms" and f[0] in (3, 4) and f[1] in asked for d, f in frames)
-            return None if called == "Heartbeat" and answered else correct(called, payload)
+            replies = sum(d == "to_csms" and f[0] in (3, 4) and f[1] in asked for d, f in frames)
+            lost = called == "Heartbeat" and replies >= answers
+            return None if lost else correct(called, payload)
 
         station.reply_for = reply_for
 
@@ -4726,6 +4728,18 @@ def tariff_changed(action: str, **fields):
     return sends(action, lambda p: {**p, "tariff": {**p["tariff"], **fields}})
 
 
+def with_token_status(reply, status: str):
+    """``reply`` with another idTokenInfo status and everything else as it was."""
+    return {**reply, "idTokenInfo": {**reply["idTokenInfo"], "status": status}}
+
+
+def refuses_the_token_at_the_end():
+    def change(reply):
+        return with_token_status(reply, "Invalid")
+
+    return answered("TransactionEvent", change, of_event("Ended"))
+
+
 def settlement(status: str):
     return refused("NotifySettlement", lambda p: p["status"] == status)
 
@@ -4768,7 +4782,6 @@ V21_CASES: list[tuple[str, object]] = [
             limit_answered("maxEnergy", 5000),
             limit_answered("maxTime", 600),
             limit_answered("maxCost", 25),
-            limit_answered("maxEnergy", 0),
             refused("TransactionEvent", event(triggerReason="EnergyLimitReached")),
             refused("TransactionEvent", event(triggerReason="TimeLimitReached")),
             refused("TransactionEvent", event(triggerReason="CostLimitReached")),
@@ -4798,6 +4811,7 @@ V21_CASES: list[tuple[str, object]] = [
             refused("LogStatusNotification", lambda p: p["status"] == "Uploaded"),
         )),
         ("tariff.default_set", (
+            refuses_the_token_at_the_end(),
             request("SetDefaultTariff", evseId=9),
             tariff_changed("SetDefaultTariff", tariffId=""),
             tariff_changed("SetDefaultTariff", currency=""),
@@ -4809,6 +4823,7 @@ V21_CASES: list[tuple[str, object]] = [
         ("tariff.default_refused", (
             request("SetDefaultTariff", evseId=9),
             heartbeat_lost_after("SetDefaultTariff"),
+            heartbeat_lost_after("SetDefaultTariff", answers=2),
         )),
         ("tariff.default_cleared", (
             request("ClearTariffs", tariffIds=["another-tariff"]),
@@ -4835,6 +4850,7 @@ V21_CASES: list[tuple[str, object]] = [
                 lambda p: {**p, "tariff": without(p["tariff"], "currency")},
             ),
             heartbeat_lost_after("ChangeTransactionTariff"),
+            heartbeat_lost_after("ChangeTransactionTariff", answers=2),
             token_invalid(eventType="Ended"),
         )),
         ("tariff.cost_details", (
@@ -4850,23 +4866,27 @@ V21_CASES: list[tuple[str, object]] = [
             refused("VatNumberValidation"),
         )),
         ("payment.settled", (
+            refuses_the_token_at_the_end(),
             broken("Authorize", lambda r: {"idTokenInfo": {"status": "Unknown"}}),
             token_invalid(eventType="Started"),
             settlement("Settled"),
             invalid("NotifySettlement"),
         )),
         ("payment.cancelled", (
+            refuses_the_token_at_the_end(),
             token_invalid(eventType="Started"),
             answered("TransactionEvent", lambda r: {**r, "totalCost": 2.5}, of_event("Ended")),
             answered("TransactionEvent", lambda r: without(r, "totalCost"), of_event("Ended")),
             settlement("Canceled"),
         )),
         ("payment.not_settled", (
+            refuses_the_token_at_the_end(),
             token_invalid(eventType="Started"),
             settlement("Failed"),
             settlement("Rejected"),
         )),
         ("payment.central_cost", (
+            refuses_the_token_at_the_end(),
             token_invalid(eventType="Started"),
             answered("TransactionEvent", lambda r: without(r, "totalCost"), of_event("Ended")),
             settlement("Settled"),
@@ -4876,8 +4896,8 @@ V21_CASES: list[tuple[str, object]] = [
             heartbeat_lost_after("NotifyWebPaymentStarted"),
         )),
         ("authorization.no_credit", (
-            broken("Authorize", lambda r: {"idTokenInfo": {"status": "Accepted"}}),
-            broken("Authorize", lambda r: {"idTokenInfo": {"status": "Invalid"}}),
+            answered("Authorize", lambda r: with_token_status(r, "Accepted")),
+            answered("Authorize", lambda r: with_token_status(r, "Invalid")),
             broken("Authorize", lambda r: {"idTokenInfo": {"status": "NoCredit"}}),
         )),
     )
@@ -4938,6 +4958,8 @@ async def reads_before_it_clears(station):
 
 #: What a correct CSMS may choose instead of what the fake does by default.
 V21_ALLOWED = [
+    # A CSMS that echoes the limit the station reported has not raised it (E16.FR.08).
+    *(("transactions.limits", limit_answered(k, 0)) for k in ("maxEnergy", "maxTime", "maxCost")),
     ("provisioning.reset_and_resume", request("Reset", evseId=0)),
     ("tariff.default_set", request("SetDefaultTariff", evseId=0)),
     ("tariff.default_set", asks_for_the_tariffs_after("SetDefaultTariff")),
@@ -4987,3 +5009,80 @@ V21_ALLOWED = [
 async def test_a_2_1_only_scenario_passes_the_allowed_variants(name, csms, tmp_path):
     result = await run_2_1(SCENARIOS["2.1"][f"v21.{name}"], csms, tmp_path / "allowed")
     assert result.status == "pass", result.reason
+
+
+def reads_the_tariffs_when(action: str, wanted, answers: list):
+    """A CSMS that sends GetTariffs once it has answered an ``action`` that ``wanted`` picks.
+    ``answers`` collects what the station says."""
+
+    async def script(station):
+        def after(called, payload):
+            if called == action and wanted(station, payload):
+                station._csms_calls("GetTariffs", {"evseId": 0})
+                answers.append(json.loads(station.emitted[-1][1])[2])
+
+        station.after_answer = after
+
+    return script
+
+
+async def test_a_2_1_csms_that_reads_a_set_default_tariff_gets_it(tmp_path):
+    answers, ids = [], []
+
+    def wanted(station, payload):
+        if payload["eventType"] != "Started":
+            return False
+        ids.append(payload["transactionInfo"]["tariffId"])
+        return True
+
+    csms = reads_the_tariffs_when("TransactionEvent", wanted, answers)
+    result = await run_2_1(SCENARIOS["2.1"]["v21.tariff.default_set"], csms, tmp_path / "read")
+    assert result.status == "pass", result.reason
+    (answer,), (tariff_id,) = answers, ids
+    assert answer["status"] == "Accepted"
+    assert [a["tariffId"] for a in answer["tariffAssignments"]] == [tariff_id]
+
+
+async def test_a_2_1_csms_that_reads_after_clearing_gets_no_tariff(tmp_path):
+    answers = []
+
+    def wanted(station, payload):
+        return any(d == "from_csms" and '"ClearTariffs"' in text for d, text in station.emitted)
+
+    csms = reads_the_tariffs_when("Heartbeat", wanted, answers)
+    result = await run_2_1(SCENARIOS["2.1"]["v21.tariff.default_cleared"], csms, tmp_path / "read")
+    assert result.status == "pass", result.reason
+    assert [a["status"] for a in answers] == ["NoTariff"]
+
+
+@pytest.mark.parametrize(
+    ("name", "starts_with"),
+    [
+        ("tariff.cost_details", lambda p: p["transactionInfo"].get("chargingState") == "Charging"),
+        ("tariff.default_set", of_event("Started")),
+        ("tariff.transaction_changed", lambda p: p["triggerReason"] == "TariffChanged"),
+        ("payment.settled", of_event("Started")),
+        ("payment.not_settled", of_event("Started")),
+    ],
+)
+async def test_a_charging_period_starts_when_its_tariff_does(name, starts_with, tmp_path):
+    """``startPeriod`` is the start of the period, not the time the transaction ends."""
+    events = []
+
+    async def csms(station):
+        correct = station.default_reply
+
+        def reply_for(called, payload):
+            if called == "TransactionEvent":
+                events.append(payload)
+                time.sleep(0.005)  # so that two events never share a millisecond
+            return correct(called, payload)
+
+        station.reply_for = reply_for
+
+    result = await run_2_1(SCENARIOS["2.1"][f"v21.{name}"], csms, tmp_path / "periods")
+    assert result.status == "pass", result.reason
+    start = next(p for p in events if starts_with(p))
+    assert start["eventType"] != "Ended"
+    (period,) = events[-1]["costDetails"]["chargingPeriods"]
+    assert period["startPeriod"] == start["timestamp"]

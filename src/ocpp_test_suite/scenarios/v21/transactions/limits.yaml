@@ -2,7 +2,7 @@ id: v21.transactions.limits
 title: Limits that the station reports are not raised by the central system
 ocpp: "2.1"
 spec_refs: [E16.FR.08]
-summary: The station reports an energy, a time and a cost limit of 0, and the CSMS answers none of them with a limit of its own of that kind, which could only be higher.
+summary: The station reports an energy, a time and a cost limit of 0, and the CSMS answers none of them with a higher limit of that kind.
 tags: [transaction]
 requires: []
 steps:
@@ -37,7 +37,10 @@ steps:
         transactionLimit:
           $any_of:
             - $empty: true
-            - maxEnergy: {$empty: true}
+            - maxEnergy:
+                $any_of:
+                  - $empty: true
+                  - 0
   - send: TransactionEvent
     payload:
       eventType: Updated
@@ -63,7 +66,10 @@ steps:
         transactionLimit:
           $any_of:
             - $empty: true
-            - maxTime: {$empty: true}
+            - maxTime:
+                $any_of:
+                  - $empty: true
+                  - 0
   - send: TransactionEvent
     payload:
       eventType: Updated
@@ -89,7 +95,10 @@ steps:
         transactionLimit:
           $any_of:
             - $empty: true
-            - maxCost: {$empty: true}
+            - maxCost:
+                $any_of:
+                  - $empty: true
+                  - 0
   - send: TransactionEvent
     payload:
       eventType: Updated

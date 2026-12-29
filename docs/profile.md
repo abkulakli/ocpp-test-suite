@@ -307,13 +307,13 @@ OCPP 2.1 only:
 
 | Hook | The CSMS should then send | Scenarios (all `v21.`) |
 | --- | --- | --- |
-| `set_network_variables` | One SetVariables that writes `OcppCsmsUrl`, `OcppTransport` (`JSON`), `OcppInterface`, `MessageTimeout`, `SecurityProfile`, `ApnEnabled` (`false`) and `VpnEnabled` (`false`) of the component `NetworkConfiguration`, each with the same `instance`, the configuration slot | `provisioning.network_profile_by_variables` |
+| `set_network_variables` | One SetVariables that writes `OcppCsmsUrl`, `OcppTransport` (`JSON`), `OcppInterface`, `MessageTimeout`, `SecurityProfile`, `ApnEnabled` (`false`) and `VpnEnabled` (`false`) of the component `NetworkConfiguration`, each with the same `instance`, the configuration slot. OCPP lets a CSMS split the variables over several SetVariables requests; this scenario accepts only one request with all of them | `provisioning.network_profile_by_variables` |
 | `reset_and_resume` | Reset of type `ImmediateAndResume` without an `evseId` or with 0, while a transaction runs | `provisioning.reset_and_resume` |
 | `trigger_custom` | TriggerMessage with `requestedMessage` `CustomTrigger` and `customTrigger` `OcppTestSuite` | `remote_control.trigger_custom` |
 | `get_data_collector_log` | GetLog with `logType` `DataCollectorLog` and an upload location | `diagnostics.data_collector_log` |
 | `set_default_tariff` | SetDefaultTariff for `OCPP_EVSE_ID` or EVSE 0, with a new `tariffId`, a `currency` and an energy price | `tariff.default_set`, `tariff.default_refused`, `tariff.default_cleared` |
 | `clear_tariffs` | ClearTariffs that names `OCPP_TARIFF_ID` in `tariffIds`, or no tariff id, and `OCPP_EVSE_ID`, 0 or no `evseId` | `tariff.default_cleared` |
-| `change_transaction_tariff` | ChangeTransactionTariff for `OCPP_TRANSACTION_ID` with a new `tariffId` and the `currency` of the running transaction | `tariff.transaction_changed`, `tariff.change_refused` |
+| `change_transaction_tariff` | ChangeTransactionTariff for `OCPP_TRANSACTION_ID` with a new `tariffId` and the `currency` your CSMS prices the transaction in; any is accepted | `tariff.transaction_changed`, `tariff.change_refused` |
 | `notify_web_payment` | NotifyWebPaymentStarted for `OCPP_EVSE_ID` with a `timeout` | `payment.web_payment` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
@@ -340,9 +340,9 @@ The remote start scenarios use the token your CSMS puts in RequestStartTransacti
 
 In `reset_and_resume` the station starts a transaction, accepts the Reset, reports `ResetCommand`, drops the connection, boots with the reason `RemoteReset` and reports `TxResumed` for the same transaction.
 
-The station of `transactions.limits` reports a `maxEnergy`, a `maxTime` and a `maxCost` of 0. A CSMS may not answer such a report with a limit of its own of the same kind that is higher (E16.FR.08). `transactions.resumed` and `tariff.cost_details` send no token and check only that every message gets a valid answer. All three need nothing from the profile.
+The station of `transactions.limits` reports a `maxEnergy`, a `maxTime` and a `maxCost` of 0. A CSMS may answer such a report with no higher limit of that kind (E16.FR.08); repeating the 0 is fine. `transactions.resumed` and `tariff.cost_details` send no token and check only that every message gets a valid answer. All three need nothing from the profile.
 
-The tariff scenarios follow use cases I07, I10 and I11. The station accepts or refuses as the scenario tells it. In `tariff.default_refused` it answers `Rejected` and then `DuplicateTariffId`, and in `tariff.change_refused` `TxNotFound` and then `NoCurrencyChange`; each runs its hook twice, a little over a second apart. A CSMS may ask for the tariffs with GetTariffs after it has set one, and the station then reports it until it is cleared. The currency is your choice. The station never reports the one its transaction is priced in, so in `tariff.transaction_changed` and `tariff.change_refused` the suite only checks that the new tariff names a currency.
+The tariff scenarios follow use cases I07, I10 and I11. The station accepts or refuses as the scenario tells it. In `tariff.default_refused` it answers `Rejected` and then `DuplicateTariffId`, and in `tariff.change_refused` `TxNotFound` and then `NoCurrencyChange`; each runs its hook twice, a little over a second apart. A CSMS may ask for the tariffs with GetTariffs after it has set one, and the station then reports it until it is cleared. The currency is your choice. A tariff that a hook sends needs an energy price: one priced only by time or by a fixed fee is valid OCPP and does not pass here. The station never reports the one its transaction is priced in, so in `tariff.transaction_changed` and `tariff.change_refused` the suite only checks that the new tariff names a currency.
 
 The payment scenarios follow use cases C17 to C25. The station makes up a payment reference for each run and sends it as an `idToken` of type `DirectPayment`, with a `CardBin` in `additionalInfo`. The `cacheExpiryDateTime` of `authorization.no_credit` only has to be there; its value is not checked. `payment.vat_number` sends `NOT-A-VAT-NUMBER`, which has to be answered `Rejected`. The suite does not check how the CSMS settles a payment, only what it answers to the station.
 

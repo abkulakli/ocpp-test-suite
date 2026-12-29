@@ -22,10 +22,12 @@ steps:
       match:
         idTokenInfo:
           status: Accepted
+  - capture:
+      started_at: "{{now}}"
   - send: TransactionEvent
     payload:
       eventType: Started
-      timestamp: "{{now}}"
+      timestamp: "{{started_at}}"
       triggerReason: Authorized
       seqNo: 0
       transactionInfo:
@@ -77,7 +79,7 @@ steps:
           total: {exclTax: 2.5, inclTax: 3.0}
         totalUsage: {energy: 10000, chargingTime: 1800, idleTime: 0}
         chargingPeriods:
-          - startPeriod: "{{now}}"
+          - startPeriod: "{{started_at}}"
             tariffId: "{{tariff_id}}"
             dimensions:
               - {type: Energy, volume: 10000}
