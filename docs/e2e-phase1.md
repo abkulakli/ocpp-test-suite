@@ -346,9 +346,9 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.1 on CitrineOS 2.1.0
 
-228 of 248 pass with each adapter, 3 are deviations (two of them the same as in 2.0.1) and 17 are not drivable. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 248 scenarios together on 2026-12-29 with `nightly/profiles/citrineos-21.yaml`. The `ocpp-cp-simulator` run was split into two parts and the `simitnow` run into three, each part under its own charge point id and with its own tokens. The longest parts took 259.7 (`ocpp-cp-simulator`) and 294.0 seconds (`simitnow`). As in the 2.0.1 run, the two `csms_renegotiates` scenarios ran last, on their own, and `v21.authorization.local_list_group` failed with the tokens of a part and passed on both adapters with the packaged profile. CitrineOS handles the connection as OCPP 2.1 (its log names the `ocpp2.1` subprotocol).
+232 of 261 pass with each adapter, 3 are deviations (two of them the same as in 2.0.1) and 26 are not drivable. All 261 ran together on 2026-12-29 with both adapters, `ocpp-cp-simulator` and `simitnow`, with `nightly/profiles/citrineos-21.yaml`. The `ocpp-cp-simulator` run was split into two parts and the `simitnow` run into three, each part under its own charge point id and with its own tokens. The longest parts took 274.7 (`ocpp-cp-simulator`) and 307.3 seconds (`simitnow`). As in the 2.0.1 run, the two `csms_renegotiates` scenarios ran last, on their own, and `v21.authorization.local_list_group` failed with the tokens of a part and passed on both adapters with the packaged profile. CitrineOS handles the connection as OCPP 2.1 (its log names the `ocpp2.1` subprotocol).
 
-Of the 30 scenarios for what is new in 2.1, 12 pass, 1 is a deviation and 17 are not drivable, because CitrineOS 2.1.0 does not serve what they need; the reasons are in the table.
+Of the 43 scenarios for what is new in 2.1, 16 pass, 1 is a deviation and 26 are not drivable, because CitrineOS 2.1.0 does not serve what they need; the reasons are in the table.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -381,6 +381,8 @@ Of the 30 scenarios for what is new in 2.1, 12 pass, 1 is a deviation and 17 are
 | `v21.availability.station_cycle` | change_station_inoperative, change_station_operative | pass |  |
 | `v21.availability.status_notification` | - | pass |  |
 | `v21.availability.status_notification_cycle` | - | pass |  |
+| `v21.battery_swap.completed` | request_battery_swap | not drivable | it has no route that sends RequestBatterySwap and answers BatterySwap with a CallError |
+| `v21.battery_swap.refused` | request_battery_swap | not drivable | it has no route that sends RequestBatterySwap |
 | `v21.certificates.delete` | list_manufacturer_root, delete_certificate | pass |  |
 | `v21.certificates.delete_failed` | list_manufacturer_root, delete_certificate | pass |  |
 | `v21.certificates.install_csms_root` | install_csms_root | pass |  |
@@ -408,6 +410,8 @@ Of the 30 scenarios for what is new in 2.1, 12 pass, 1 is a deviation and 17 are
 | `v21.customer_data.nothing_to_report` | report_customer | pass |  |
 | `v21.customer_data.refused` | report_customer | pass |  |
 | `v21.customer_data.reported` | report_customer | pass |  |
+| `v21.der.control_set` | set_der_control, get_der_control, clear_der_control | not drivable | it has no route that sends SetDERControl, GetDERControl or ClearDERControl |
+| `v21.der.event` | - | not drivable | it answers NotifyDERStartStop with a CallError, so the profile does not name `der_control` |
 | `v21.diagnostics.data_collector_log` | get_data_collector_log | not drivable | CitrineOS's getLog route refuses `DataCollectorLog` |
 | `v21.diagnostics.firmware_status_notification` | - | pass |  |
 | `v21.diagnostics.get_log` | get_log | pass |  |
@@ -600,6 +604,15 @@ Of the 30 scenarios for what is new in 2.1, 12 pass, 1 is a deviation and 17 are
 | `v21.transactions.transaction_invalid_token` | - | pass |  |
 | `v21.transactions.transaction_meter_values` | - | pass |  |
 | `v21.transactions.unplug_and_resume` | - | pass |  |
+| `v21.v2x.central_push` | set_v2x_central_push, update_dynamic_schedule | not drivable | its setChargingProfile route refuses the kind Dynamic |
+| `v21.v2x.central_schedule` | set_v2x_central_schedule | pass |  |
+| `v21.v2x.external_limit` | set_v2x_external_limit | pass |  |
+| `v21.v2x.external_setpoint` | set_v2x_external_setpoint | pass |  |
+| `v21.v2x.frequency_local` | set_v2x_frequency | not drivable | its setChargingProfile route requires a limit, which a LocalFrequency period must not have |
+| `v21.v2x.frequency_push` | set_v2x_central_frequency, update_dynamic_schedule | not drivable | its setChargingProfile route refuses the kind Dynamic |
+| `v21.v2x.frequency_signal` | set_v2x_frequency, afrr_signal | not drivable | it has no route that sends AFRRSignal |
+| `v21.v2x.idle` | set_v2x_idle | not drivable | its setChargingProfile route requires a limit, which an Idle period must not have |
+| `v21.v2x.load_balancing` | set_v2x_load_balancing | pass |  |
 
 ## An earlier OCPP 1.6 run through the local adapter
 

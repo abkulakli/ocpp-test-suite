@@ -55,7 +55,21 @@ CITRINEOS_LACKS = {
     "hooks.install_oem_root": "its installCertificate route refuses OEMRootCertificate",
     "hooks.set_variable_monitoring_target_delta": "its monitoring route refuses TargetDelta",
     "hooks.set_priority_profile": "its profile route refuses the purpose PriorityCharging",
+    "hooks.set_v2x_central_push": "its profile route refuses the kind Dynamic",
+    "hooks.set_v2x_central_frequency": "its profile route refuses the kind Dynamic",
+    "hooks.update_dynamic_schedule": "it has no route that sends UpdateDynamicSchedule",
+    "hooks.set_v2x_idle": "its profile route requires a limit, which an Idle period must not have",
+    "hooks.set_v2x_frequency": "its profile route requires a limit, which LocalFrequency forbids",
+    "hooks.afrr_signal": "it has no route that sends AFRRSignal",
+    "hooks.set_der_control": "it has no route that sends SetDERControl",
+    "hooks.get_der_control": "it has no route that sends GetDERControl",
+    "hooks.clear_der_control": "it has no route that sends ClearDERControl",
+    "hooks.request_battery_swap": "it has no route that sends RequestBatterySwap",
+    "features.der_control": "it answers NotifyDERStartStop and NotifyDERAlarm with a CallError",
+    "features.battery_swap": "it answers BatterySwap with a CallError",
 }
+
+ONLY_21_FEATURES = ("payment_terminal", "der_control", "battery_swap")
 
 
 def _lacked(kind: str) -> set[str]:
@@ -192,8 +206,8 @@ def test_the_two_citrineos_profiles_differ_in_hook_prefix_and_station_serial():
         assert getattr(one, field) == getattr(two, field), field
     # What only 2.1 has comes on top: one token and the hooks of its new scenarios.
     assert two.id_tokens == {**one.id_tokens, "no_credit": "C0DE000F"}
-    # payment_terminal is a 2.1 feature, so the 2.0.1 profile leaves it out whatever 2.1 lacks.
-    assert one.features == tuple(name for name in FEATURES if name != "payment_terminal")
+    # The 2.0.1 profile leaves out the features of 2.1 whatever 2.1 lacks.
+    assert one.features == tuple(name for name in FEATURES if name not in ONLY_21_FEATURES)
     assert two.features == tuple(name for name in FEATURES if name not in _lacked("features"))
     shared = {k: v for k, v in two.hooks.items() if k not in V21_ONLY_HOOKS}
     assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in shared.items()} == one.hooks
@@ -201,8 +215,8 @@ def test_the_two_citrineos_profiles_differ_in_hook_prefix_and_station_serial():
 
 def test_the_citrineos_profile_turns_on_every_optional_feature():
     features = load_profile(NIGHTLY / "profiles" / "citrineos.yaml").features
-    # payment_terminal is an OCPP 2.1 feature, so this 2.0.1 profile leaves it out.
-    assert features == tuple(name for name in FEATURES if name != "payment_terminal")
+    # This 2.0.1 profile leaves out what only OCPP 2.1 has.
+    assert features == tuple(name for name in FEATURES if name not in ONLY_21_FEATURES)
 
 
 def test_the_citrineos_rig_cannot_reach_the_outside_certificate_services():
@@ -455,6 +469,46 @@ def test_citrineos_2_1_profile_hooks_send_the_documented_request(
     expected = _profile(purpose, kind, limit, **profile_members)
     expected["chargingSchedule"][0].update(schedule_members)
     assert body == {"evseId": 2, "chargingProfile": expected}
+
+
+@pytest.mark.parametrize(
+    ("hook", "period"),
+    [
+        ("set_v2x_external_setpoint", {"operationMode": "ExternalSetpoint"}),
+        ("set_v2x_external_limit", {"operationMode": "ExternalLimits"}),
+        ("set_v2x_load_balancing", {"operationMode": "LocalLoadBalancing"}),
+        ("set_v2x_central_schedule", {"operationMode": "CentralSetpoint", "setpoint": -5000}),
+    ],
+)
+@pytest.mark.parametrize("running", [None, "tx-9"])
+def test_citrineos_v2x_hooks_send_the_documented_request(fake_curl, hook, period, running):
+    env = {**CIT_21_ENV, "OCPP_TRANSACTION_ID": running or ""}
+    done, args = fake_curl(CSMS["citrineos"][1], hook, env)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == f"{CIT_21_URL}smartcharging/setChargingProfile?identifier=CP1&tenantId=1"
+    body = _body(args)
+    profile = body["chargingProfile"]
+    (schedule,) = profile["chargingSchedule"]
+    assert args[args.index("-d") + 1].count("operationMode") == 1
+    assert profile.pop("id") == 4002
+    number = schedule.pop("id")
+    assert type(number) is int and 0 < number < 2**31
+    tx = {"transactionId": running} if running else {}
+    assert body == {
+        "evseId": 2,
+        "chargingProfile": {
+            "stackLevel": 0,
+            "chargingProfilePurpose": "TxProfile" if running else "TxDefaultProfile",
+            "chargingProfileKind": "Relative",
+            **tx,
+            "chargingSchedule": [
+                {
+                    "chargingRateUnit": "W",
+                    "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 11000, **period}],
+                }
+            ],
+        },
+    }
 
 
 def test_citrineos_stream_monitor_hook_sends_the_documented_request(fake_curl):
@@ -1487,7 +1541,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 558
+    assert len(results) == 571
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]

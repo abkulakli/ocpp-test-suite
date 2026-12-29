@@ -148,3 +148,7 @@ hooks:
   set_profile_randomized_delay: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh set_profile_randomized_delay
   set_variable_monitoring_stream: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh set_variable_monitoring_stream
   set_display_message_languages: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh set_display_message_languages
+  set_v2x_external_setpoint: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh set_v2x_external_setpoint
+  set_v2x_external_limit: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh set_v2x_external_limit
+  set_v2x_load_balancing: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh set_v2x_load_balancing
+  set_v2x_central_schedule: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh set_v2x_central_schedule

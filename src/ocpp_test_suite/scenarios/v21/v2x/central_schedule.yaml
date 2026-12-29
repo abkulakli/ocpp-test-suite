@@ -1,0 +1,99 @@
+id: v21.v2x.central_schedule
+title: The CSMS schedules the power the vehicle takes or gives
+ocpp: "2.1"
+spec_refs: [Q03, Q03.FR.01, Q03.FR.02, K01.FR.03]
+summary: The CSMS sends a profile with a CentralSetpoint period and a setpoint, and answers the report of the changed operation mode and a Heartbeat.
+tags: [remote, smart_charging, v2x, transaction]
+requires: [id_token.valid, hooks.set_v2x_central_schedule]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  # A CSMS may read or drop the installed profiles by itself.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: GetCompositeSchedule
+    reply:
+      status: Rejected
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - trigger: set_v2x_central_schedule
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      $any_of:
+        - evseId: "{{profile.evse_id}}"
+          chargingProfile:
+            chargingProfilePurpose: TxProfile
+            transactionId: {$ignore_case: "{{transaction_id}}"}
+            chargingSchedule:
+              - chargingSchedulePeriod:
+                  - startPeriod: 0
+                    operationMode: CentralSetpoint
+                    setpoint: {$not_empty: true}
+        - evseId: {$any_of: ["{{profile.evse_id}}", 0]}
+          chargingProfile:
+            chargingProfilePurpose: TxDefaultProfile
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - chargingSchedulePeriod:
+                  - startPeriod: 0
+                    operationMode: CentralSetpoint
+                    setpoint: {$not_empty: true}
+  # The station follows the new period and reports the change of mode.
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: OperationModeChanged
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+        operationMode: CentralSetpoint
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat

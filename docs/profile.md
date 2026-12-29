@@ -52,7 +52,7 @@ Five more names are optional. A scenario that requires one of them is skipped wh
 - `id_tokens.master` (OCPP 2.0.1 and 2.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 - `id_tokens.no_credit` (OCPP 2.1) is the token of a prepaid account with nothing left on it. The CSMS answers its Authorize with `NoCredit` and sets `cacheExpiryDateTime`, so that the station does not cache the answer (C17.FR.02).
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. OCPP 2.1 reads them too. With only `valid` and `invalid`, 47 of the 218 OCPP 2.0.1 scenarios run, and 50 of the 248 OCPP 2.1 ones; the others need a hook, a feature or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 and 2.1 scenarios too. When your CSMS answers them differently from one version to another, keep a profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. OCPP 2.1 reads them too. With only `valid` and `invalid`, 47 of the 218 OCPP 2.0.1 scenarios run, and 50 of the 261 OCPP 2.1 ones; the others need a hook, a feature or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 and 2.1 scenarios too. When your CSMS answers them differently from one version to another, keep a profile for each.
 
 ## Optional features
 
@@ -67,6 +67,8 @@ features: [ev_schedules, total_cost]
 - `contract_tokens`: the CSMS checks contract certificates that are sent with Authorize. `v201.authorization.contract_refused` sends an invented eMAID, `DE-ABC-C12345678-8`, with invented certificate hash data whose responder host names end in `.invalid`. A CSMS may try to reach them. It has 30 seconds to answer with a token status other than `Accepted`.
 - `total_cost`: the CSMS returns `totalCost` in its answer to the event that ends a transaction. `v201.cost.final_total` runs only with it. It needs `id_tokens.valid`. The station starts a transaction with a meter reading of 1000 Wh and ends it with 11000 Wh, and the answer to that last event has to carry `totalCost` (I03.FR.02). Any number passes, 0 too, which says that the transaction was free. The suite does not check the amount. In OCPP 2.1, `payment.cancelled` and `payment.central_cost` need it too. `payment.cancelled` assumes a tariff without a fixed fee per session, because its total has to be 0.
 - `payment_terminal` (OCPP 2.1): the CSMS supports ad hoc payment through a payment terminal at the station. It accepts an `idToken` of type `DirectPayment` whose value it has never seen, the reference of the payment provider, takes NotifySettlement and validates VAT numbers. See [payment](#tariffs-limits-and-payment-in-ocpp-21).
+- `der_control` (OCPP 2.1): the CSMS takes NotifyDERStartStop and NotifyDERAlarm. In `der.event` the station reports that a control with the id `OTS-DER-1` started, raises a `VoltWatt` alarm for `OverVoltage`, ends it and reports the control stopped. Your CSMS has to give each a valid answer, also for a control it never set. A CallError does not pass.
+- `battery_swap` (OCPP 2.1): the CSMS takes BatterySwap. `battery_swap.completed` also needs `second_evse_id`, `id_tokens.valid` and the hook `request_battery_swap`. The station takes an empty battery into `evse_id` and hands a charged one out of `second_evse_id`, both under the `requestId` of your request, and reports the two slots with NotifyEvent. Your CSMS has to answer each message. A CSMS cannot refuse a battery in OCPP 2.1 without an extension, so only a valid answer is checked.
 
 A name that is not on this list is a setup error. The same holds for an unknown `features.<name>` in the `requires` list of a scenario.
 
@@ -325,6 +327,20 @@ OCPP 2.1 only:
 | `set_priority_profile` | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` or 0 and a profile of purpose `PriorityCharging`, with no `transactionId` and no `duration`. A profile of kind `Dynamic` is valid OCPP and does not pass | `smart_charging.priority_profile` |
 | `use_priority_charging` | UsePriorityCharging with `transactionId` `OCPP_TRANSACTION_ID` and `activate` `true` | `smart_charging.priority_requested` |
 | `install_oem_root` | InstallCertificate with `certificateType` `OEMRootCertificate` and a certificate | `certificates.install_oem_root` |
+| `set_v2x_central_push` | SetChargingProfile with a `TxProfile` for `OCPP_TRANSACTION_ID` on `OCPP_EVSE_ID`, or a `TxDefaultProfile` with `evseId` set to `OCPP_EVSE_ID` or 0 and no `transactionId`, of kind `Dynamic`, with a period at `startPeriod` 0 of `operationMode` `CentralSetpoint` and a `setpoint`. Another kind is valid OCPP and does not pass. The schedule has one period (K28.FR.01, Q07.FR.02); the suite does not check that there is only one | `v2x.central_push` |
+| `set_v2x_external_setpoint` | SetChargingProfile with a `TxProfile` for `OCPP_TRANSACTION_ID` on `OCPP_EVSE_ID`, or a `TxDefaultProfile` with `evseId` set to `OCPP_EVSE_ID` or 0 and no `transactionId`, with a period at `startPeriod` 0 of `operationMode` `ExternalSetpoint`. Any kind passes. A `ChargingStationExternalConstraints` profile is not the CSMS's to send. The setpoint itself is left to the external system; the suite does not check that your CSMS leaves it out | `v2x.external_setpoint` |
+| `set_v2x_external_limit` | SetChargingProfile with a `TxProfile` for `OCPP_TRANSACTION_ID` on `OCPP_EVSE_ID`, or a `TxDefaultProfile` with `evseId` set to `OCPP_EVSE_ID` or 0 and no `transactionId`, with a period at `startPeriod` 0 of `operationMode` `ExternalLimits`. Any kind passes. The limit itself is left to the external system; the suite does not check that your CSMS leaves it out | `v2x.external_limit` |
+| `set_v2x_idle` | SetChargingProfile with a `TxProfile` for `OCPP_TRANSACTION_ID` on `OCPP_EVSE_ID`, or a `TxDefaultProfile` with `evseId` set to `OCPP_EVSE_ID` or 0 and no `transactionId`, with a period at `startPeriod` 0 of `operationMode` `Idle` and no `limit`, `dischargeLimit`, `setpoint` or `setpointReactive`, per phase or not. Any kind passes | `v2x.idle` |
+| `set_v2x_load_balancing` | SetChargingProfile with a `TxProfile` for `OCPP_TRANSACTION_ID` on `OCPP_EVSE_ID`, or a `TxDefaultProfile` with `evseId` set to `OCPP_EVSE_ID` or 0 and no `transactionId`, with a period at `startPeriod` 0 of `operationMode` `LocalLoadBalancing`. Any kind passes | `v2x.load_balancing` |
+| `set_v2x_central_schedule` | SetChargingProfile with a `TxProfile` for `OCPP_TRANSACTION_ID` on `OCPP_EVSE_ID`, or a `TxDefaultProfile` with `evseId` set to `OCPP_EVSE_ID` or 0 and no `transactionId`, with a period at `startPeriod` 0 of `operationMode` `CentralSetpoint` and a `setpoint`. Any kind passes | `v2x.central_schedule` |
+| `set_v2x_central_frequency` | SetChargingProfile with a `TxProfile` for `OCPP_TRANSACTION_ID` on `OCPP_EVSE_ID`, or a `TxDefaultProfile` with `evseId` set to `OCPP_EVSE_ID` or 0 and no `transactionId`, of kind `Dynamic`, with a period at `startPeriod` 0 of `operationMode` `CentralFrequency`, a `setpoint` and no `limit` or `dischargeLimit`, per phase or not. The schedule has one period (K28.FR.01, Q07.FR.02); the suite does not check that there is only one | `v2x.frequency_push` |
+| `set_v2x_frequency` | SetChargingProfile with a `TxProfile` for `OCPP_TRANSACTION_ID` on `OCPP_EVSE_ID`, or a `TxDefaultProfile` with `evseId` set to `OCPP_EVSE_ID` or 0 and no `transactionId`, in a schedule of `chargingRateUnit` `W`, with a period at `startPeriod` 0 of `operationMode` `LocalFrequency`, a `v2xBaseline`, a `v2xFreqWattCurve` of two or more points and no `limit`, `dischargeLimit`, `setpoint` or `setpointReactive`, per phase or not. If you also define `afrr_signal`, the period needs a `v2xSignalWattCurve` of two or more points. Any kind passes | `v2x.frequency_local`, `v2x.frequency_signal` |
+| `update_dynamic_schedule` | UpdateDynamicSchedule with `chargingProfileId` `OCPP_CHARGING_PROFILE_ID` and a `setpoint` in `scheduleUpdate`. An update of the limits alone is valid OCPP and does not pass | `v2x.central_push`, `v2x.frequency_push` |
+| `afrr_signal` | AFRRSignal with `signal` 1 and a `timestamp` of now (Q08.FR.12). Another signal does not pass; the time is not checked | `v2x.frequency_signal` |
+| `set_der_control` | SetDERControl with `isDefault` `true`, `controlType` `FreqDroop` and a `freqDroop` without `startTime` or `duration`, and no other control object | `der.control_set` |
+| `get_der_control` | GetDERControl that matches the control `set_der_control` set: `isDefault` absent or `true`, `controlType` absent or `FreqDroop`, `controlId` absent or the id you sent | `der.control_set` |
+| `clear_der_control` | ClearDERControl with `isDefault` `true`, `controlType` absent or `FreqDroop`, `controlId` absent or the id you sent | `der.control_set` |
+| `request_battery_swap` | RequestBatterySwap for the token `OCPP_ID_TOKEN` | `battery_swap.refused`, `battery_swap.completed` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
@@ -358,7 +374,7 @@ The payment scenarios follow use cases C17 to C25. The station makes up a paymen
 
 ### Smart charging, monitoring and display messages in OCPP 2.1
 
-A profile that a new hook sends follows the [charging profile rules](#charging-profiles-in-ocpp-201-and-21) above. The numbers in the hook table have to be exact: another delay, state of charge or offline duration is valid OCPP and does not pass. The checks of these profiles do not notice more than one `chargingSchedule`, or later periods with other start times or per-phase limits. The simulated station reports no device model variable that declares support for `limitAtSoC`, `randomizedDelay` or priority charging. Your CSMS has to send the request all the same.
+A profile that a smart charging hook sends follows the [charging profile rules](#charging-profiles-in-ocpp-201-and-21) above. The numbers in the hook table have to be exact: another delay, state of charge or offline duration is valid OCPP and does not pass. The checks of these profiles do not notice more than one `chargingSchedule`, or later periods with other start times or per-phase limits. The simulated station reports no device model variable that declares support for `limitAtSoC`, `randomizedDelay` or priority charging. Your CSMS has to send the request all the same.
 
 In `priority_requested` the station reports the priority charging on and off with NotifyPriorityCharging, and your CSMS has to answer both.
 
@@ -376,7 +392,7 @@ A reservation hook uses `OCPP_RESERVATION_ID` when it is set, and a new id when 
 
 ### Charging profiles in OCPP 2.0.1 and 2.1
 
-The `v201.smart_charging.` scenarios cover use cases K01, K05, K08 to K13 and K15 to K17. The simulator accepts or refuses a profile as the scenario tells it and charges nothing differently, so the limits in a profile are yours to choose. Every profile a hook sends must meet these:
+The `v201.smart_charging.` scenarios cover use cases K01, K05, K08 to K13 and K15 to K17. The simulator accepts or refuses a profile as the scenario tells it and charges nothing differently, so the limits in a profile are yours to choose. Every profile a hook sends must meet these. The `set_v2x_` hooks are exempt from the rules about periods only, and their rows in [hook names](#hook-names) say what their periods hold. The rules on `startSchedule` and `transactionId` hold for them too.
 
 - Each schedule has a period with `startPeriod` 0.
 - That period has no `operationMode`, or `ChargingOnly`, which is the same thing. The field is new in 2.1.
@@ -425,6 +441,16 @@ In `monitoring.periodic` the station accepts the monitor under the id 301 and th
 In `monitoring.clear_refused` and `monitoring.clear_error` your CSMS has not set the monitor it is told to remove. The id is the `evse_id` of your profile (1 unless you set it), which the scenario hands to the hook in `OCPP_MONITOR_ID`. Your CSMS has to send ClearVariableMonitoring for it even though it has no record of it. The suite cannot tell that the request holds an id too many. The station rejects the request in the first scenario and answers it with a CallError on purpose in the second. Some admin APIs then answer the hook with an HTTP error although the request reached the station. Your hook must still exit 0 in that case: see the rule on exit codes under [how a hook runs](#how-a-hook-runs).
 
 In `monitoring.base`, `set_one`, `set_many`, `periodic` and the two clearing scenarios a CSMS may send GetMonitoringReport by itself afterwards, and in `monitoring.alert_cleared_after_reboot` after the reboot. The station rejects it, and a CSMS that sends none passes too.
+
+### Bidirectional power transfer, DER control and battery swapping in OCPP 2.1
+
+The `v2x.` scenarios follow use cases Q03 to Q05 and Q07 to Q10. Each needs only its hooks and `id_tokens.valid`. Your CSMS picks the control mode itself, so each hook asks for one mode. The station has a transaction running, and `OCPP_TRANSACTION_ID` holds its id: send a `TxProfile` for it, or a `TxDefaultProfile`, which stays on the station afterwards. The station accepts every profile and declares no operation mode, so send the request even if you would first ask the station what it supports. The checks look at the period at `startPeriod` 0 of one schedule. Later periods, a second schedule, the stack level and a `duration` are not checked. A profile of kind `Dynamic`, from any of these hooks, has one schedule with one period (K28.FR.01); the suite does not check that there is only one. A CSMS may ask for the profiles, the composite schedule or clear a profile on its own.
+
+In `v2x.central_push` and `v2x.frequency_push` the id of your profile is in `OCPP_CHARGING_PROFILE_ID` when `update_dynamic_schedule` runs. In `v2x.central_schedule` the station then reports the changed operation mode with a TransactionEvent, which your CSMS has to answer.
+
+`der.control_set` sets a default frequency droop, reads it back and clears it. The station accepts each request and reports the control as you sent it. A DER control of another type, or a scheduled one, is valid OCPP and does not pass here. The station does not report which control types it supports. Your CSMS has to send the request all the same.
+
+In `battery_swap.refused` the station answers `Rejected` with the reason `NoBatteryAvailable`.
 
 ### Vehicle schedules
 
