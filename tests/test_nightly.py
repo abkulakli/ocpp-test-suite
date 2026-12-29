@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 from test_distribution import BANNED
+from test_packaged_scenarios import V21_ONLY_HOOKS
 
 from ocpp_test_suite.model import Trigger
 from ocpp_test_suite.profile import FEATURES, load_profile
@@ -39,6 +40,24 @@ def _hooks_used(ocpp: str) -> set[str]:
     return {step.hook for s in scenarios for step in s.steps if isinstance(step, Trigger)}
 
 
+#: What a 2.1 scenario can require that CitrineOS does not serve, and why. The scenarios that
+#: need one of these are skipped in the 2.1 run. A new entry needs a try on the rig.
+CITRINEOS_LACKS = {
+    "hooks.reset_and_resume": "its reset route refuses the type ImmediateAndResume",
+    "hooks.trigger_custom": "its triggerMessage route refuses CustomTrigger",
+    "hooks.get_data_collector_log": "its getLog route refuses DataCollectorLog",
+    "hooks.clear_tariffs": "it has no route that sends ClearTariffs",
+    "hooks.change_transaction_tariff": "it has no route that sends ChangeTransactionTariff",
+    "hooks.notify_web_payment": "it has no route that sends NotifyWebPaymentStarted",
+    "features.payment_terminal": "it answers a DirectPayment token it has not seen with Unknown",
+}
+
+
+def _lacked(kind: str) -> set[str]:
+    """The names of one kind (``hooks`` or ``features``) in CITRINEOS_LACKS."""
+    return {key.partition(".")[2] for key in CITRINEOS_LACKS if key.startswith(kind + ".")}
+
+
 # -- profiles ------------------------------------------------------------------------------
 
 
@@ -46,7 +65,8 @@ def _hooks_used(ocpp: str) -> set[str]:
 def test_each_profile_loads_and_defines_every_hook_its_scenarios_use(name):
     ocpp, script = CSMS[name]
     profile = load_profile(NIGHTLY / "profiles" / f"{name}.yaml")
-    assert set(profile.hooks) == _hooks_used(ocpp)
+    lacked = _lacked("hooks") if name == "citrineos-21" else set()
+    assert set(profile.hooks) == _hooks_used(ocpp) - lacked
     prefix = "CITRINEOS_OCPP=2.1 " if name == "citrineos-21" else ""
     for command in profile.hooks.values():
         assert command.startswith(f"{prefix}nightly/hooks/{script.name} ")
@@ -69,6 +89,17 @@ def test_the_citrineos_tokens_pass_the_iso14443_format_check(name):
 
 
 CITRINEOS_TOKENS = ("valid", "invalid", "expired", "blocked", "sibling", "master")
+
+
+def test_every_entry_of_the_citrineos_gap_list_is_still_needed():
+    profile = load_profile(NIGHTLY / "profiles" / "citrineos-21.yaml")
+    required = {key for s in collect_scenarios("2.1") for key in s.requires}
+    for key, reason in CITRINEOS_LACKS.items():
+        assert reason
+        assert key in required, f"no 2.1 scenario requires {key} any more"
+        assert not profile.has(key), f"the profile serves {key}, take it off the list"
+    missing = sorted(key for key in required if not profile.has(key))
+    assert missing == sorted(CITRINEOS_LACKS)
 
 
 def run_seed(tmp_path, *args):
@@ -137,7 +168,8 @@ def test_a_second_seed_run_restores_the_status_of_an_existing_row(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "token", ["A1B2C3D5", "a1b2c3d6", "DEADBEE1", "deadbee1", "B10CBEEF", "b10cBeef"]
+    "token",
+    ["A1B2C3D5", "a1b2c3d6", "DEADBEE1", "deadbee1", "B10CBEEF", "b10cBeef", "c0de000f"]
 )
 def test_the_seed_refuses_a_valid_token_it_already_uses_for_another_role(tmp_path, token):
     done, sql = run_seed(tmp_path, token)
@@ -150,15 +182,22 @@ def test_the_two_citrineos_profiles_differ_in_hook_prefix_and_station_serial():
     two = load_profile(NIGHTLY / "profiles" / "citrineos-21.yaml")
     assert one.station["serial"] != two.station["serial"], "CitrineOS keeps one record per id"
     assert {**one.station, "serial": None} == {**two.station, "serial": None}
-    # The 2.1 scenarios are the 2.0.1 ones, so they need the same tokens, EVSEs and features.
-    for field in ("id_tokens", "id_token_type", "connector_id", "evse_id", "second_evse_id"):
+    # The 2.1 set holds the 2.0.1 scenarios, so it needs the same tokens, EVSEs and features.
+    for field in ("id_token_type", "connector_id", "evse_id", "second_evse_id"):
         assert getattr(one, field) == getattr(two, field), field
-    assert two.features == one.features == FEATURES
-    assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in two.hooks.items()} == one.hooks
+    # What only 2.1 has comes on top: one token and the hooks of its new scenarios.
+    assert two.id_tokens == {**one.id_tokens, "no_credit": "C0DE000F"}
+    # payment_terminal is a 2.1 feature, so the 2.0.1 profile leaves it out whatever 2.1 lacks.
+    assert one.features == tuple(name for name in FEATURES if name != "payment_terminal")
+    assert two.features == tuple(name for name in FEATURES if name not in _lacked("features"))
+    shared = {k: v for k, v in two.hooks.items() if k not in V21_ONLY_HOOKS}
+    assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in shared.items()} == one.hooks
 
 
 def test_the_citrineos_profile_turns_on_every_optional_feature():
-    assert load_profile(NIGHTLY / "profiles" / "citrineos.yaml").features == FEATURES
+    features = load_profile(NIGHTLY / "profiles" / "citrineos.yaml").features
+    # payment_terminal is an OCPP 2.1 feature, so this 2.0.1 profile leaves it out.
+    assert features == tuple(name for name in FEATURES if name != "payment_terminal")
 
 
 def test_the_citrineos_rig_cannot_reach_the_outside_certificate_services():
@@ -340,6 +379,45 @@ def test_citrineos_hooks_send_the_documented_request(fake_curl, hook, path, expe
     assert done.returncode == 0, done.stderr
     assert _url(args) == f"http://127.0.0.1:18080/ocpp/2.0.1/{path}?identifier=CP1&tenantId=1"
     assert _body(args) == expected
+
+
+CIT_21_ENV = {**CIT_ENV, "CITRINEOS_OCPP": "2.1"}
+CIT_21_URL = "http://127.0.0.1:18080/ocpp/2.1/"
+
+
+def test_citrineos_network_variables_hook_writes_the_whole_connection_in_one_request(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "set_network_variables", CIT_21_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == f"{CIT_21_URL}monitoring/setVariables?identifier=CP1&tenantId=1"
+    values = {
+        "OcppCsmsUrl": "wss://csms.example.invalid/ocpp",
+        "OcppTransport": "JSON",
+        "OcppInterface": "Wired0",
+        "MessageTimeout": "30",
+        "SecurityProfile": "2",
+        "ApnEnabled": "false",
+        "VpnEnabled": "false",
+    }
+    component = {"name": "NetworkConfiguration", "instance": "2"}
+    assert _body(args) == {
+        "setVariableData": [
+            {"attributeValue": value, "component": component, "variable": {"name": name}}
+            for name, value in values.items()
+        ]
+    }
+
+
+def test_citrineos_default_tariff_hook_sends_a_new_energy_tariff_each_time(fake_curl):
+    ids = []
+    for _ in range(2):
+        done, args = fake_curl(CSMS["citrineos"][1], "set_default_tariff", CIT_21_ENV)
+        assert done.returncode == 0, done.stderr
+        assert _url(args) == f"{CIT_21_URL}transactions/setDefaultTariff?identifier=CP1&tenantId=1"
+        body = _body(args)
+        ids.append(body["tariff"].pop("tariffId"))
+        energy = {"prices": [{"priceKwh": 0.25}]}
+        assert body == {"evseId": 2, "tariff": {"currency": "EUR", "energy": energy}}
+    assert all(i.startswith("OTS-") for i in ids) and ids[0] != ids[1], ids
 
 
 def _token(value: str) -> dict:
@@ -1332,7 +1410,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 528
+    assert len(results) == 547
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]
@@ -1575,3 +1653,10 @@ def test_citrineos_install_hook_says_that_openssl_is_missing(tmp_path):
     )
     assert done.returncode != 0
     assert "openssl is not installed" in done.stderr
+
+
+def test_the_seed_adds_the_prepaid_token_without_credit_of_the_2_1_profile(tmp_path):
+    token = load_profile(NIGHTLY / "profiles" / "citrineos-21.yaml").id_tokens["no_credit"]
+    done, sql = run_seed(tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert f"('{token}', 'ISO14443', 'Accepted', 1, true, 0, now(), now())" in sql

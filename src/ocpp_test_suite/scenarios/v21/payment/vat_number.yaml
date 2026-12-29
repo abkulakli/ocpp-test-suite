@@ -1,0 +1,19 @@
+id: v21.payment.vat_number
+title: A VAT number that is not one is rejected
+ocpp: "2.1"
+spec_refs: [C18.FR.09, C18.FR.10]
+summary: The CSMS answers VatNumberValidation for a text that is no VAT number with Rejected, and repeats the number and the EVSE of the request.
+tags: [payment]
+requires: [features.payment_terminal]
+steps:
+  - include: _fragments/boot.yaml
+  - send: VatNumberValidation
+    payload:
+      vatNumber: NOT-A-VAT-NUMBER
+      evseId: "{{profile.evse_id}}"
+    expect:
+      match:
+        vatNumber: {$ignore_case: NOT-A-VAT-NUMBER}
+        evseId: "{{profile.evse_id}}"
+        status: Rejected
+  - send: Heartbeat

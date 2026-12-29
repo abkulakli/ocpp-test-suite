@@ -1,0 +1,59 @@
+# Station setup assumed: the configuration slot the hook writes is not one of the slots in
+# NetworkConfigurationPriority. The station only stores the values and keeps its connection.
+id: v21.provisioning.network_profile_by_variables
+title: The central system can write a network profile as device model variables
+ocpp: "2.1"
+spec_refs: [B09, B09.FR.30]
+summary: The CSMS sends one SetVariables request that writes the NetworkConfiguration variables of a connection without APN or VPN, and keeps serving the station; that they all name the same slot is not checked.
+tags: [provisioning, remote]
+requires: [hooks.set_network_variables]
+steps:
+  - include: _fragments/boot.yaml
+  - trigger: set_network_variables
+  - await: SetVariables
+    within: 30s
+    match:
+      setVariableData:
+        - component:
+            name: {$ignore_case: NetworkConfiguration}
+            instance: {$not_empty: true}
+          variable:
+            name: {$ignore_case: OcppCsmsUrl}
+          attributeValue: {$not_empty: true}
+        - component:
+            name: {$ignore_case: NetworkConfiguration}
+            instance: {$not_empty: true}
+          variable:
+            name: {$ignore_case: OcppTransport}
+          attributeValue: {$ignore_case: JSON}
+        - component:
+            name: {$ignore_case: NetworkConfiguration}
+            instance: {$not_empty: true}
+          variable:
+            name: {$ignore_case: SecurityProfile}
+          attributeValue: {$not_empty: true}
+        - component:
+            name: {$ignore_case: NetworkConfiguration}
+            instance: {$not_empty: true}
+          variable:
+            name: {$ignore_case: MessageTimeout}
+          attributeValue: {$not_empty: true}
+        - component:
+            name: {$ignore_case: NetworkConfiguration}
+            instance: {$not_empty: true}
+          variable:
+            name: {$ignore_case: OcppInterface}
+          attributeValue: {$not_empty: true}
+        - component:
+            name: {$ignore_case: NetworkConfiguration}
+            instance: {$not_empty: true}
+          variable:
+            name: {$ignore_case: ApnEnabled}
+          attributeValue: {$ignore_case: "false"}
+        - component:
+            name: {$ignore_case: NetworkConfiguration}
+            instance: {$not_empty: true}
+          variable:
+            name: {$ignore_case: VpnEnabled}
+          attributeValue: {$ignore_case: "false"}
+  - send: Heartbeat

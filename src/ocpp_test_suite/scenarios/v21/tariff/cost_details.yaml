@@ -1,0 +1,68 @@
+id: v21.tariff.cost_details
+title: A transaction that ends with the cost the station worked out
+ocpp: "2.1"
+spec_refs: [I12]
+summary: The CSMS answers each event of a transaction that ends with a cost breakdown from the station with a valid response, which is all this scenario can show.
+tags: [tariff, transaction]
+requires: []
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+      tariff_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        tariffId: "{{tariff_id}}"
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - {value: 1000, context: Transaction.Begin, measurand: Energy.Active.Import.Register, unitOfMeasure: {unit: Wh}}
+  - capture:
+      charging_at: "{{now}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{charging_at}}"
+      triggerReason: ChargingStateChanged
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+        tariffId: "{{tariff_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: EVCommunicationLost
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Idle
+        stoppedReason: EVDisconnected
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - {value: 11000, context: Transaction.End, measurand: Energy.Active.Import.Register, unitOfMeasure: {unit: Wh}}
+      costDetails:
+        totalCost:
+          currency: EUR
+          typeOfCost: NormalCost
+          energy: {exclTax: 2.5, inclTax: 3.0}
+          total: {exclTax: 2.5, inclTax: 3.0}
+        totalUsage: {energy: 10000, chargingTime: 1800, idleTime: 0}
+        chargingPeriods:
+          - startPeriod: "{{charging_at}}"
+            tariffId: "{{tariff_id}}"
+            dimensions:
+              - {type: Energy, volume: 10000}
+  - send: Heartbeat

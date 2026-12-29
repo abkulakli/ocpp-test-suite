@@ -11,7 +11,7 @@ Where this page names a `v201.` scenario, what it says also holds for its `v21.`
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `station` | vendor `OpenOCPPTest`, model `VirtualCP`, serial `OTS-0001` | Identity sent in the registration message. Set `vendor`, `model` and `serial`; keys you leave out keep the default. |
-| `id_tokens` | none | Named identifier tokens. `valid` and `invalid` are the main two; `expired`, `blocked`, `sibling` and `master` are optional. See below. |
+| `id_tokens` | none | Named identifier tokens. `valid` and `invalid` are the main two; `expired`, `blocked`, `sibling`, `master` and `no_credit` are optional. See below. |
 | `id_token_type` | `ISO14443` | The `type` of every `idToken` the OCPP 2.0.1 and 2.1 scenarios send, except the contract token of `v201.authorization.contract_refused`, which is always `eMAID`. One of `Central`, `eMAID`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `MacAddress`, `NoAuthorization`. OCPP 1.6 has no token types and ignores it. |
 | `connector_id` | `1` | Connector the scenarios use. |
 | `evse_id` | `1` | EVSE the OCPP 2.0.1 and 2.1 scenarios use. |
@@ -40,7 +40,7 @@ The scenarios compare a token exactly as written, so write each one in the lette
 
 Any other status, `Accepted` included, fails the scenario. Pick a string that cannot belong to a real user.
 
-Four more names are optional. A scenario that requires one of them is skipped when it is not set.
+Five more names are optional. A scenario that requires one of them is skipped when it is not set.
 
 - `id_tokens.expired` is a token your CSMS knows and answers as `Expired`. In OCPP 2.0.1 and 2.1 that is the `status` in the `idTokenInfo` of the Authorize answer.
 - `id_tokens.blocked` is a token your CSMS knows and answers as `Blocked`, in the same place. A TransactionEvent that carries it gets the same status.
@@ -50,8 +50,9 @@ Four more names are optional. A scenario that requires one of them is skipped wh
 
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
 - `id_tokens.master` (OCPP 2.0.1 and 2.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
+- `id_tokens.no_credit` (OCPP 2.1) is the token of a prepaid account with nothing left on it. The CSMS answers its Authorize with `NoCredit` and sets `cacheExpiryDateTime`, so that the station does not cache the answer (C17.FR.02).
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. OCPP 2.1 reads them too. With only `valid` and `invalid`, 47 of the 218 OCPP 2.0.1 scenarios run, and as many of the 218 OCPP 2.1 ones; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 and 2.1 scenarios too. When your CSMS answers them differently from one version to another, keep a profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. OCPP 2.1 reads them too. With only `valid` and `invalid`, 47 of the 218 OCPP 2.0.1 scenarios run, and 50 of the 237 OCPP 2.1 ones; the others need a hook, a feature or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 and 2.1 scenarios too. When your CSMS answers them differently from one version to another, keep a profile for each.
 
 ## Optional features
 
@@ -64,7 +65,8 @@ features: [ev_schedules, total_cost]
 - `external_limits`: the CSMS takes NotifyChargingLimit and ClearedChargingLimit from the station. In the three `v201.smart_charging.external_limit` scenarios the station reports a limit of 10 A from the limit source `EMS` for `evse_id`, with `isGridCritical` `false` and a schedule of one period, and later that the limit is lifted. Your CSMS has to answer each of the two messages within `default_timeout` seconds; the answers carry no fields. It may ask for the profiles, set one or clear one on its own, and the station accepts that. `external_limit_transaction` does this while a transaction runs, needs `id_tokens.valid` and sends a TransactionEvent with `triggerReason` `ChargingRateChanged` after each. `external_limit_reported` also runs the hook `get_charging_profiles_by_source` while the limit is in place, and the station reports the limit as a `ChargingStationExternalConstraints` profile.
 - `ev_schedules`: the CSMS answers NotifyEVChargingNeeds by sending a SetChargingProfile, and takes NotifyEVChargingSchedule. See [vehicle schedules](#vehicle-schedules).
 - `contract_tokens`: the CSMS checks contract certificates that are sent with Authorize. `v201.authorization.contract_refused` sends an invented eMAID, `DE-ABC-C12345678-8`, with invented certificate hash data whose responder host names end in `.invalid`. A CSMS may try to reach them. It has 30 seconds to answer with a token status other than `Accepted`.
-- `total_cost`: the CSMS returns `totalCost` in its answer to the event that ends a transaction. `v201.cost.final_total` runs only with it. It needs `id_tokens.valid`. The station starts a transaction with a meter reading of 1000 Wh and ends it with 11000 Wh, and the answer to that last event has to carry `totalCost` (I03.FR.02). Any number passes, 0 too, which says that the transaction was free. The suite does not check the amount.
+- `total_cost`: the CSMS returns `totalCost` in its answer to the event that ends a transaction. `v201.cost.final_total` runs only with it. It needs `id_tokens.valid`. The station starts a transaction with a meter reading of 1000 Wh and ends it with 11000 Wh, and the answer to that last event has to carry `totalCost` (I03.FR.02). Any number passes, 0 too, which says that the transaction was free. The suite does not check the amount. In OCPP 2.1, `payment.cancelled` and `payment.central_cost` need it too. `payment.cancelled` assumes a tariff without a fixed fee per session, because its total has to be 0.
+- `payment_terminal` (OCPP 2.1): the CSMS supports ad hoc payment through a payment terminal at the station. It accepts an `idToken` of type `DirectPayment` whose value it has never seen, the reference of the payment provider, takes NotifySettlement and validates VAT numbers. See [payment](#tariffs-limits-and-payment-in-ocpp-21).
 
 A name that is not on this list is a setup error. The same holds for an unknown `features.<name>` in the `requires` list of a scenario.
 
@@ -120,8 +122,9 @@ hooks:
   | `OCPP_CHARGING_PROFILE_ID` | The value captured under the name `charging_profile_id`, or empty. |
   | `OCPP_DISPLAY_MESSAGE_ID` | The value captured under the name `display_message_id`, or empty. |
   | `OCPP_MONITOR_ID` | The value captured under the name `monitor_id`, or empty. |
+  | `OCPP_TARIFF_ID` | The value captured under the name `tariff_id`, the id of the tariff your CSMS sent, or empty. |
 
-  For the last three: a hook that sets something uses the id in the variable, or a new one when it is empty. A hook that clears uses the id it is given.
+  For the charging profile, display message and monitor ids: a hook that sets something uses the id in the variable, or a new one when it is empty. A hook that clears uses the id it is given.
 
 - It must exit with code 0 and finish within `hooks_timeout` seconds (30 by default). A non-zero exit, a start failure or a timeout fails the scenario, and the report shows the exit code and the end of stderr. A timed-out hook is killed together with its children.
 - Exit 0 once the request has reached the station, whatever the station answered. The examples use `curl -f`, so that a wrong password or URL shows as a hook error. The exception is an admin API that answers a station's refusal with an HTTP error: the scenarios in which the station refuses then fail with a hook error. Let the hook accept that one status, here 409, and fail on everything else:
@@ -300,6 +303,19 @@ More hooks for 2.0.1 and 2.1, with the scenarios that need them:
 | `clear_display_message` | ClearDisplayMessage with `id` `OCPP_DISPLAY_MESSAGE_ID` | `display.message_cleared`, `display.clear_unknown` |
 | `cost_updated` | CostUpdated with the `transactionId` `OCPP_TRANSACTION_ID` and a `totalCost` of your choice ([running cost](#running-cost-in-ocpp-201-and-21)) | `cost.running_total` |
 
+OCPP 2.1 only:
+
+| Hook | The CSMS should then send | Scenarios (all `v21.`) |
+| --- | --- | --- |
+| `set_network_variables` | One SetVariables that writes `OcppCsmsUrl`, `OcppTransport` (`JSON`), `OcppInterface`, `MessageTimeout`, `SecurityProfile`, `ApnEnabled` (`false`) and `VpnEnabled` (`false`) of the component `NetworkConfiguration`, each with the same `instance`, the configuration slot. OCPP lets a CSMS split the variables over several SetVariables requests; this scenario accepts only one request with all of them | `provisioning.network_profile_by_variables` |
+| `reset_and_resume` | Reset of type `ImmediateAndResume` without an `evseId` or with 0, while a transaction runs | `provisioning.reset_and_resume` |
+| `trigger_custom` | TriggerMessage with `requestedMessage` `CustomTrigger` and `customTrigger` `OcppTestSuite` | `remote_control.trigger_custom` |
+| `get_data_collector_log` | GetLog with `logType` `DataCollectorLog` and an upload location | `diagnostics.data_collector_log` |
+| `set_default_tariff` | SetDefaultTariff for `OCPP_EVSE_ID` or EVSE 0, with a new `tariffId`, a `currency` and an energy price | `tariff.default_set`, `tariff.default_refused`, `tariff.default_cleared` |
+| `clear_tariffs` | ClearTariffs that names `OCPP_TARIFF_ID` in `tariffIds`, or no tariff id, and `OCPP_EVSE_ID`, 0 or no `evseId` | `tariff.default_cleared` |
+| `change_transaction_tariff` | ChangeTransactionTariff for `OCPP_TRANSACTION_ID` with a new `tariffId` and the `currency` your CSMS prices the transaction in; any is accepted | `tariff.transaction_changed`, `tariff.change_refused` |
+| `notify_web_payment` | NotifyWebPaymentStarted for `OCPP_EVSE_ID` with a `timeout` | `payment.web_payment` |
+
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
 Some hook names are used for OCPP 1.6 and for OCPP 2.0.1 and 2.1, `clear_cache` among them, and your CSMS may need a different command for each. `get_security_log`, `trigger_meter_values`, `trigger_firmware_status`, `update_firmware`, `install_manufacturer_root` and `delete_certificate` were OCPP 1.6 names that 2.0.1 and 2.1 scenarios did not use before. Now they do, so a profile that sets them for 1.6 also runs the 2.0.1 and 2.1 scenarios that need them. The suite does not tell a hook which version it runs. If one profile serves several versions, the command has to find the version out itself, for example by asking your CSMS about the station. Otherwise keep one profile for each version. The `update_firmware` command differs in more than the message name. For 1.6 it sends a location and a retrieve date. For 2.0.1 and 2.1 it must send an UpdateFirmware with a `requestId` and a `firmware` object that holds `location`, `retrieveDateTime`, `signingCertificate` and `signature`. `install_manufacturer_root` sends a type and a certificate in every version. `delete_certificate` differs in the data: the station reports another hash algorithm and other hashes in each version, so a hook that writes the hash data itself needs a profile per version.
@@ -308,7 +324,7 @@ The names `send_local_list_full`, `send_local_list_differential`, `reserve_now`,
 
 `set_default_profile`, `set_transaction_profile` and `clear_charging_profile` are shared as well, so a profile that sets them for 1.6 now also runs the 2.0.1 and 2.1 scenarios that need them. 1.6 sends SetChargingProfile with a `connectorId` and a `csChargingProfiles` object. 2.0.1 sends an `evseId` and a `chargingProfile` object whose schedules are a list and carry ids of their own. The 1.6 `set_default_profile` may name connector 0; the 2.0.1 one names the EVSE, and every EVSE has its own hook, `set_default_profile_all`. The transaction id is a number in 1.6 and a string in 2.0.1. `clear_charging_profile` has to name the profile by `chargingProfileId` in 2.0.1, set to `OCPP_CHARGING_PROFILE_ID`; the 1.6 request calls that field `id`, and the 1.6 scenario also accepts other ways to select the profile.
 
-The OCPP 2.0.1 and 2.1 `reset_with_transaction` hook may send either reset type. `reset_on_idle` may too for `v201.provisioning.reset_on_idle` and its 2.1 twin, but `v201.provisioning.reset_waits_for_transaction` needs the hook to send `OnIdle`, so make it send that, and without an `evseId`, because the station restarts as a whole. Neither hook means the `ImmediateAndResume` type that OCPP 2.1 adds: no scenario accepts it. The OCPP 1.6 reset hooks send the type their name says.
+The OCPP 2.0.1 and 2.1 `reset_with_transaction` hook may send either reset type. `reset_on_idle` may too for `v201.provisioning.reset_on_idle` and its 2.1 twin, but `v201.provisioning.reset_waits_for_transaction` needs the hook to send `OnIdle`, so make it send that, and without an `evseId`, because the station restarts as a whole. Neither hook means the `ImmediateAndResume` type that OCPP 2.1 adds; that is the `reset_and_resume` hook. The OCPP 1.6 reset hooks send the type their name says.
 
 The remote start scenarios use the token your CSMS puts in RequestStartTransaction and expect the CSMS to accept it afterwards. It does not have to be `id_tokens.valid`. `v201.remote_control.request_start_authorize` has the station send Authorize for it, and `v201.remote_control.request_start_no_plug` does so after the attempt, which a station does not do for a token of type `Central` or `NoAuthorization`, so send another type.
 
@@ -317,6 +333,18 @@ The remote start scenarios use the token your CSMS puts in RequestStartTransacti
 `v201.remote_control.trigger_status_occupied` fails if the `trigger_status_notification` hook sends no connector id.
 
 `v201.diagnostics.log_replaced` needs a CSMS that sends a second GetLog while an upload is running. It runs `get_log` twice in one scenario, a little over a second apart.
+
+### Tariffs, limits and payment in OCPP 2.1
+
+`network_profile_by_variables` writes a configuration slot that is not in the station's `NetworkConfigurationPriority`; use a spare slot, and a URL whose host is under `.invalid`. The station keeps its connection. The scenario does not check that all the variables name the same `instance`. `trigger_custom` assumes a station that lists `OcppTestSuite` in `CustomizationCtrlr.CustomTriggers`; a CSMS that only sends triggers it has seen there needs that value set first.
+
+In `reset_and_resume` the station starts a transaction, accepts the Reset, reports `ResetCommand`, drops the connection, boots with the reason `RemoteReset` and reports `TxResumed` for the same transaction.
+
+The station of `transactions.limits` reports a `maxEnergy`, a `maxTime` and a `maxCost` of 0. A CSMS may answer such a report with no higher limit of that kind (E16.FR.08); repeating the 0 is fine. `transactions.resumed` and `tariff.cost_details` send no token and check only that every message gets a valid answer. All three need nothing from the profile.
+
+The tariff scenarios follow use cases I07, I10 and I11. The station accepts or refuses as the scenario tells it. In `tariff.default_refused` it answers `Rejected` and then `DuplicateTariffId`, and in `tariff.change_refused` `TxNotFound` and then `NoCurrencyChange`; each runs its hook twice, a little over a second apart. A CSMS may ask for the tariffs with GetTariffs after it has set one, and the station then reports it until it is cleared. The currency is your choice. The tariff that `set_default_tariff` sends needs an energy price: one priced only by time or by a fixed fee is valid OCPP and does not pass here. The station never reports the one its transaction is priced in, so in `tariff.transaction_changed` and `tariff.change_refused` the suite only checks that the new tariff names a currency.
+
+The payment scenarios follow use cases C17 to C25. The station makes up a payment reference for each run and sends it as an `idToken` of type `DirectPayment`, with a `CardBin` in `additionalInfo`. The `cacheExpiryDateTime` of `authorization.no_credit` only has to be there; its value is not checked. `payment.vat_number` sends `NOT-A-VAT-NUMBER`, which has to be answered `Rejected`. The suite does not check how the CSMS settles a payment, only what it answers to the station.
 
 ### Local lists and reservations in OCPP 2.0.1 and 2.1
 

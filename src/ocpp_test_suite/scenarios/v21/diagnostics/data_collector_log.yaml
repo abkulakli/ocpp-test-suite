@@ -1,0 +1,30 @@
+id: v21.diagnostics.data_collector_log
+title: The central system can ask the station to upload its data collector log
+ocpp: "2.1"
+spec_refs: [N01]
+summary: The CSMS sends GetLog for the DataCollectorLog and answers the Uploading and Uploaded reports of that upload.
+tags: [diagnostics, remote]
+requires: [hooks.get_data_collector_log]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetLog
+    reply:
+      status: Accepted
+      filename: samples.log
+  - trigger: get_data_collector_log
+  - await: GetLog
+    within: 30s
+    match:
+      logType: DataCollectorLog
+      log:
+        remoteLocation: {$not_empty: true}
+  - capture:
+      log_request: $.requestId
+  - send: LogStatusNotification
+    payload:
+      status: Uploading
+      requestId: "{{log_request}}"
+  - send: LogStatusNotification
+    payload:
+      status: Uploaded
+      requestId: "{{log_request}}"

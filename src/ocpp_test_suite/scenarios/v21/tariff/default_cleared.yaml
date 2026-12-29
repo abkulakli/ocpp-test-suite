@@ -1,0 +1,57 @@
+id: v21.tariff.default_cleared
+title: The central system can clear the default tariff it has set
+ocpp: "2.1"
+spec_refs: [I10]
+summary: The CSMS sends ClearTariffs that names the tariff it set, or no tariff at all, and keeps serving the station after it answers Accepted.
+tags: [tariff, remote]
+requires: [hooks.set_default_tariff, hooks.clear_tariffs]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetTariffs
+    reply:
+      status: NoTariff
+  - set_reply: SetDefaultTariff
+    reply:
+      status: Accepted
+  - trigger: set_default_tariff
+  - await: SetDefaultTariff
+    within: 30s
+    match:
+      evseId:
+        $any_of: [0, "{{profile.evse_id}}"]
+      tariff:
+        tariffId: {$not_empty: true}
+        currency: {$not_empty: true}
+        energy:
+          prices: {$not_empty: true}
+  - capture:
+      tariff_id: $.tariff.tariffId
+  - set_reply: GetTariffs
+    reply:
+      status: Accepted
+      tariffAssignments:
+        - tariffId: "{{tariff_id}}"
+          tariffKind: DefaultTariff
+          evseIds: ["{{profile.evse_id}}"]
+  - set_reply: ClearTariffs
+    reply:
+      clearTariffsResult:
+        - tariffId: "{{tariff_id}}"
+          status: Accepted
+  - trigger: clear_tariffs
+  - await: ClearTariffs
+    within: 30s
+    match:
+      tariffIds:
+        $any_of:
+          - $empty: true
+          - ["{{tariff_id}}"]
+      evseId:
+        $any_of:
+          - $empty: true
+          - 0
+          - "{{profile.evse_id}}"
+  - set_reply: GetTariffs
+    reply:
+      status: NoTariff
+  - send: Heartbeat

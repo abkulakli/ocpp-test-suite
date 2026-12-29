@@ -225,6 +225,7 @@ class _Run:
             "OCPP_CHARGING_PROFILE_ID": str(self.ctx.get("charging_profile_id", "")),
             "OCPP_DISPLAY_MESSAGE_ID": str(self.ctx.get("display_message_id", "")),
             "OCPP_MONITOR_ID": str(self.ctx.get("monitor_id", "")),
+            "OCPP_TARIFF_ID": str(self.ctx.get("tariff_id", "")),
         }
         coroutine = run_hook(
             step.hook, self.profile.hooks[step.hook], env, self.profile.hooks_timeout

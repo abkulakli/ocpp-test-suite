@@ -21,9 +21,9 @@ from pathlib import Path
 import pytest
 import yaml
 from click.testing import CliRunner
-from fake_adapter import CsmsBehavior, FakeAdapter, _csms_call
+from fake_adapter import NO_CREDIT_TOKEN, CsmsBehavior, FakeAdapter, _csms_call
 from test_packaged_scenarios import PROVED_BY_2_0_1_ROWS, V201_TRANSACTION_FLOWS
-from test_packaged_scenarios_v21 import OWN_FILE_V21
+from test_packaged_scenarios_v21 import OWN_FILE_V21, V21_ONLY_IDS
 
 from ocpp_test_suite import adapters
 from ocpp_test_suite.adapters import StationSpec
@@ -34,6 +34,7 @@ from ocpp_test_suite.model import Await, SetReply, Sleep
 from ocpp_test_suite.profile import Profile
 from ocpp_test_suite.runner import packaged_root
 from ocpp_test_suite.schemas import known_actions, validate
+from ocpp_test_suite.templating import render
 
 FAST = Timing(poll_interval=0.01, grace=0.3, boot_interval_bounds=(0.0, 0.05))
 VALID = "VALID-TOKEN-1"
@@ -67,9 +68,16 @@ def profile(**hooks: str) -> Profile:
             "blocked": BLOCKED,
             "sibling": SIBLING,
             "master": MASTER,
+            "no_credit": NO_CREDIT_TOKEN,
         },
         second_evse_id=2,
-        features=("contract_tokens", "external_limits", "ev_schedules", "total_cost"),
+        features=(
+            "contract_tokens",
+            "external_limits",
+            "ev_schedules",
+            "total_cost",
+            "payment_terminal",
+        ),
         hooks=hooks,
         hooks_timeout=5,
         default_timeout=1,
@@ -3267,8 +3275,9 @@ V2X_OWN_CALLS += [
 ]
 
 
-def heartbeat_lost_after(action: str):
-    """``no_heartbeat_once_answered`` that also takes a CallError for the station's answer."""
+def heartbeat_lost_after(action: str, answers: int = 1):
+    """``no_heartbeat_once_answered`` that also takes a CallError for the station's answer. It
+    starts once the station has answered ``answers`` calls of ``action``."""
 
     async def script(station):
         correct = station.default_reply
@@ -3276,8 +3285,9 @@ def heartbeat_lost_after(action: str):
         def reply_for(called, payload):
             frames = [(direction, json.loads(text)) for direction, text in station.emitted]
             asked = {f[1] for d, f in frames if d == "from_csms" and f[0] == 2 and f[2] == action}
-            answered = any(d == "to_csms" and f[0] in (3, 4) and f[1] in asked for d, f in frames)
-            return None if called == "Heartbeat" and answered else correct(called, payload)
+            replies = sum(d == "to_csms" and f[0] in (3, 4) and f[1] in asked for d, f in frames)
+            lost = called == "Heartbeat" and replies >= answers
+            return None if lost else correct(called, payload)
 
         station.reply_for = reply_for
 
@@ -4100,6 +4110,11 @@ OTHER_PARAM = {
     "given-id": "other-id",
     "of-transaction": "no-transaction",
     "no-transaction": "of-transaction",
+    "NetworkConfiguration": "OCPPCommCtrlr",
+    "ImmediateAndResume": "Immediate",
+    "custom": "other-custom",
+    "DataCollectorLog": "DiagnosticsLog",
+    "of-tariff": "other-tariff",
 }
 
 
@@ -4556,7 +4571,11 @@ async def test_a_2_1_scenario_passes_on_the_correct_csms_and_sends_2_1_messages(
     for step in scenario.steps:
         if not isinstance(step, SetReply) or step.reply is None:
             continue
-        if "{{" in json.dumps(step.reply):
+        if step.action == "GetTariffs" and "{{" in json.dumps(step.reply):
+            # The CSMS may leave this call out, so the reply is checked with sample values.
+            sample = render(step.reply, {"tariff_id": "tariff-1", "profile": {"evse_id": 1}})
+            assert validate("2.1", step.action, "response", sample) == [], step.action
+        elif "{{" in json.dumps(step.reply):
             assert adapter.calls(step.action, "from_csms"), step.action
         else:
             assert validate("2.1", step.action, "response", step.reply) == [], step.action
@@ -4639,3 +4658,431 @@ async def test_a_2_1_profile_without_a_limit_fails(name, tmp_path):
 async def test_a_2_1_profile_with_a_limit_of_0_passes(name, tmp_path):
     result = await run_2_1_with_limits(name, 0, tmp_path)
     assert result.status == "pass", result.reason
+
+
+# -- what is new in OCPP 2.1: tariffs, payment, limits, reset with resume ---------------
+
+
+def answered(action: str, change, when=lambda payload: True):
+    """``action`` answered with the correct reply passed through ``change``."""
+    return broken(action, lambda r: change(dict(r)), when)
+
+
+def refused(action: str, when=lambda payload: True):
+    return broken(action, lambda r: None, when)
+
+
+def invalid(action: str, when=lambda payload: True):
+    return broken(action, lambda r: GARBAGE, when)
+
+
+def token_invalid(**wanted):
+    return reply_on({"idTokenInfo": {"status": "Invalid"}}, **wanted)
+
+
+def sends(action: str, change):
+    """The CSMS's ``action`` call with its payload passed through ``change``."""
+    return call_changed(action, change)
+
+
+def limit_answered(key: str, value):
+    """A CSMS that answers the report of a limit with a limit of its own of that kind."""
+
+    def change(action, payload, reply, seen):
+        limit = (payload.get("transactionInfo") or {}).get("transactionLimit") or {}
+        return {**reply, "transactionLimit": {key: value}} if key in limit else reply
+
+    return stateful(change)
+
+
+def variable(name: str, value: str | None = None):
+    """The network variables with ``name`` left out, or set to ``value``."""
+
+    def change(payload):
+        data = [d for d in payload["setVariableData"] if d["variable"]["name"] != name]
+        if value is not None:
+            data.append(
+                {
+                    "component": payload["setVariableData"][0]["component"],
+                    "variable": {"name": name},
+                    "attributeValue": value,
+                }
+            )
+        return {**payload, "setVariableData": data}
+
+    return sends("SetVariables", change)
+
+
+def network_component(**component):
+    def change(payload):
+        data = [
+            {**d, "component": {k: v for k, v in {**d["component"], **component}.items() if v}}
+            for d in payload["setVariableData"]
+        ]
+        return {**payload, "setVariableData": data}
+
+    return sends("SetVariables", change)
+
+
+def tariff_changed(action: str, **fields):
+    return sends(action, lambda p: {**p, "tariff": {**p["tariff"], **fields}})
+
+
+def with_token_status(reply, status: str):
+    """``reply`` with another idTokenInfo status and everything else as it was."""
+    return {**reply, "idTokenInfo": {**reply["idTokenInfo"], "status": status}}
+
+
+def refuses_the_token_at_the_end():
+    def change(reply):
+        return with_token_status(reply, "Invalid")
+
+    return answered("TransactionEvent", change, of_event("Ended"))
+
+
+def settlement(status: str):
+    return refused("NotifySettlement", lambda p: p["status"] == status)
+
+
+def request(action: str, **fields):
+    return sends(action, lambda p: {**p, **fields})
+
+
+V21_CASES: list[tuple[str, object]] = [
+    (f"v21.{name}", case)
+    for name, cases in (
+        ("provisioning.network_profile_by_variables", (
+            network_component(name="OCPPCommCtrlr"),
+            network_component(instance=None),
+            *(variable(n) for n in (
+                "OcppCsmsUrl", "OcppTransport", "SecurityProfile", "MessageTimeout",
+                "OcppInterface", "ApnEnabled", "VpnEnabled",
+            )),
+            variable("OcppTransport", "SOAP"),
+            variable("ApnEnabled", "true"),
+            variable("VpnEnabled", "true"),
+            heartbeat_lost_after("SetVariables"),
+        )),
+        ("provisioning.reset_and_resume", (
+            request("Reset", type="Immediate"),
+            request("Reset", evseId=1),
+            token_invalid(eventType="Started"),
+            refused("TransactionEvent", event(triggerReason="ResetCommand")),
+            refused("TransactionEvent", event(triggerReason="TxResumed")),
+            token_invalid(eventType="Ended"),
+            stateful(
+                lambda action, payload, reply, seen: (
+                    {**reply, "status": "Rejected"}
+                    if action == "BootNotification" and any(a == action for a, _ in seen)
+                    else reply
+                )
+            ),
+        )),
+        ("transactions.limits", (
+            limit_answered("maxEnergy", 5000),
+            limit_answered("maxTime", 600),
+            limit_answered("maxCost", 25),
+            refused("TransactionEvent", event(triggerReason="EnergyLimitReached")),
+            refused("TransactionEvent", event(triggerReason="TimeLimitReached")),
+            refused("TransactionEvent", event(triggerReason="CostLimitReached")),
+            invalid("TransactionEvent", event(eventType="Ended")),
+        )),
+        ("transactions.resumed", (
+            refused("TransactionEvent", event(triggerReason="TxResumed")),
+            invalid("TransactionEvent", event(triggerReason="TxResumed")),
+            refused("TransactionEvent", event(eventType="Ended")),
+            stateful(
+                lambda action, payload, reply, seen: (
+                    {**reply, "status": "Rejected"}
+                    if action == "BootNotification" and any(a == action for a, _ in seen)
+                    else reply
+                )
+            ),
+        )),
+        ("remote_control.trigger_custom", (
+            request("TriggerMessage", requestedMessage="Heartbeat"),
+            request("TriggerMessage", customTrigger="SomethingElse"),
+            heartbeat_lost_after("TriggerMessage"),
+        )),
+        ("diagnostics.data_collector_log", (
+            request("GetLog", logType="DiagnosticsLog"),
+            request("GetLog", log={"remoteLocation": ""}),
+            refused("LogStatusNotification", lambda p: p["status"] == "Uploading"),
+            refused("LogStatusNotification", lambda p: p["status"] == "Uploaded"),
+        )),
+        ("tariff.default_set", (
+            refuses_the_token_at_the_end(),
+            request("SetDefaultTariff", evseId=9),
+            tariff_changed("SetDefaultTariff", tariffId=""),
+            tariff_changed("SetDefaultTariff", currency=""),
+            sends("SetDefaultTariff", lambda p: {**p, "tariff": without(p["tariff"], "currency")}),
+            sends("SetDefaultTariff", lambda p: {**p, "tariff": without(p["tariff"], "energy")}),
+            token_invalid(eventType="Started"),
+            refused("TransactionEvent", event(eventType="Ended")),
+        )),
+        ("tariff.default_refused", (
+            request("SetDefaultTariff", evseId=9),
+            heartbeat_lost_after("SetDefaultTariff"),
+            heartbeat_lost_after("SetDefaultTariff", answers=2),
+        )),
+        ("tariff.default_cleared", (
+            request("ClearTariffs", tariffIds=["another-tariff"]),
+            request("ClearTariffs", evseId=9),
+            heartbeat_lost_after("ClearTariffs"),
+        )),
+        ("tariff.transaction_changed", (
+            request("ChangeTransactionTariff", transactionId="another"),
+            tariff_changed("ChangeTransactionTariff", tariffId=""),
+            tariff_changed("ChangeTransactionTariff", currency=""),
+            sends(
+                "ChangeTransactionTariff",
+                lambda p: {**p, "tariff": without(p["tariff"], "currency")},
+            ),
+            token_invalid(eventType="Started"),
+            refused("TransactionEvent", event(triggerReason="TariffChanged")),
+            token_invalid(eventType="Ended"),
+        )),
+        ("tariff.change_refused", (
+            request("ChangeTransactionTariff", transactionId="another"),
+            tariff_changed("ChangeTransactionTariff", currency=""),
+            sends(
+                "ChangeTransactionTariff",
+                lambda p: {**p, "tariff": without(p["tariff"], "currency")},
+            ),
+            heartbeat_lost_after("ChangeTransactionTariff"),
+            heartbeat_lost_after("ChangeTransactionTariff", answers=2),
+            token_invalid(eventType="Ended"),
+        )),
+        ("tariff.cost_details", (
+            refused("TransactionEvent", event(eventType="Started")),
+            refused("TransactionEvent", event(eventType="Ended")),
+            invalid("TransactionEvent", event(eventType="Ended")),
+        )),
+        ("payment.vat_number", (
+            answered("VatNumberValidation", lambda r: {**r, "status": "Accepted"}),
+            answered("VatNumberValidation", lambda r: {**r, "vatNumber": "OTHER"}),
+            answered("VatNumberValidation", lambda r: {**r, "evseId": 9}),
+            answered("VatNumberValidation", lambda r: without(r, "evseId")),
+            refused("VatNumberValidation"),
+        )),
+        ("payment.settled", (
+            refuses_the_token_at_the_end(),
+            broken("Authorize", lambda r: {"idTokenInfo": {"status": "Unknown"}}),
+            token_invalid(eventType="Started"),
+            settlement("Settled"),
+            invalid("NotifySettlement"),
+        )),
+        ("payment.cancelled", (
+            refuses_the_token_at_the_end(),
+            token_invalid(eventType="Started"),
+            answered("TransactionEvent", lambda r: {**r, "totalCost": 2.5}, of_event("Ended")),
+            answered("TransactionEvent", lambda r: without(r, "totalCost"), of_event("Ended")),
+            settlement("Canceled"),
+        )),
+        ("payment.not_settled", (
+            refuses_the_token_at_the_end(),
+            token_invalid(eventType="Started"),
+            settlement("Failed"),
+            settlement("Rejected"),
+        )),
+        ("payment.central_cost", (
+            refuses_the_token_at_the_end(),
+            token_invalid(eventType="Started"),
+            answered("TransactionEvent", lambda r: without(r, "totalCost"), of_event("Ended")),
+            settlement("Settled"),
+        )),
+        ("payment.web_payment", (
+            request("NotifyWebPaymentStarted", evseId=9),
+            heartbeat_lost_after("NotifyWebPaymentStarted"),
+        )),
+        ("authorization.no_credit", (
+            answered("Authorize", lambda r: with_token_status(r, "Accepted")),
+            answered("Authorize", lambda r: with_token_status(r, "Invalid")),
+            broken("Authorize", lambda r: {"idTokenInfo": {"status": "NoCredit"}}),
+        )),
+    )
+    for case in cases
+]
+
+
+def test_every_2_1_only_scenario_has_broken_csms_rows():
+    assert {scenario_id for scenario_id, _ in V21_CASES} == V21_ONLY_IDS
+
+
+async def run_2_1(scenario, behavior, queue: Path):
+    queue.mkdir()
+    adapter = FakeAdapter(behavior, queue_dir=queue)
+    prof = profile(**fake_hooks(scenario, "v21", queue))
+    return await run_scenario(scenario, adapter, spec("2.1"), prof, False, timing=FAST)
+
+
+@pytest.mark.parametrize(("scenario_id", "csms"), V21_CASES)
+async def test_a_2_1_only_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csms, tmp_path):
+    scenario = SCENARIOS["2.1"][scenario_id]
+    result = await run_2_1(shrunk(scenario, within=3), csms, tmp_path / "broken")
+    assert result.status == "fail", (scenario_id, result.status, result.reason)
+    assert "did not call" not in result.reason, (scenario_id, result.reason)
+
+
+def asks_for_the_tariffs_after(action: str):
+    """A CSMS that reads the tariffs back once it has set or cleared one."""
+
+    async def script(station):
+        correct = station._csms_calls
+
+        def calls(called, payload):
+            correct(called, payload)
+            if called == action:
+                correct("GetTariffs", {"evseId": 0})
+
+        station._csms_calls = calls
+
+    return script
+
+
+async def reads_before_it_clears(station):
+    """A CSMS that reads the tariffs before it clears them, and clears only what is there."""
+    correct = station._csms_calls
+
+    def calls(called, payload):
+        if called == "ClearTariffs":
+            correct("GetTariffs", {"evseId": 0})
+            answer = json.loads(station.emitted[-1][1])[2]
+            if answer["status"] != "Accepted":
+                return
+            payload = {**payload, "tariffIds": [answer["tariffAssignments"][0]["tariffId"]]}
+        correct(called, payload)
+
+    station._csms_calls = calls
+
+
+#: What a correct CSMS may choose instead of what the fake does by default.
+V21_ALLOWED = [
+    # A CSMS that echoes the limit the station reported has not raised it (E16.FR.08).
+    *(("transactions.limits", limit_answered(k, 0)) for k in ("maxEnergy", "maxTime", "maxCost")),
+    ("provisioning.reset_and_resume", request("Reset", evseId=0)),
+    ("tariff.default_set", request("SetDefaultTariff", evseId=0)),
+    ("tariff.default_set", asks_for_the_tariffs_after("SetDefaultTariff")),
+    ("tariff.default_refused", asks_for_the_tariffs_after("SetDefaultTariff")),
+    ("tariff.default_cleared", sends("ClearTariffs", lambda p: {})),
+    ("tariff.default_cleared", sends("ClearTariffs", lambda p: {**p, "evseId": 0})),
+    ("tariff.default_cleared", sends("ClearTariffs", lambda p: {**p, "evseId": 1})),
+    ("tariff.default_cleared", asks_for_the_tariffs_after("ClearTariffs")),
+    ("tariff.default_cleared", reads_before_it_clears),
+    ("tariff.default_set", tariff_changed("SetDefaultTariff", currency="TRY")),
+    ("tariff.transaction_changed", tariff_changed("ChangeTransactionTariff", currency="TRY")),
+    ("tariff.change_refused", tariff_changed("ChangeTransactionTariff", currency="TRY")),
+    (
+        "provisioning.network_profile_by_variables",
+        sends(
+            "SetVariables",
+            lambda p: {
+                **p,
+                "setVariableData": [
+                    {
+                        **d,
+                        "component": {**d["component"], "name": d["component"]["name"].upper()},
+                        "variable": {"name": d["variable"]["name"].lower()},
+                    }
+                    for d in p["setVariableData"]
+                ],
+            },
+        ),
+    ),
+    ("transactions.limits", answered("TransactionEvent", lambda r: {**r, "totalCost": 1.5})),
+    (
+        "transactions.limits",
+        answered(
+            "TransactionEvent",
+            lambda r: {**r, "transactionLimit": {"maxCost": 50}},
+            event(eventType="Started"),
+        ),
+    ),
+    (
+        "payment.cancelled",
+        answered("TransactionEvent", lambda r: {**r, "totalCost": 0.0}, of_event("Ended")),
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "csms"), V21_ALLOWED)
+async def test_a_2_1_only_scenario_passes_the_allowed_variants(name, csms, tmp_path):
+    result = await run_2_1(SCENARIOS["2.1"][f"v21.{name}"], csms, tmp_path / "allowed")
+    assert result.status == "pass", result.reason
+
+
+def reads_the_tariffs_when(action: str, wanted, answers: list):
+    """A CSMS that sends GetTariffs once it has answered an ``action`` that ``wanted`` picks.
+    ``answers`` collects what the station says."""
+
+    async def script(station):
+        def after(called, payload):
+            if called == action and wanted(station, payload):
+                station._csms_calls("GetTariffs", {"evseId": 0})
+                answers.append(json.loads(station.emitted[-1][1])[2])
+
+        station.after_answer = after
+
+    return script
+
+
+async def test_a_2_1_csms_that_reads_a_set_default_tariff_gets_it(tmp_path):
+    answers, ids = [], []
+
+    def wanted(station, payload):
+        if payload["eventType"] != "Started":
+            return False
+        ids.append(payload["transactionInfo"]["tariffId"])
+        return True
+
+    csms = reads_the_tariffs_when("TransactionEvent", wanted, answers)
+    result = await run_2_1(SCENARIOS["2.1"]["v21.tariff.default_set"], csms, tmp_path / "read")
+    assert result.status == "pass", result.reason
+    (answer,), (tariff_id,) = answers, ids
+    assert answer["status"] == "Accepted"
+    assert [a["tariffId"] for a in answer["tariffAssignments"]] == [tariff_id]
+
+
+async def test_a_2_1_csms_that_reads_after_clearing_gets_no_tariff(tmp_path):
+    answers = []
+
+    def wanted(station, payload):
+        return any(d == "from_csms" and '"ClearTariffs"' in text for d, text in station.emitted)
+
+    csms = reads_the_tariffs_when("Heartbeat", wanted, answers)
+    result = await run_2_1(SCENARIOS["2.1"]["v21.tariff.default_cleared"], csms, tmp_path / "read")
+    assert result.status == "pass", result.reason
+    assert [a["status"] for a in answers] == ["NoTariff"]
+
+
+@pytest.mark.parametrize(
+    ("name", "starts_with"),
+    [
+        ("tariff.cost_details", lambda p: p["transactionInfo"].get("chargingState") == "Charging"),
+        ("tariff.default_set", of_event("Started")),
+        ("tariff.transaction_changed", lambda p: p["triggerReason"] == "TariffChanged"),
+        ("payment.settled", of_event("Started")),
+        ("payment.not_settled", of_event("Started")),
+    ],
+)
+async def test_a_charging_period_starts_when_its_tariff_does(name, starts_with, tmp_path):
+    """``startPeriod`` is the start of the period, not the time the transaction ends."""
+    events = []
+
+    async def csms(station):
+        correct = station.default_reply
+
+        def reply_for(called, payload):
+            if called == "TransactionEvent":
+                events.append(payload)
+                time.sleep(0.005)  # so that two events never share a millisecond
+            return correct(called, payload)
+
+        station.reply_for = reply_for
+
+    result = await run_2_1(SCENARIOS["2.1"][f"v21.{name}"], csms, tmp_path / "periods")
+    assert result.status == "pass", result.reason
+    start = next(p for p in events if starts_with(p))
+    assert start["eventType"] != "Ended"
+    (period,) = events[-1]["costDetails"]["chargingPeriods"]
+    assert period["startPeriod"] == start["timestamp"]

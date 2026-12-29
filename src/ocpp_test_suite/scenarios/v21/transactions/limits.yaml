@@ -1,0 +1,121 @@
+id: v21.transactions.limits
+title: Limits that the station reports are not raised by the central system
+ocpp: "2.1"
+spec_refs: [E16.FR.08]
+summary: The station reports an energy, a time and a cost limit of 0, and the CSMS answers none of them with a higher limit of that kind.
+tags: [transaction]
+requires: []
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: LimitSet
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: SuspendedEVSE
+        transactionLimit:
+          maxEnergy: 0
+    expect:
+      match:
+        transactionLimit:
+          $any_of:
+            - $empty: true
+            - maxEnergy:
+                $any_of:
+                  - $empty: true
+                  - 0
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: EnergyLimitReached
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: SuspendedEVSE
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: LimitSet
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: SuspendedEVSE
+        transactionLimit:
+          maxTime: 0
+    expect:
+      match:
+        transactionLimit:
+          $any_of:
+            - $empty: true
+            - maxTime:
+                $any_of:
+                  - $empty: true
+                  - 0
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: TimeLimitReached
+      seqNo: 4
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: SuspendedEVSE
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: LimitSet
+      seqNo: 5
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: SuspendedEVSE
+        transactionLimit:
+          maxCost: 0
+    expect:
+      match:
+        transactionLimit:
+          $any_of:
+            - $empty: true
+            - maxCost:
+                $any_of:
+                  - $empty: true
+                  - 0
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: CostLimitReached
+      seqNo: 6
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: SuspendedEVSE
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: EVCommunicationLost
+      seqNo: 7
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Idle
+        stoppedReason: EVDisconnected
+  - send: Heartbeat

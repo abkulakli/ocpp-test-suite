@@ -181,11 +181,20 @@ HOOKS = {
     },
 }
 
-#: OCPP 2.1 uses the hook names of 2.0.1.
-HOOKS["v21"] = HOOKS["v201"]
+#: OCPP 2.1 uses the hook names of 2.0.1 and adds its own.
+HOOKS["v21"] = HOOKS["v201"] | {
+    "set_network_variables": ("SetVariables", "NetworkConfiguration"),
+    "reset_and_resume": ("Reset", "ImmediateAndResume"),
+    "trigger_custom": ("TriggerMessage", "custom"),
+    "get_data_collector_log": ("GetLog", "DataCollectorLog"),
+    "set_default_tariff": ("SetDefaultTariff", ""),
+    "clear_tariffs": ("ClearTariffs", "of-tariff"),
+    "change_transaction_tariff": ("ChangeTransactionTariff", "running"),
+    "notify_web_payment": ("NotifyWebPaymentStarted", ""),
+}
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 218, "v21": 218}
+SCENARIO_COUNT = {"v16": 92, "v201": 218, "v21": 237}
 
 
 @dataclass
@@ -279,11 +288,18 @@ def write_profile(
             "blocked": "BLOCKED-TOKEN-1",
             "sibling": "SIBLING-TOKEN-1",
             "master": "MASTER-TOKEN-1",
+            "no_credit": "NOCREDIT-TOKEN-1",
         },
         "connector_id": 1,
         "evse_id": 1,
         "second_evse_id": 2,
-        "features": ["contract_tokens", "external_limits", "ev_schedules", "total_cost"],
+        "features": [
+            "contract_tokens",
+            "external_limits",
+            "ev_schedules",
+            "total_cost",
+            "payment_terminal",
+        ],
         "default_timeout": 3,
         "hooks": commands,
         "hooks_timeout": 10,
