@@ -363,3 +363,13 @@ hooks:
     curl -fsS -X POST https://csms.example.com/admin/change-tariff
     -d "cp=$OCPP_CP_ID" -d "transaction=$OCPP_TRANSACTION_ID"
   notify_web_payment: curl -fsS -X POST "https://csms.example.com/admin/web-payment?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID"
+  set_variable_monitoring_target_delta: curl -fsS -X POST "https://csms.example.com/admin/monitor?cp=$OCPP_CP_ID&type=TargetDelta&severity=4"
+  set_variable_monitoring_stream: curl -fsS -X POST "https://csms.example.com/admin/monitor?cp=$OCPP_CP_ID&type=Periodic&severity=8&stream=1"
+  get_periodic_event_streams: curl -fsS -X POST "https://csms.example.com/admin/event-streams?cp=$OCPP_CP_ID"
+  set_display_message_languages: curl -fsS -X POST "https://csms.example.com/admin/display-message?cp=$OCPP_CP_ID&languages=en,tr"
+  set_profile_offline_duration: curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&offline=600"
+  set_profile_limit_at_soc: curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&soc=80"
+  set_profile_randomized_delay: curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&delay=600"
+  set_priority_profile: curl -fsS -X POST "https://csms.example.com/admin/charging-profile?cp=$OCPP_CP_ID&evse=$OCPP_EVSE_ID&purpose=PriorityCharging"
+  use_priority_charging: curl -fsS -X POST "https://csms.example.com/admin/priority-charging?cp=$OCPP_CP_ID&transaction=$OCPP_TRANSACTION_ID"
+  install_oem_root: curl -fsS -X POST "https://csms.example.com/admin/certificate?cp=$OCPP_CP_ID&type=OEMRootCertificate"

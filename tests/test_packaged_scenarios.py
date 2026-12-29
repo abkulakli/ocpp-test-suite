@@ -766,6 +766,16 @@ V21_ONLY_HOOKS = {
     "clear_tariffs",
     "change_transaction_tariff",
     "notify_web_payment",
+    "set_variable_monitoring_target_delta",
+    "set_variable_monitoring_stream",
+    "get_periodic_event_streams",
+    "set_display_message_languages",
+    "set_profile_offline_duration",
+    "set_profile_limit_at_soc",
+    "set_profile_randomized_delay",
+    "set_priority_profile",
+    "use_priority_charging",
+    "install_oem_root",
 }
 #: The profile keys only the OCPP 2.1 scenarios require.
 V21_ONLY_PROFILE_KEYS = {f"hooks.{n}" for n in V21_ONLY_HOOKS} | {
@@ -870,7 +880,7 @@ def test_a_scenario_that_needs_a_second_evse_is_skipped_without_one(tmp_path, mo
 #: A use case id (``B01``), one of its requirements (``B01.FR.01``) or a requirement of the
 #: generic section (``FR.03``).
 #: or a section of the OCPP-J 2.0.1 guide (``OCPP-J:4.2.3``).
-REF_V201 = re.compile(r"^([A-Z]\d{2}(\.FR\.\d{2})?|FR\.\d{2}|OCPP-J:\d+(\.\d+)*)$")
+REF_V201 = re.compile(r"^([A-Z]\d{2}(\.FR\.\d{2,3})?|FR\.\d{2,3}|OCPP-J:\d+(\.\d+)*)$")
 
 WIRE_ONLY_V201 = {
     "boot_accepted",
@@ -947,7 +957,7 @@ def test_v201_refs_have_the_use_case_form(v201):
             ref.startswith("OCPP-J:") for ref in s.spec_refs
         )
         assert framing_only or any(
-            re.fullmatch(r"[A-Z]\d{2}|FR\.\d{2}", ref) for ref in s.spec_refs
+            re.fullmatch(r"[A-Z]\d{2}|FR\.\d{2,3}", ref) for ref in s.spec_refs
         ), s.id
 
 

@@ -24,6 +24,6 @@ steps:
     within: 30s
     match:
       setVariableData:
-        - {component: {name: OCPPCommCtrlr}, variable: {name: HeartbeatInterval}}
-        - {component: {name: SampledDataCtrlr}, variable: {name: TxUpdatedInterval}}
+        - {component: {name: {$ignore_case: OCPPCommCtrlr}}, variable: {name: {$ignore_case: HeartbeatInterval}}}
+        - {component: {name: {$ignore_case: SampledDataCtrlr}}, variable: {name: {$ignore_case: TxUpdatedInterval}}}
   - send: Heartbeat

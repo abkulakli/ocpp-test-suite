@@ -1,7 +1,6 @@
 id: v201.display.message_refused
 title: The station refuses a message for four reasons
 ocpp: "2.0.1"
-also: ["2.1"]
 spec_refs: [O01]
 summary: The station answers four SetDisplayMessage requests with NotSupportedPriority, NotSupportedMessageFormat, NotSupportedState and Rejected, and the CSMS answers a Heartbeat after each.
 tags: [remote, display]

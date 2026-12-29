@@ -34,6 +34,7 @@ steps:
                 chargingSchedulePeriod:
                   - startPeriod: 0
                     limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
           - chargingProfilePurpose: TxDefaultProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
             transactionId: {$empty: true}
@@ -42,6 +43,7 @@ steps:
                 chargingSchedulePeriod:
                   - startPeriod: 0
                     limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
   - capture:
       charging_profile_id: $.chargingProfile.id
   # The hook is given the id, so the second profile takes the place of the first.
@@ -61,6 +63,7 @@ steps:
                 chargingSchedulePeriod:
                   - startPeriod: 0
                     limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
           - chargingProfilePurpose: TxDefaultProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
             transactionId: {$empty: true}
@@ -70,4 +73,5 @@ steps:
                 chargingSchedulePeriod:
                   - startPeriod: 0
                     limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
   - send: Heartbeat

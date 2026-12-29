@@ -57,6 +57,7 @@ steps:
                 chargingSchedulePeriod:
                   - startPeriod: 0
                     limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
           - chargingProfilePurpose: TxProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
             transactionId: {$ignore_case: "{{transaction_id}}"}
@@ -65,6 +66,7 @@ steps:
                 chargingSchedulePeriod:
                   - startPeriod: 0
                     limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
   - send: Heartbeat
   - send: TransactionEvent
     payload:

@@ -70,6 +70,7 @@ steps:
                 chargingSchedulePeriod:
                   - startPeriod: 0
                     limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
           - chargingProfilePurpose: TxProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
             transactionId: {$ignore_case: "{{transaction_id}}"}
@@ -78,6 +79,7 @@ steps:
                 chargingSchedulePeriod:
                   - startPeriod: 0
                     limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
   # The vehicle's schedule is in the unit of the profile.
   - capture:
       rate_unit: $.chargingProfile.chargingSchedule[0].chargingRateUnit
@@ -120,6 +122,7 @@ steps:
                 chargingSchedulePeriod:
                   - startPeriod: 0
                     limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
           - chargingProfilePurpose: TxProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
             transactionId: {$ignore_case: "{{transaction_id}}"}
@@ -128,6 +131,7 @@ steps:
                 chargingSchedulePeriod:
                   - startPeriod: 0
                     limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
   - send: TransactionEvent
     payload:
       eventType: Ended

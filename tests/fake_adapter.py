@@ -102,6 +102,8 @@ class CsmsBehavior:
     #: What the CSMS does with a CallResult for a call it never made: "ignore" (correct) or
     #: "close" (it drops the connection).
     unsolicited_result_reply: str = "ignore"
+    #: What the CSMS does with a SEND frame: "none" (correct), "error" or "close".
+    send_answer: str = "none"
     #: Echo credentials into the frame log the way a careless simulator might (password in
     #: the connection URL and in CallError descriptions, API key in an authorization detail
     #: and in CallError descriptions).
@@ -152,7 +154,8 @@ _KNOWN_STATION_ACTIONS = {
         "ReportChargingProfiles", "NotifyChargingLimit", "ClearedChargingLimit",
         "NotifyEVChargingNeeds", "NotifyEVChargingSchedule",
         "PublishFirmwareStatusNotification", "NotifyDisplayMessages", "NotifySettlement",
-        "VatNumberValidation",
+        "VatNumberValidation", "NotifyPriorityCharging",
+        "OpenPeriodicEventStream", "ClosePeriodicEventStream",
     },
 }  # fmt: skip
 
@@ -188,6 +191,8 @@ def _station_default_reply(version: str, action: str, payload: dict) -> dict | N
             "GetBaseReport": {"status": "Accepted"},
             "TriggerMessage": {"status": "Accepted"},
             "UpdateFirmware": {"status": "Accepted"},
+            "UsePriorityCharging": {"status": "Accepted"},
+            "GetPeriodicEventStream": {},
             "GetVariables": {
                 "getVariableResult": [
                     {
@@ -515,7 +520,53 @@ def _v21_call(action: str, param: str, cmd: dict, tx) -> dict | None:
         return {"transactionId": of, "tariff": _v21_tariff("tariff-2")}
     if action == "NotifyWebPaymentStarted":
         return {"evseId": evse, "timeout": 120}
+    if action == "SetChargingProfile" and param in _V21_PROFILES:
+        request = _v201_set_profile("TxDefaultProfile", cmd, tx)
+        _V21_PROFILES[param](request["chargingProfile"])
+        return request
+    if action == "UsePriorityCharging":
+        activate = param != "priority-off"
+        return {"transactionId": str(tx or "tx-unknown"), "activate": activate}
+    if action == "GetPeriodicEventStream":
+        return {}
+    if action == "SetVariableMonitoring" and param in ("target-delta", "stream"):
+        monitor = {
+            "component": {"name": "ChargingStation"},
+            "variable": {"name": "Power"},
+            "type": "TargetDelta",
+            "severity": 4,
+            "value": 500,
+        }
+        if param == "stream":
+            monitor |= {"type": "Periodic", "severity": 8, "value": 60}
+            monitor["periodicEventStream"] = {"interval": 60}
+        return {"setMonitoringData": [monitor]}
+    if action == "InstallCertificate" and param == "oem-root":
+        return {
+            "certificateType": "OEMRootCertificate",
+            "certificate": "stand-in certificate",
+        }
+    if action == "SetDisplayMessage" and param == "languages":
+        message = _v201_display(action, "shown", cmd, tx)
+        other = {"format": "UTF8", "language": "tr-TR", "content": "Deneme iletisi"}
+        message["message"]["messageExtra"] = [other]
+        return message
     return None
+
+
+def _priority_profile(profile: dict) -> None:
+    profile["chargingProfilePurpose"] = "PriorityCharging"
+
+
+#: What the 2.1 hooks for a profile change in a plain default profile.
+_V21_PROFILES = {
+    "offline-duration": lambda p: p.update(
+        maxOfflineDuration=600, invalidAfterOfflineDuration=True
+    ),
+    "limit-at-soc": lambda p: p["chargingSchedule"][0].update(limitAtSoC={"soc": 80, "limit": 6}),
+    "randomized-delay": lambda p: p["chargingSchedule"][0].update(randomizedDelay=600),
+    "priority": _priority_profile,
+}
 
 
 def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
@@ -917,6 +968,8 @@ class FakeStation:
             return {**answer, "status": "Accepted"} if valid else answer
         if action == "DataTransfer":
             return {"status": "UnknownVendorId"}
+        if action == "OpenPeriodicEventStream":
+            return {"status": "Accepted"}
         if action in ("NotifyEVChargingNeeds", "NotifyEVChargingSchedule"):
             return {"status": "Accepted"}
         return {}
@@ -1027,6 +1080,13 @@ class FakeStation:
             msg = json.loads(text)
         except ValueError:
             msg = None
+        if isinstance(msg, list) and len(msg) == 4 and msg[0] == 6:
+            self.emit("to_csms", text)  # OCPP 2.1 SEND: a correct CSMS does not answer it
+            if self.behavior.send_answer == "close":
+                self.close(1002, "unexpected SEND")
+            elif self.behavior.send_answer == "error":
+                self.emit("from_csms", encode_error(msg[1], "NotImplemented", "SEND"))
+            return
         if isinstance(msg, list) and msg and msg[0] in (3, 4):
             self.emit("to_csms", text)  # the station answering a CSMS call: no CSMS reply
             if self.behavior.unsolicited_result_reply == "close":

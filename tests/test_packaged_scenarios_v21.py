@@ -56,6 +56,17 @@ V21_ONLY_IDS = {
     "v21.payment.central_cost",
     "v21.payment.web_payment",
     "v21.authorization.no_credit",
+    "v21.smart_charging.offline_duration",
+    "v21.smart_charging.limit_at_soc",
+    "v21.smart_charging.randomized_delay",
+    "v21.smart_charging.priority_profile",
+    "v21.smart_charging.priority_requested",
+    "v21.certificates.install_oem_root",
+    "v21.monitoring.target_delta",
+    "v21.monitoring.event_stream_opened",
+    "v21.monitoring.event_stream_refused",
+    "v21.monitoring.event_streams",
+    "v21.display.driver_language",
 }
 V21_IDS = {"v21." + i.removeprefix("v201.") for i in V201_IDS} | V21_ONLY_IDS
 #: The 2.1-only scenarios that need nothing from a profile, and those that leave the reply of the
@@ -74,9 +85,10 @@ OWN_FILE_V21 = {
     "v21.provisioning.network_profile": _PROFILE,
     "v21.provisioning.network_profile_failed": _PROFILE,
     "v21.certificates.list_all": "2.1 adds a sixth certificate type, OEMRootCertificate",
+    "v21.display.message_refused": "2.1 adds a fifth refusal, LanguageNotSupported",
 }
 #: A use case id, one of its requirements, a generic requirement or an OCPP-J section.
-REF_V21 = re.compile(r"^([A-S]\d{2}(\.FR\.\d{2})?|FR\.\d{2}|OCPP-J:\d+(\.\d+)*)$")
+REF_V21 = re.compile(r"^([A-S]\d{2}(\.FR\.\d{2,3})?|FR\.\d{2,3}|OCPP-J:\d+(\.\d+)*)$")
 
 
 @pytest.fixture(scope="module")
@@ -91,7 +103,7 @@ def v201():
 
 def test_the_packaged_v21_scenarios_are_the_v201_ones_and_the_new_ones(v21):
     ids = [s.id for s in v21]
-    assert len(ids) == len(set(ids)) == 237
+    assert len(ids) == len(set(ids)) == 248
     assert set(ids) == V21_IDS
     assert all(s.ocpp == "2.1" for s in v21)
 
@@ -109,7 +121,7 @@ def test_the_files_under_v21_are_the_named_ones_and_no_fragment():
     found = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
     own = OWN_FILE_V21.keys() | V21_ONLY_IDS
     assert found == {i.removeprefix("v21.").replace(".", "/") + ".yaml" for i in own}
-    assert len(OWN_FILE_V21) == 7
+    assert len(OWN_FILE_V21) == 8
 
 
 def as_in_2_1(scenario_id: str, step):
@@ -136,7 +148,25 @@ def as_in_2_1(scenario_id: str, step):
     return step
 
 
-@pytest.mark.parametrize("scenario_id", sorted(OWN_FILE_V21))
+def test_the_v21_refusals_are_the_v201_ones_and_one_more(v21, v201):
+    own = by_id(v21, "v21.display.message_refused")
+    twin = by_id(v201, "v201.display.message_refused")
+    assert (own.tags, own.requires, own.spec_refs, own.needs) == (
+        twin.tags,
+        twin.requires,
+        twin.spec_refs,
+        twin.needs,
+    )
+    assert own.steps[: len(twin.steps)] == twin.steps
+    added = own.steps[len(twin.steps) :]
+    set_reply, *rest = added
+    assert isinstance(set_reply, SetReply) and set_reply.reply == {"status": "LanguageNotSupported"}
+    assert [type(step) for step in rest] == [Trigger, Await, Send]
+
+
+@pytest.mark.parametrize(
+    "scenario_id", sorted(set(OWN_FILE_V21) - {"v21.display.message_refused"})
+)
 def test_a_v21_file_checks_what_its_v201_twin_checks(v21, v201, scenario_id):
     own = by_id(v21, scenario_id)
     twin = by_id(v201, "v201." + scenario_id.removeprefix("v21."))

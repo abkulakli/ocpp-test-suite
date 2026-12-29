@@ -1,0 +1,47 @@
+id: v21.smart_charging.priority_profile
+title: The CSMS installs the profile for priority charging
+ocpp: "2.1"
+spec_refs: [K01, K01.FR.72, K01.FR.73, K01.FR.111]
+summary: The CSMS sends a PriorityCharging profile that names no transaction, has no duration and whose first period is in the charging-only mode, and answers a Heartbeat.
+tags: [remote, smart_charging]
+requires: [hooks.set_priority_profile]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the installed profiles or drop an older one by itself.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - trigger: set_priority_profile
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      evseId: {$any_of: ["{{profile.evse_id}}", 0]}
+      chargingProfile:
+        $any_of:
+          - chargingProfilePurpose: PriorityCharging
+            chargingProfileKind: Relative
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - startSchedule: {$empty: true}
+                duration: {$empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+                    limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
+          - chargingProfilePurpose: PriorityCharging
+            chargingProfileKind: {$any_of: [Absolute, Recurring]}
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - startSchedule: {$not_empty: true}
+                duration: {$empty: true}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+                    limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
+  - send: Heartbeat

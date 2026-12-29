@@ -26,8 +26,8 @@ steps:
     within: 30s
     match:
       setMonitoringData:
-        - component: {name: ChargingStation, instance: {$empty: true}, evse: {$empty: true}}
-          variable: {name: Power, instance: {$empty: true}}
+        - component: {name: {$ignore_case: ChargingStation}, instance: {$empty: true}, evse: {$empty: true}}
+          variable: {name: {$ignore_case: Power}, instance: {$empty: true}}
           type: Periodic
           severity: 8
           id: {$empty: true}

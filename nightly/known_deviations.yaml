@@ -44,3 +44,10 @@
   reason: >-
     As over OCPP 2.0.1: CitrineOS answers the second NotifyEVChargingNeeds with Rejected and sends
     no SetChargingProfile, while K16.FR.12 asks for a new TxProfile.
+
+- scenario: v21.monitoring.event_stream_opened
+  csms: "CitrineOS 2.1.0"
+  reason: >-
+    CitrineOS sets the Periodic monitor with its event stream and then answers the station's
+    OpenPeriodicEventStream with a CallError (FormatViolation), because it has no schema for that
+    message. The scenario expects the answer Accepted that N11 describes.

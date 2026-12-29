@@ -3491,30 +3491,6 @@ V2X_HOOK_CASES += [
 ]
 
 
-def test_every_v21_file_has_its_own_broken_csms_rows():
-    assert set(OWN_FILE_V21) <= {scenario_id for scenario_id, _ in V2X_HOOK_CASES}
-
-
-@pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES + V2X_HOOK_CASES)
-async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csms, tmp_path):
-    version = scenario_id.split(".")[0]
-    ocpp = next(o for o, folder in VERSION_DIR.items() if folder == version)
-    scenario = SCENARIOS[ocpp][scenario_id]
-
-    async def run(scenario, behavior, queue: Path):
-        queue.mkdir()
-        adapter = FakeAdapter(behavior, queue_dir=queue)
-        prof = profile(**fake_hooks(scenario, version, queue))
-        return await run_scenario(scenario, adapter, spec(ocpp), prof, False, timing=FAST)
-
-    correct = await run(scenario, CsmsBehavior(), tmp_path / "correct")
-    assert correct.status == "pass", correct.reason
-    # A wrong call never matches, so the broken run would sit out the whole ``within``.
-    result = await run(shrunk(scenario, within=3), csms, tmp_path / "broken")
-    assert result.status == "fail", (scenario_id, result.status, result.reason)
-    assert "did not call" not in result.reason, (scenario_id, result.reason)
-
-
 def message_changed(**changes):
     """A CSMS whose SetDisplayMessage message differs; ``None`` leaves a field out."""
 
@@ -3543,6 +3519,58 @@ def nth_message_changed(number: int, **changes):
         station._csms_calls = calls
 
     return script
+
+
+# 2.1 refuses a display message for one reason more than 2.0.1 does.
+V2X_HOOK_CASES += [
+    ("v21.display.message_refused", case)
+    for case in (
+        call_changed(
+            "SetDisplayMessage",
+            lambda p: {"message": {**p["message"], "priority": "InFront"}},
+        ),
+        # Only the fifth message is wrong, the one for the refusal 2.1 adds.
+        nth_message_changed(5, priority="InFront"),
+        *(
+            call_changed("SetDisplayMessage", lambda p, f=field: {"message": {**p["message"], **f}})
+            for field in ({"state": "Charging"}, {"transactionId": "42"})
+        ),
+        *(
+            no_answer_after("status", status)
+            for status in (
+                "NotSupportedPriority",
+                "NotSupportedMessageFormat",
+                "NotSupportedState",
+                "Rejected",
+                "LanguageNotSupported",
+            )
+        ),
+    )
+]
+
+
+def test_every_v21_file_has_its_own_broken_csms_rows():
+    assert set(OWN_FILE_V21) <= {scenario_id for scenario_id, _ in V2X_HOOK_CASES}
+
+
+@pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES + V2X_HOOK_CASES)
+async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csms, tmp_path):
+    version = scenario_id.split(".")[0]
+    ocpp = next(o for o, folder in VERSION_DIR.items() if folder == version)
+    scenario = SCENARIOS[ocpp][scenario_id]
+
+    async def run(scenario, behavior, queue: Path):
+        queue.mkdir()
+        adapter = FakeAdapter(behavior, queue_dir=queue)
+        prof = profile(**fake_hooks(scenario, version, queue))
+        return await run_scenario(scenario, adapter, spec(ocpp), prof, False, timing=FAST)
+
+    correct = await run(scenario, CsmsBehavior(), tmp_path / "correct")
+    assert correct.status == "pass", correct.reason
+    # A wrong call never matches, so the broken run would sit out the whole ``within``.
+    result = await run(shrunk(scenario, within=3), csms, tmp_path / "broken")
+    assert result.status == "fail", (scenario_id, result.status, result.reason)
+    assert "did not call" not in result.reason, (scenario_id, result.reason)
 
 
 _PAST = "2020-01-01T00:00:00.000Z"
@@ -4021,6 +4049,11 @@ async def test_a_csms_that_writes_the_transaction_id_in_capitals_passes(
 
 #: The same command with the other value, so a hook that names the wrong thing is a real call.
 OTHER_PARAM = {
+    "oem-root": "v2g-root",
+    "languages": "shown",
+    "target-delta": "stream",
+    "stream": "target-delta",
+    "priority-on": "priority-off",
     "Inoperative": "Operative",
     "Operative": "Inoperative",
     "Heartbeat": "StatusNotification",
@@ -4748,6 +4781,106 @@ def request(action: str, **fields):
     return sends(action, lambda p: {**p, **fields})
 
 
+# -- what is new in OCPP 2.1: smart charging, event streams and their neighbours -------
+
+
+def changed(node: dict, fields: dict) -> dict:
+    """``node`` with ``fields``; a field set to ``None`` is left out."""
+    return {k: v for k, v in {**node, **fields}.items() if v is not None}
+
+
+def profile_fields(**fields):
+    def change(payload):
+        return {**payload, "chargingProfile": changed(payload["chargingProfile"], fields)}
+
+    return change
+
+
+def schedule_fields(**fields):
+    def change(payload):
+        given = payload["chargingProfile"]
+        schedules = [changed(s, fields) for s in given["chargingSchedule"]]
+        return {**payload, "chargingProfile": {**given, "chargingSchedule": schedules}}
+
+    return change
+
+
+def period_fields(**fields):
+    def change(payload):
+        given = payload["chargingProfile"]
+        schedules = []
+        for s in given["chargingSchedule"]:
+            periods = [changed(q, fields) for q in s["chargingSchedulePeriod"]]
+            schedules.append({**s, "chargingSchedulePeriod": periods})
+        return {**payload, "chargingProfile": {**given, "chargingSchedule": schedules}}
+
+    return change
+
+
+def with_profile(change):
+    return sends("SetChargingProfile", change)
+
+
+def monitor(**fields):
+    """A CSMS whose monitor differs in ``fields``; a field set to ``None`` is left out."""
+
+    def change(payload):
+        return {"setMonitoringData": [changed(payload["setMonitoringData"][0], fields)]}
+
+    return sends("SetVariableMonitoring", change)
+
+
+def display_fields(**fields):
+    return sends("SetDisplayMessage", lambda p: {"message": changed(p["message"], fields)})
+
+
+_STARTS = "2020-01-01T00:00:00.000Z"
+
+
+def absolute(change=lambda payload: payload):
+    """``change`` on an Absolute profile with a start time, the other kind a CSMS may send."""
+
+    def to_absolute(payload):
+        started = schedule_fields(startSchedule=_STARTS)(payload)
+        return change(profile_fields(chargingProfileKind="Absolute")(started))
+
+    return with_profile(to_absolute)
+
+
+#: What has to be noticed on an Absolute profile too, whatever its purpose.
+_ABSOLUTE_FAULTS = (
+    absolute(profile_fields(chargingProfilePurpose="ChargingStationMaxProfile")),
+    absolute(profile_fields(transactionId="42")),
+    absolute(period_fields(startPeriod=60)),
+    absolute(period_fields(limit=None)),
+    absolute(period_fields(operationMode="CentralSetpoint")),
+)
+_DEFAULT_PROFILE_FAULTS = (
+    with_profile(profile_fields(chargingProfilePurpose="ChargingStationMaxProfile")),
+    with_profile(profile_fields(transactionId="42")),
+    with_profile(profile_fields(chargingProfileKind="Absolute")),
+    with_profile(schedule_fields(startSchedule=_STARTS)),
+    with_profile(period_fields(startPeriod=60)),
+    with_profile(period_fields(limit=None)),
+    with_profile(period_fields(operationMode="CentralSetpoint")),
+    request("SetChargingProfile", evseId=9),
+    heartbeat_lost_after("SetChargingProfile"),
+)
+_STREAM_FAULTS = (
+    monitor(periodicEventStream=None),
+    monitor(periodicEventStream={}),
+    monitor(severity=4),
+    monitor(type="UpperThreshold"),
+    monitor(id=401),
+    monitor(variable={"name": "ACCurrent"}),
+    monitor(component={"name": "EVSE"}),
+    monitor(component={"name": "ChargingStation", "instance": "1"}),
+    monitor(component={"name": "ChargingStation", "evse": {"id": 1}}),
+    monitor(variable={"name": "Power", "instance": "1"}),
+    heartbeat_lost_after("SetVariableMonitoring"),
+)
+
+
 V21_CASES: list[tuple[str, object]] = [
     (f"v21.{name}", case)
     for name, cases in (
@@ -4900,6 +5033,96 @@ V21_CASES: list[tuple[str, object]] = [
             answered("Authorize", lambda r: with_token_status(r, "Invalid")),
             broken("Authorize", lambda r: {"idTokenInfo": {"status": "NoCredit"}}),
         )),
+        ("smart_charging.offline_duration", (
+            *_DEFAULT_PROFILE_FAULTS,
+            with_profile(profile_fields(maxOfflineDuration=None)),
+            with_profile(profile_fields(maxOfflineDuration=60)),
+            with_profile(profile_fields(invalidAfterOfflineDuration=None)),
+            with_profile(profile_fields(invalidAfterOfflineDuration=False)),
+            *_ABSOLUTE_FAULTS,
+            absolute(profile_fields(maxOfflineDuration=None)),
+            absolute(profile_fields(invalidAfterOfflineDuration=None)),
+        )),
+        ("smart_charging.limit_at_soc", (
+            *_DEFAULT_PROFILE_FAULTS,
+            with_profile(schedule_fields(limitAtSoC=None)),
+            with_profile(schedule_fields(limitAtSoC={"soc": 70, "limit": 6})),
+            with_profile(schedule_fields(limitAtSoC={"soc": 80})),
+            *_ABSOLUTE_FAULTS,
+            absolute(schedule_fields(limitAtSoC=None)),
+            absolute(schedule_fields(limitAtSoC={"soc": 70, "limit": 6})),
+        )),
+        ("smart_charging.randomized_delay", (
+            *_DEFAULT_PROFILE_FAULTS,
+            with_profile(schedule_fields(randomizedDelay=None)),
+            with_profile(schedule_fields(randomizedDelay=60)),
+            *_ABSOLUTE_FAULTS,
+            absolute(schedule_fields(randomizedDelay=None)),
+        )),
+        ("smart_charging.priority_profile", (
+            with_profile(profile_fields(chargingProfilePurpose="TxDefaultProfile")),
+            with_profile(profile_fields(transactionId="42")),
+            with_profile(profile_fields(chargingProfileKind="Absolute")),
+            with_profile(schedule_fields(startSchedule=_STARTS)),
+            with_profile(schedule_fields(duration=3600)),
+            *_ABSOLUTE_FAULTS,
+            absolute(schedule_fields(duration=3600)),
+            with_profile(period_fields(startPeriod=60)),
+            with_profile(period_fields(limit=None)),
+            with_profile(period_fields(operationMode="CentralSetpoint")),
+            request("SetChargingProfile", evseId=9),
+            heartbeat_lost_after("SetChargingProfile"),
+        )),
+        ("smart_charging.priority_requested", (
+            request("UsePriorityCharging", activate=False),
+            request("UsePriorityCharging", transactionId="another"),
+            refused("NotifyPriorityCharging", lambda p: p["activated"]),
+            refused("NotifyPriorityCharging", lambda p: not p["activated"]),
+            token_invalid(eventType="Started"),
+            token_invalid(eventType="Ended"),
+        )),
+        ("certificates.install_oem_root", (
+            request("InstallCertificate", certificateType="V2GRootCertificate"),
+            request("InstallCertificate", certificate=""),
+            heartbeat_lost_after("InstallCertificate"),
+        )),
+        ("monitoring.target_delta", (
+            monitor(type="Delta"),
+            monitor(severity=5),
+            monitor(component={"name": "EVSE"}),
+            monitor(component={"name": "ChargingStation", "instance": "1"}),
+            monitor(component={"name": "ChargingStation", "evse": {"id": 1}}),
+            monitor(variable={"name": "ACCurrent"}),
+            monitor(variable={"name": "Power", "instance": "1"}),
+            monitor(value=None),
+            monitor(id=402),
+            refused("NotifyEvent", lambda p: not p["eventData"][0]["cleared"]),
+            refused("NotifyEvent", lambda p: p["eventData"][0]["cleared"]),
+            heartbeat_lost_after("SetVariableMonitoring"),
+        )),
+        ("monitoring.event_stream_opened", (
+            *_STREAM_FAULTS,
+            answered("OpenPeriodicEventStream", lambda r: {**r, "status": "Rejected"}),
+            refused("OpenPeriodicEventStream"),
+            refused("ClosePeriodicEventStream"),
+            CsmsBehavior(send_answer="error"),
+            CsmsBehavior(send_answer="close"),
+        )),
+        ("monitoring.event_stream_refused", _STREAM_FAULTS),
+        ("monitoring.event_streams", (
+            heartbeat_lost_after("GetPeriodicEventStream"),
+        )),
+        ("display.driver_language", (
+            display_fields(messageExtra=None),
+            display_fields(messageExtra=[{"format": "UTF8", "content": "Deneme"}]),
+            display_fields(message={"format": "UTF8", "content": "Test message"}),
+            display_fields(message={"format": "UTF8", "content": "", "language": "en-US"}),
+            display_fields(messageExtra=[{"format": "UTF8", "content": "", "language": "tr-TR"}]),
+            display_fields(priority="InFront"),
+            display_fields(state="Idle"),
+            display_fields(transactionId="42"),
+            heartbeat_lost_after("SetDisplayMessage"),
+        )),
     )
     for case in cases
 ]
@@ -4958,6 +5181,14 @@ async def reads_before_it_clears(station):
 
 #: What a correct CSMS may choose instead of what the fake does by default.
 V21_ALLOWED = [
+    *(
+        (f"smart_charging.{name}", case)
+        for name in ("offline_duration", "limit_at_soc", "randomized_delay", "priority_profile")
+        for case in (
+            absolute(),
+            absolute(profile_fields(chargingProfileKind="Recurring", recurrencyKind="Daily")),
+        )
+    ),
     # A CSMS that echoes the limit the station reported has not raised it (E16.FR.08).
     *(("transactions.limits", limit_answered(k, 0)) for k in ("maxEnergy", "maxTime", "maxCost")),
     ("provisioning.reset_and_resume", request("Reset", evseId=0)),
@@ -5002,6 +5233,26 @@ V21_ALLOWED = [
         "payment.cancelled",
         answered("TransactionEvent", lambda r: {**r, "totalCost": 0.0}, of_event("Ended")),
     ),
+    *(
+        (f"smart_charging.{name}", case)
+        for name in ("offline_duration", "limit_at_soc", "randomized_delay")
+        for case in (
+            request("SetChargingProfile", evseId=0),
+            with_profile(
+                lambda p: schedule_fields(startSchedule=_STARTS)(
+                    profile_fields(chargingProfileKind="Absolute")(p)
+                )
+            ),
+            with_profile(period_fields(operationMode="ChargingOnly", numberPhases=1)),
+        )
+    ),
+    ("smart_charging.priority_profile", request("SetChargingProfile", evseId=0)),
+    (
+        "smart_charging.priority_requested",
+        sends("UsePriorityCharging", lambda p: {**p, "transactionId": p["transactionId"].upper()}),
+    ),
+    ("monitoring.target_delta", monitor(variable={"name": "power"})),
+    ("monitoring.event_stream_opened", monitor(periodicEventStream={"values": 10})),
 ]
 
 
@@ -5086,3 +5337,79 @@ async def test_a_charging_period_starts_when_its_tariff_does(name, starts_with, 
     assert start["eventType"] != "Ended"
     (period,) = events[-1]["costDetails"]["chargingPeriods"]
     assert period["startPeriod"] == start["timestamp"]
+
+
+# -- the case of component and variable names, and the operation mode of a plain profile ---
+
+
+def with_periods(value, **fields):
+    """``value`` with ``fields`` added to every period of every charging schedule."""
+    if isinstance(value, dict):
+        changed = {k: with_periods(v, **fields) for k, v in value.items()}
+        return {**changed, **fields} if "startPeriod" in value else changed
+    return [with_periods(v, **fields) for v in value] if isinstance(value, list) else value
+
+
+async def run_2_1_with_mode(name: str, mode: str, tmp_path: Path):
+    scenario = shrunk(SCENARIOS["2.1"][f"v21.smart_charging.{name}"], within=3)
+    action = "RequestStartTransaction" if name == "start_with_profile" else "SetChargingProfile"
+    csms = call_changed(action, lambda p: with_periods(p, operationMode=mode))
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v21", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.1"), prof, False, timing=FAST)
+    assert adapter.calls(action, "from_csms"), "the CSMS never sent a profile"
+    return result
+
+
+@pytest.mark.parametrize("name", LIMIT_SCENARIOS)
+async def test_a_2_1_profile_in_another_operation_mode_fails(name, tmp_path):
+    result = await run_2_1_with_mode(name, "CentralSetpoint", tmp_path)
+    assert result.status == "fail", result.reason
+    assert "did not call" not in result.reason, result.reason
+
+
+@pytest.mark.parametrize("name", LIMIT_SCENARIOS)
+async def test_a_2_1_profile_may_name_the_default_operation_mode(name, tmp_path):
+    result = await run_2_1_with_mode(name, "ChargingOnly", tmp_path)
+    assert result.status == "pass", result.reason
+
+
+def with_other_case(value):
+    """``value`` with the names of every component and variable in another case."""
+    if isinstance(value, dict):
+        changed = {k: with_other_case(v) for k, v in value.items()}
+        for key in ("component", "variable"):
+            if isinstance(changed.get(key), dict):
+                name = changed[key]["name"]
+                changed[key] = {**changed[key], "name": name.swapcase()}
+        return changed
+    return [with_other_case(v) for v in value] if isinstance(value, list) else value
+
+
+OTHER_CASE = [
+    *(
+        (f"monitoring.{name}", action)
+        for name, action in (
+            ("periodic", "SetVariableMonitoring"),
+            ("report_by_both", "GetMonitoringReport"),
+            ("report_by_variable", "GetMonitoringReport"),
+            ("set_many", "SetVariableMonitoring"),
+            ("set_one", "SetVariableMonitoring"),
+        )
+    ),
+    ("provisioning.get_variables_many", "GetVariables"),
+    ("provisioning.report_custom", "GetReport"),
+    ("provisioning.set_variables_many", "SetVariables"),
+]
+
+
+@pytest.mark.parametrize("version", ["2.0.1", "2.1"])
+@pytest.mark.parametrize(("name", "action"), OTHER_CASE)
+async def test_a_csms_may_write_names_in_another_case(name, action, version, tmp_path):
+    folder = VERSION_DIR[version]
+    scenario = shrunk(SCENARIOS[version][f"{folder}.{name}"], within=3)
+    adapter = FakeAdapter(call_changed(action, with_other_case), queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, folder, tmp_path))
+    result = await run_scenario(scenario, adapter, spec(version), prof, False, timing=FAST)
+    assert adapter.calls(action, "from_csms")
+    assert result.status == "pass", result.reason

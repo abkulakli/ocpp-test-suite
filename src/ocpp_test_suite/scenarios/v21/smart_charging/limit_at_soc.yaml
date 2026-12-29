@@ -1,0 +1,47 @@
+id: v21.smart_charging.limit_at_soc
+title: A charging limit that drops once the battery is nearly full
+ocpp: "2.1"
+spec_refs: [K01, K01.FR.105]
+summary: The CSMS sends a TxDefaultProfile whose schedule has a limitAtSoC at 80 percent, and answers a Heartbeat.
+tags: [remote, smart_charging]
+requires: [hooks.set_profile_limit_at_soc]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the installed profiles or drop an older one by itself.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - trigger: set_profile_limit_at_soc
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      evseId: {$any_of: ["{{profile.evse_id}}", 0]}
+      chargingProfile:
+        $any_of:
+          - chargingProfilePurpose: TxDefaultProfile
+            chargingProfileKind: Relative
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - startSchedule: {$empty: true}
+                limitAtSoC: {soc: 80, limit: {$not_empty: true}}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+                    limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
+          - chargingProfilePurpose: TxDefaultProfile
+            chargingProfileKind: {$any_of: [Absolute, Recurring]}
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - startSchedule: {$not_empty: true}
+                limitAtSoC: {soc: 80, limit: {$not_empty: true}}
+                chargingSchedulePeriod:
+                  - startPeriod: 0
+                    limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
+  - send: Heartbeat

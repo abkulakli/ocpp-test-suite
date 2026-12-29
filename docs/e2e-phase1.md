@@ -346,9 +346,9 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.1 on CitrineOS 2.1.0
 
-223 of 237 pass with each adapter, 2 are deviations, the same two as in 2.0.1, and 12 are not drivable. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 237 scenarios on 2026-12-29 with `nightly/profiles/citrineos-21.yaml`. The `ocpp-cp-simulator` run was split into two parts and the `simitnow` run into three, each part under its own charge point id and with its own tokens. The longest parts took 357.3 and 355.8 seconds. As in the 2.0.1 run, the two `csms_renegotiates` scenarios ran last, on their own, and `v21.authorization.local_list_group` failed with the tokens of a part and passed on both adapters with the packaged profile. CitrineOS handles the connection as OCPP 2.1 (its log names the `ocpp2.1` subprotocol).
+228 of 248 pass with each adapter, 3 are deviations (two of them the same as in 2.0.1) and 17 are not drivable. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 248 scenarios together on 2026-12-29 with `nightly/profiles/citrineos-21.yaml`. The `ocpp-cp-simulator` run was split into two parts and the `simitnow` run into three, each part under its own charge point id and with its own tokens. The longest parts took 259.7 (`ocpp-cp-simulator`) and 294.0 seconds (`simitnow`). As in the 2.0.1 run, the two `csms_renegotiates` scenarios ran last, on their own, and `v21.authorization.local_list_group` failed with the tokens of a part and passed on both adapters with the packaged profile. CitrineOS handles the connection as OCPP 2.1 (its log names the `ocpp2.1` subprotocol).
 
-Of the 19 scenarios for what is new in 2.1, 7 pass and 12 are not drivable, because CitrineOS 2.1.0 does not serve what they need; the reasons are in the table.
+Of the 30 scenarios for what is new in 2.1, 12 pass, 1 is a deviation and 17 are not drivable, because CitrineOS 2.1.0 does not serve what they need; the reasons are in the table.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
@@ -387,6 +387,7 @@ Of the 19 scenarios for what is new in 2.1, 7 pass and 12 are not drivable, beca
 | `v21.certificates.install_failed` | install_csms_root | pass |  |
 | `v21.certificates.install_manufacturer_root` | install_manufacturer_root | pass |  |
 | `v21.certificates.install_mo_root` | install_mo_root | pass |  |
+| `v21.certificates.install_oem_root` | install_oem_root | not drivable | its installCertificate route refuses OEMRootCertificate |
 | `v21.certificates.install_v2g_root` | install_v2g_root | pass |  |
 | `v21.certificates.list_all` | list_all_certificates | pass |  |
 | `v21.certificates.list_csms_root` | list_csms_root | pass |  |
@@ -415,6 +416,7 @@ Of the 19 scenarios for what is new in 2.1, 7 pass and 12 are not drivable, beca
 | `v21.diagnostics.log_status_notification` | - | pass |  |
 | `v21.diagnostics.security_log` | get_security_log | pass |  |
 | `v21.display.clear_unknown` | clear_display_message | pass |  |
+| `v21.display.driver_language` | set_display_message_languages | pass |  |
 | `v21.display.list_all` | set_display_message, get_display_messages_all | pass |  |
 | `v21.display.list_by_id` | set_display_message, get_display_messages_by_id | pass |  |
 | `v21.display.list_by_priority` | set_display_message, get_display_messages_by_priority | pass |  |
@@ -459,6 +461,9 @@ Of the 19 scenarios for what is new in 2.1, 7 pass and 12 are not drivable, beca
 | `v21.monitoring.base` | set_monitoring_base | pass |  |
 | `v21.monitoring.clear_error` | clear_variable_monitoring | pass |  |
 | `v21.monitoring.clear_refused` | clear_variable_monitoring | pass |  |
+| `v21.monitoring.event_stream_opened` | set_variable_monitoring_stream | deviation | CitrineOS accepts the monitor with its stream and then answers OpenPeriodicEventStream with a CallError. Recorded in [known_deviations.yaml](../nightly/known_deviations.yaml). |
+| `v21.monitoring.event_stream_refused` | set_variable_monitoring_stream | pass |  |
+| `v21.monitoring.event_streams` | get_periodic_event_streams | not drivable | it has no route that sends GetPeriodicEventStream |
 | `v21.monitoring.level` | set_monitoring_level | pass |  |
 | `v21.monitoring.level_refused` | set_monitoring_level | pass |  |
 | `v21.monitoring.periodic` | set_variable_monitoring_periodic | pass |  |
@@ -468,6 +473,7 @@ Of the 19 scenarios for what is new in 2.1, 7 pass and 12 are not drivable, beca
 | `v21.monitoring.report_by_variable` | get_monitoring_report_variable | pass |  |
 | `v21.monitoring.set_many` | set_variable_monitoring_many | pass |  |
 | `v21.monitoring.set_one` | set_variable_monitoring | pass |  |
+| `v21.monitoring.target_delta` | set_variable_monitoring_target_delta | not drivable | its setVariableMonitoring route refuses TargetDelta |
 | `v21.payment.cancelled` | - | not drivable | CitrineOS answers a `DirectPayment` token it has not seen with `Unknown`, so the profile does not name `payment_terminal` |
 | `v21.payment.central_cost` | - | not drivable | CitrineOS answers a `DirectPayment` token it has not seen with `Unknown`, so the profile does not name `payment_terminal` |
 | `v21.payment.not_settled` | - | not drivable | CitrineOS answers a `DirectPayment` token it has not seen with `Unknown`, so the profile does not name `payment_terminal` |
@@ -543,7 +549,11 @@ Of the 19 scenarios for what is new in 2.1, 7 pass and 12 are not drivable, beca
 | `v21.smart_charging.external_limit` | - | pass |  |
 | `v21.smart_charging.external_limit_reported` | get_charging_profiles_by_source | pass |  |
 | `v21.smart_charging.external_limit_transaction` | - | pass |  |
+| `v21.smart_charging.limit_at_soc` | set_profile_limit_at_soc | pass |  |
 | `v21.smart_charging.nothing_to_clear` | clear_charging_profile_criteria | pass |  |
+| `v21.smart_charging.offline_duration` | set_profile_offline_duration | pass |  |
+| `v21.smart_charging.priority_profile` | set_priority_profile | not drivable | its setChargingProfile route refuses the purpose PriorityCharging |
+| `v21.smart_charging.priority_requested` | use_priority_charging | not drivable | it has no route that sends UsePriorityCharging |
 | `v21.smart_charging.profile_refused` | set_transaction_profile | pass |  |
 | `v21.smart_charging.profile_replaced` | set_default_profile, replace_default_profile | pass |  |
 | `v21.smart_charging.profiles_by_id` | get_charging_profiles_by_id | pass |  |
@@ -551,6 +561,7 @@ Of the 19 scenarios for what is new in 2.1, 7 pass and 12 are not drivable, beca
 | `v21.smart_charging.profiles_of_evse` | get_charging_profiles_evse | pass |  |
 | `v21.smart_charging.profiles_of_evse_level` | get_charging_profiles_evse_level | pass |  |
 | `v21.smart_charging.profiles_of_station` | get_charging_profiles_station | pass |  |
+| `v21.smart_charging.randomized_delay` | set_profile_randomized_delay | pass |  |
 | `v21.smart_charging.recurring_profile` | set_recurring_profile | pass |  |
 | `v21.smart_charging.start_with_profile` | request_start_with_profile | pass |  |
 | `v21.smart_charging.station_maximum` | set_default_profile, set_station_max_profile | pass |  |

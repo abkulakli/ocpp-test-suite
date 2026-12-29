@@ -191,10 +191,20 @@ HOOKS["v21"] = HOOKS["v201"] | {
     "clear_tariffs": ("ClearTariffs", "of-tariff"),
     "change_transaction_tariff": ("ChangeTransactionTariff", "running"),
     "notify_web_payment": ("NotifyWebPaymentStarted", ""),
+    "set_variable_monitoring_target_delta": ("SetVariableMonitoring", "target-delta"),
+    "set_variable_monitoring_stream": ("SetVariableMonitoring", "stream"),
+    "get_periodic_event_streams": ("GetPeriodicEventStream", ""),
+    "set_display_message_languages": ("SetDisplayMessage", "languages"),
+    "set_profile_offline_duration": ("SetChargingProfile", "offline-duration"),
+    "set_profile_limit_at_soc": ("SetChargingProfile", "limit-at-soc"),
+    "set_profile_randomized_delay": ("SetChargingProfile", "randomized-delay"),
+    "set_priority_profile": ("SetChargingProfile", "priority"),
+    "use_priority_charging": ("UsePriorityCharging", "priority-on"),
+    "install_oem_root": ("InstallCertificate", "oem-root"),
 }
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 218, "v21": 237}
+SCENARIO_COUNT = {"v16": 92, "v201": 218, "v21": 248}
 
 
 @dataclass

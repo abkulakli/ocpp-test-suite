@@ -71,8 +71,8 @@ BLOCK_ORDER = {
     "2.1": (*BLOCKS_21.values(), GENERIC_BLOCK, OCPP_J_BLOCK),
 }
 
-_USE_CASE = re.compile(r"^([A-S])\d{2}(\.FR\.\d{2})?$")
-_GENERIC = re.compile(r"^FR\.\d{2}$")
+_USE_CASE = re.compile(r"^([A-S])\d{2}(\.FR\.\d{2,3})?$")
+_GENERIC = re.compile(r"^FR\.\d{2,3}$")
 
 
 class MatrixError(Exception):

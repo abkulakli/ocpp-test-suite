@@ -306,6 +306,19 @@ def test_extractor_knows_the_ocpp_21_blocks_and_chapters():
     assert tool.ids(text, "2.0.1") == ["FR.07"]
 
 
+def test_extractor_reads_requirement_numbers_with_three_digits():
+    tool = load_tool()
+    text = "K01.FR.99 row\nK01.FR.104 row\nA00.FR.001 row\nK01.FR.1000 too long\nFR.104 generic\n"
+    assert tool.ids(text, "2.1") == ["A00.FR.001", "FR.104", "K01.FR.104", "K01.FR.99"]
+
+
+def test_a_requirement_number_with_three_digits_belongs_to_its_block():
+    assert coverage.block_of("2.1", "K01.FR.104") == "K Smart Charging"
+    assert coverage.block_of("2.0.1", "A00.FR.001") == "A Security"
+    assert coverage.block_of("2.1", "FR.104") == "Generic requirements"
+    assert coverage.block_of("2.1", "K01.FR.1000") == "Other"
+
+
 def test_check_and_write_say_what_they_did(workdir):
     wrote = run_coverage(workdir, "--write")
     assert wrote.exit_code == 0 and wrote.output == ""
@@ -346,11 +359,11 @@ def test_the_ocpp_201_matrix_lists_the_ids_of_edition_4():
     text = (REPO / "coverage" / "v201.yaml").read_text(encoding="utf-8")
     ids = set(yaml.safe_load(text)["requirements"])
     assert "(edition 4," in text
-    assert {"A02.FR.28", "C07.FR.17", "O01.FR.23", "OCPP-J:5.5"} <= ids
+    assert {"A00.FR.001", "A02.FR.28", "C07.FR.17", "O01.FR.23", "OCPP-J:5.5"} <= ids
     assert not ids & {
         "A02.FR.09", "A03.FR.09", "B08.FR.19", "C10.FR.06", "E04.FR.07",
         "E04.FR.08", "E06.FR.05", "K10.FR.06", "N02.FR.15",
     }  # fmt: skip
     # Chapter 9 of OCPP-J has no numbered subsections; the extractor names it (EXTRA_2_0_1_J).
     assert "OCPP-J:9" in ids
-    assert len(ids) == 1351
+    assert len(ids) == 1447
