@@ -1,0 +1,59 @@
+id: v21.monitoring.event_stream_opened
+title: Periodic values arrive over an event stream
+ocpp: "2.1"
+spec_refs: [N11, N11.FR.06, N11.FR.09, N13.FR.02]
+summary: The CSMS asks for a Periodic monitor with an event stream, accepts the stream the station opens, takes its data without an error and answers when the station closes it.
+tags: [remote, monitoring]
+requires: [hooks.set_variable_monitoring_stream]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the monitors by itself afterwards.
+  - set_reply: GetMonitoringReport
+    reply:
+      status: Rejected
+  - set_reply: SetVariableMonitoring
+    reply:
+      setMonitoringResult:
+        - id: 401
+          status: Accepted
+          type: Periodic
+          severity: 8
+          component: {name: ChargingStation}
+          variable: {name: Power}
+  - trigger: set_variable_monitoring_stream
+  - await: SetVariableMonitoring
+    within: 30s
+    match:
+      setMonitoringData:
+        - component: {name: {$ignore_case: ChargingStation}, instance: {$empty: true}, evse: {$empty: true}}
+          variable: {name: {$ignore_case: Power}, instance: {$empty: true}}
+          type: Periodic
+          severity: 8
+          value: {$not_empty: true}
+          id: {$empty: true}
+          periodicEventStream:
+            $any_of:
+              - interval: {$not_empty: true}
+              - values: {$not_empty: true}
+  - capture:
+      stream_params: $.setMonitoringData[0].periodicEventStream
+  - send: OpenPeriodicEventStream
+    payload:
+      constantStreamData:
+        id: 1
+        variableMonitoringId: 401
+        params: "{{stream_params}}"
+    expect:
+      match:
+        status: Accepted
+  # A SEND frame (message type 6): the CSMS does not confirm it, with a result or an error.
+  - send_raw: '[6,"{{uuid}}","NotifyPeriodicEventStream",{"id":1,"pending":0,"basetime":"{{now}}","data":[{"t":0,"v":"7200"}]}]'
+    expect:
+      within: 1s
+      no_answer_is_ok: true
+      # No CallError is right here, so the one code listed is one that does not exist.
+      call_error: [none]
+  - send: ClosePeriodicEventStream
+    payload:
+      id: 1
+  - send: Heartbeat

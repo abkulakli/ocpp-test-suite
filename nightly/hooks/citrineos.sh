@@ -132,8 +132,8 @@ new_number() {
 }
 
 # A SetChargingProfile request. The arguments are the EVSE, the purpose, the kind, the limit in
-# amperes and further members of the profile, each with its leading comma. A Relative schedule
-# has no start; the others start now.
+# amperes, further members of the profile and further members of its schedule, each with its
+# leading comma. An Absolute or Recurring schedule starts now; the others have no start.
 # The profile keeps OCPP_CHARGING_PROFILE_ID when it is set. Else there is one id for each EVSE
 # and purpose, so a later send replaces the earlier profile instead of adding a second one at the
 # same stack level (K01.FR.05, K01.FR.06). The default for EVSE 0 takes another stack level than
@@ -153,12 +153,13 @@ charging_profile() {
   fi
   schedule=$(new_number) || return 1
   start=
-  if [ "$3" != Relative ]; then
-    begins=$(seconds_ahead 0) || return 1
-    start="\"startSchedule\":\"$begins\","
-  fi
-  printf '{"evseId":%s,"chargingProfile":{"id":%s,"stackLevel":%s,"chargingProfilePurpose":"%s","chargingProfileKind":"%s"%s,"chargingSchedule":[{"id":%s,%s"chargingRateUnit":"A","chargingSchedulePeriod":[{"startPeriod":0,"limit":%s}]}]}}' \
-    "$1" "$number" "$level" "$2" "$3" "${5:-}" "$schedule" "$start" "$4"
+  case "$3" in
+    Absolute|Recurring)
+      begins=$(seconds_ahead 0) || return 1
+      start="\"startSchedule\":\"$begins\"," ;;
+  esac
+  printf '{"evseId":%s,"chargingProfile":{"id":%s,"stackLevel":%s,"chargingProfilePurpose":"%s","chargingProfileKind":"%s"%s,"chargingSchedule":[{"id":%s,%s"chargingRateUnit":"A"%s,"chargingSchedulePeriod":[{"startPeriod":0,"limit":%s}]}]}}' \
+    "$1" "$number" "$level" "$2" "$3" "${5:-}" "$schedule" "$start" "${6:-}" "$4"
 }
 
 # A GetChargingProfiles request. The arguments are the criteria and further members, each with
@@ -622,6 +623,21 @@ case "$hook" in
     path=transactions/costUpdated
     running=${OCPP_TRANSACTION_ID:?no transaction is running}
     body=$(printf '{"totalCost":4.5,"transactionId":"%s"}' "$running") ;;
+  set_profile_offline_duration)
+    path=smartcharging/setChargingProfile
+    body=$(charging_profile "$evse" TxDefaultProfile Relative 16 ',"maxOfflineDuration":600,"invalidAfterOfflineDuration":true') ;;
+  set_profile_limit_at_soc)
+    path=smartcharging/setChargingProfile
+    body=$(charging_profile "$evse" TxDefaultProfile Relative 16 '' ',"limitAtSoC":{"soc":80,"limit":6}') ;;
+  set_profile_randomized_delay)
+    path=smartcharging/setChargingProfile
+    body=$(charging_profile "$evse" TxDefaultProfile Relative 16 '' ',"randomizedDelay":600') ;;
+  set_variable_monitoring_stream)
+    path=monitoring/setVariableMonitoring
+    body='{"setMonitoringData":[{"value":60,"type":"Periodic","severity":8,"periodicEventStream":{"interval":60},"component":{"name":"ChargingStation"},"variable":{"name":"Power"}}]}' ;;
+  set_display_message_languages)
+    path=configuration/setDisplayMessage
+    body=$(display_message ',"messageExtra":[{"format":"UTF8","language":"tr-TR","content":"OCPP deneme iletisi"}]') ;;
   *)
     echo "citrineos.sh: unknown hook '$hook'" >&2
     exit 2 ;;

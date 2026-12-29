@@ -1,0 +1,18 @@
+id: v21.monitoring.event_streams
+title: The CSMS asks which event streams are open
+ocpp: "2.1"
+spec_refs: [N12]
+summary: The CSMS sends GetPeriodicEventStream and answers a Heartbeat after the station lists two streams; no more than the request can be checked.
+tags: [remote, monitoring]
+requires: [hooks.get_periodic_event_streams]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetPeriodicEventStream
+    reply:
+      constantStreamData:
+        - {id: 1, variableMonitoringId: 401, params: {interval: 60}}
+        - {id: 2, variableMonitoringId: 403, params: {values: 10}}
+  - trigger: get_periodic_event_streams
+  - await: GetPeriodicEventStream
+    within: 30s
+  - send: Heartbeat

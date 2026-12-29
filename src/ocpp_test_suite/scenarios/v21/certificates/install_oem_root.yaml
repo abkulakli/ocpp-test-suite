@@ -1,0 +1,22 @@
+id: v21.certificates.install_oem_root
+title: The station is given the root of its vehicle maker
+ocpp: "2.1"
+spec_refs: [M05]
+summary: The CSMS sends InstallCertificate for an OEM root with a certificate and answers a Heartbeat after the station accepts it.
+tags: [remote, security]
+requires: [hooks.install_oem_root]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: InstallCertificate
+    reply:
+      status: Accepted
+  # Calls the CSMS makes by itself after registration arrive before the hook runs.
+  - sleep: 2s
+  - trigger: install_oem_root
+  - await: InstallCertificate
+    within: 30s
+    match:
+      certificateType: OEMRootCertificate
+      certificate:
+        $not_empty: true
+  - send: Heartbeat

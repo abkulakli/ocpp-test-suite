@@ -1,0 +1,90 @@
+# As v201/display/message_refused.yaml, with the fifth refusal OCPP 2.1 adds: a language the
+# station does not support.
+id: v21.display.message_refused
+title: The station refuses a message for five reasons
+ocpp: "2.1"
+spec_refs: [O01]
+summary: The station answers five SetDisplayMessage requests with NotSupportedPriority, NotSupportedMessageFormat, NotSupportedState, Rejected and LanguageNotSupported, and the CSMS answers a Heartbeat after each.
+tags: [remote, display]
+requires: [hooks.set_display_message, hooks.set_display_message_state]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the station's messages by itself.
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Unknown
+  - set_reply: SetDisplayMessage
+    reply:
+      status: NotSupportedPriority
+  - trigger: set_display_message
+  - await: SetDisplayMessage
+    within: 30s
+    match:
+      message:
+        id: {$not_empty: true}
+        priority: NormalCycle
+        state: {$empty: true}
+        transactionId: {$empty: true}
+        message:
+          content: {$not_empty: true}
+  - send: Heartbeat
+  - set_reply: SetDisplayMessage
+    reply:
+      status: NotSupportedMessageFormat
+  - trigger: set_display_message
+  - await: SetDisplayMessage
+    within: 30s
+    match:
+      message:
+        id: {$not_empty: true}
+        priority: NormalCycle
+        state: {$empty: true}
+        transactionId: {$empty: true}
+        message:
+          content: {$not_empty: true}
+  - send: Heartbeat
+  - set_reply: SetDisplayMessage
+    reply:
+      status: NotSupportedState
+  - trigger: set_display_message_state
+  - await: SetDisplayMessage
+    within: 30s
+    match:
+      message:
+        id: {$not_empty: true}
+        priority: NormalCycle
+        state: Idle
+        transactionId: {$empty: true}
+        message:
+          content: {$not_empty: true}
+  - send: Heartbeat
+  - set_reply: SetDisplayMessage
+    reply:
+      status: Rejected
+  - trigger: set_display_message
+  - await: SetDisplayMessage
+    within: 30s
+    match:
+      message:
+        id: {$not_empty: true}
+        priority: NormalCycle
+        state: {$empty: true}
+        transactionId: {$empty: true}
+        message:
+          content: {$not_empty: true}
+  - send: Heartbeat
+  - set_reply: SetDisplayMessage
+    reply:
+      status: LanguageNotSupported
+  - trigger: set_display_message
+  - await: SetDisplayMessage
+    within: 30s
+    match:
+      message:
+        id: {$not_empty: true}
+        priority: NormalCycle
+        state: {$empty: true}
+        transactionId: {$empty: true}
+        message:
+          content: {$not_empty: true}
+  - send: Heartbeat

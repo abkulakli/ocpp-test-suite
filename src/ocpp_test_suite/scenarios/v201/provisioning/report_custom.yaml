@@ -17,13 +17,13 @@ steps:
     match:
       componentCriteria: [Active, Available, Enabled, Problem]
       componentVariable:
-        - component: {name: ChargingStation, instance: {$empty: true}, evse: {$empty: true}}
-          variable: {name: AvailabilityState, instance: {$empty: true}}
+        - component: {name: {$ignore_case: ChargingStation}, instance: {$empty: true}, evse: {$empty: true}}
+          variable: {name: {$ignore_case: AvailabilityState}, instance: {$empty: true}}
         - component:
-            name: EVSE
+            name: {$ignore_case: EVSE}
             instance: {$empty: true}
             evse: {id: "{{profile.evse_id}}", connectorId: {$empty: true}}
-          variable: {name: AvailabilityState, instance: {$empty: true}}
+          variable: {name: {$ignore_case: AvailabilityState}, instance: {$empty: true}}
   - capture:
       report_request: $.requestId
   - send: NotifyReport

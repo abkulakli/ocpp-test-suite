@@ -1,0 +1,37 @@
+id: v21.monitoring.event_stream_refused
+title: The station refuses a monitor that needs a stream
+ocpp: "2.1"
+spec_refs: [N04]
+summary: The CSMS asks for a Periodic monitor with an event stream, the station rejects the monitor and the CSMS still answers a Heartbeat.
+tags: [remote, monitoring]
+requires: [hooks.set_variable_monitoring_stream]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the monitors by itself afterwards.
+  - set_reply: GetMonitoringReport
+    reply:
+      status: Rejected
+  - set_reply: SetVariableMonitoring
+    reply:
+      setMonitoringResult:
+        - status: Rejected
+          type: Periodic
+          severity: 8
+          component: {name: ChargingStation}
+          variable: {name: Power}
+  - trigger: set_variable_monitoring_stream
+  - await: SetVariableMonitoring
+    within: 30s
+    match:
+      setMonitoringData:
+        - component: {name: {$ignore_case: ChargingStation}, instance: {$empty: true}, evse: {$empty: true}}
+          variable: {name: {$ignore_case: Power}, instance: {$empty: true}}
+          type: Periodic
+          severity: 8
+          value: {$not_empty: true}
+          id: {$empty: true}
+          periodicEventStream:
+            $any_of:
+              - interval: {$not_empty: true}
+              - values: {$not_empty: true}
+  - send: Heartbeat

@@ -34,4 +34,5 @@ steps:
             chargingSchedulePeriod:
               - startPeriod: 0
                 limit: {$not_empty: true}
+                operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
   - send: Heartbeat

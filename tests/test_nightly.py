@@ -50,6 +50,11 @@ CITRINEOS_LACKS = {
     "hooks.change_transaction_tariff": "it has no route that sends ChangeTransactionTariff",
     "hooks.notify_web_payment": "it has no route that sends NotifyWebPaymentStarted",
     "features.payment_terminal": "it answers a DirectPayment token it has not seen with Unknown",
+    "hooks.use_priority_charging": "it has no route that sends UsePriorityCharging",
+    "hooks.get_periodic_event_streams": "it has no route that sends GetPeriodicEventStream",
+    "hooks.install_oem_root": "its installCertificate route refuses OEMRootCertificate",
+    "hooks.set_variable_monitoring_target_delta": "its monitoring route refuses TargetDelta",
+    "hooks.set_priority_profile": "its profile route refuses the purpose PriorityCharging",
 }
 
 
@@ -405,6 +410,77 @@ def test_citrineos_network_variables_hook_writes_the_whole_connection_in_one_req
             for name, value in values.items()
         ]
     }
+
+
+@pytest.mark.parametrize(
+    ("hook", "purpose", "kind", "limit", "profile_members", "schedule_members"),
+    [
+        (
+            "set_profile_offline_duration",
+            "TxDefaultProfile",
+            "Relative",
+            16,
+            {"maxOfflineDuration": 600, "invalidAfterOfflineDuration": True},
+            {},
+        ),
+        (
+            "set_profile_limit_at_soc",
+            "TxDefaultProfile",
+            "Relative",
+            16,
+            {},
+            {"limitAtSoC": {"soc": 80, "limit": 6}},
+        ),
+        (
+            "set_profile_randomized_delay",
+            "TxDefaultProfile",
+            "Relative",
+            16,
+            {},
+            {"randomizedDelay": 600},
+        ),
+    ],
+)
+def test_citrineos_2_1_profile_hooks_send_the_documented_request(
+    fake_curl, hook, purpose, kind, limit, profile_members, schedule_members
+):
+    done, args = fake_curl(CSMS["citrineos"][1], hook, CIT_21_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == f"{CIT_21_URL}smartcharging/setChargingProfile?identifier=CP1&tenantId=1"
+    body = _body(args)
+    profile = body["chargingProfile"]
+    (schedule,) = profile["chargingSchedule"]
+    for number in (profile.pop("id"), schedule.pop("id")):
+        assert type(number) is int and 0 < number < 2**31
+    expected = _profile(purpose, kind, limit, **profile_members)
+    expected["chargingSchedule"][0].update(schedule_members)
+    assert body == {"evseId": 2, "chargingProfile": expected}
+
+
+def test_citrineos_stream_monitor_hook_sends_the_documented_request(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "set_variable_monitoring_stream", CIT_21_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == f"{CIT_21_URL}monitoring/setVariableMonitoring?identifier=CP1&tenantId=1"
+    monitor = {
+        "value": 60,
+        "type": "Periodic",
+        "severity": 8,
+        "periodicEventStream": {"interval": 60},
+    }
+    power = {"component": {"name": "ChargingStation"}, "variable": {"name": "Power"}}
+    assert _body(args) == {"setMonitoringData": [{**monitor, **power}]}
+
+
+def test_citrineos_display_message_in_two_languages(fake_curl):
+    done, args = fake_curl(CSMS["citrineos"][1], "set_display_message_languages", CIT_21_ENV)
+    assert done.returncode == 0, done.stderr
+    assert _url(args) == f"{CIT_21_URL}configuration/setDisplayMessage?identifier=CP1&tenantId=1"
+    message = _body(args)["message"]
+    assert message["priority"] == "NormalCycle"
+    assert not {"state", "transactionId"} & set(message)
+    assert message["message"]["language"] == "en-US" and message["message"]["content"]
+    (other,) = message["messageExtra"]
+    assert other["format"] == "UTF8" and other["content"] and other["language"] != "en-US"
 
 
 def test_citrineos_default_tariff_hook_sends_a_new_energy_tariff_each_time(fake_curl):
@@ -1389,6 +1465,7 @@ def test_known_deviations_entries_have_the_documented_shape():
         ("v201.smart_charging.csms_renegotiates_needs", "CitrineOS 2.1.0"),
         ("v21.rpc.malformed_frame", "CitrineOS 2.1.0"),
         ("v21.smart_charging.csms_renegotiates_needs", "CitrineOS 2.1.0"),
+        ("v21.monitoring.event_stream_opened", "CitrineOS 2.1.0"),
     ]
     known = {s.id for ocpp in ("1.6", "2.0.1", "2.1") for s in collect_scenarios(ocpp)}
     for entry in entries:
@@ -1410,7 +1487,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 547
+    assert len(results) == 558
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]

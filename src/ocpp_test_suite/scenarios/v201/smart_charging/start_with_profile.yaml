@@ -40,6 +40,7 @@ steps:
                 chargingSchedulePeriod:
                   - startPeriod: 0
                     limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
           - chargingProfilePurpose: TxProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
             transactionId: {$empty: true}
@@ -48,6 +49,7 @@ steps:
                 chargingSchedulePeriod:
                   - startPeriod: 0
                     limit: {$not_empty: true}
+                    operationMode: {$any_of: [{$empty: true}, ChargingOnly]}
   - capture:
       remote_start_id: $.remoteStartId
       remote_token: $.idToken

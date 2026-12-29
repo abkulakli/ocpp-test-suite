@@ -26,6 +26,6 @@ steps:
     within: 30s
     match:
       getVariableData:
-        - {component: {name: OCPPCommCtrlr}, variable: {name: HeartbeatInterval}}
-        - {component: {name: AuthCtrlr}, variable: {name: Enabled}}
+        - {component: {name: {$ignore_case: OCPPCommCtrlr}}, variable: {name: {$ignore_case: HeartbeatInterval}}}
+        - {component: {name: {$ignore_case: AuthCtrlr}}, variable: {name: {$ignore_case: Enabled}}}
   - send: Heartbeat

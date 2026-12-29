@@ -32,8 +32,8 @@ from pathlib import Path
 
 #: A requirement is defined where its id starts a table row. An id that only appears inside a
 #: sentence or a cross-reference list is not a requirement of its own and is not listed.
-FR_ID = re.compile(r"^\s*([A-S]\d{2}\.FR\.\d{2})(?:\s|$)", re.MULTILINE)
-GENERIC_FR_ID = re.compile(r"^\s*(FR\.\d{2})(?:\s|$)", re.MULTILINE)
+FR_ID = re.compile(r"^\s*([A-S]\d{2}\.FR\.\d{2,3})(?:\s|$)", re.MULTILINE)
+GENERIC_FR_ID = re.compile(r"^\s*(FR\.\d{2,3})(?:\s|$)", re.MULTILINE)
 USE_CASE_TOC = re.compile(r"^\s*([A-S]\d{2}) - \S")
 #: A numbered section heading, in the table of contents or in the body.
 SECTION = re.compile(r"^\s*(\d+(?:\.\d+)+)\.?\s+[A-Z]")

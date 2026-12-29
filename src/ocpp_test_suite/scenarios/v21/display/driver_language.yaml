@@ -1,0 +1,32 @@
+id: v21.display.driver_language
+title: Display texts in several languages
+ocpp: "2.1"
+spec_refs: [O01, O01.FR.04]
+summary: The CSMS sends SetDisplayMessage with a text and at least one more, each with its language, and no transaction, and answers a Heartbeat.
+tags: [remote, display]
+requires: [hooks.set_display_message_languages]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the station's messages by itself once one was accepted.
+  - set_reply: GetDisplayMessages
+    reply:
+      status: Accepted
+  - set_reply: SetDisplayMessage
+    reply:
+      status: Accepted
+  - trigger: set_display_message_languages
+  - await: SetDisplayMessage
+    within: 30s
+    match:
+      message:
+        id: {$not_empty: true}
+        priority: NormalCycle
+        state: {$empty: true}
+        transactionId: {$empty: true}
+        message:
+          content: {$not_empty: true}
+          language: {$not_empty: true}
+        messageExtra:
+          - content: {$not_empty: true}
+            language: {$not_empty: true}
+  - send: Heartbeat

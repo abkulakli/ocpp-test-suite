@@ -52,7 +52,7 @@ Five more names are optional. A scenario that requires one of them is skipped wh
 - `id_tokens.master` (OCPP 2.0.1 and 2.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 - `id_tokens.no_credit` (OCPP 2.1) is the token of a prepaid account with nothing left on it. The CSMS answers its Authorize with `NoCredit` and sets `cacheExpiryDateTime`, so that the station does not cache the answer (C17.FR.02).
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. OCPP 2.1 reads them too. With only `valid` and `invalid`, 47 of the 218 OCPP 2.0.1 scenarios run, and 50 of the 237 OCPP 2.1 ones; the others need a hook, a feature or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 and 2.1 scenarios too. When your CSMS answers them differently from one version to another, keep a profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. OCPP 2.1 reads them too. With only `valid` and `invalid`, 47 of the 218 OCPP 2.0.1 scenarios run, and 50 of the 248 OCPP 2.1 ones; the others need a hook, a feature or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 and 2.1 scenarios too. When your CSMS answers them differently from one version to another, keep a profile for each.
 
 ## Optional features
 
@@ -211,8 +211,8 @@ More hooks for 2.0.1 and 2.1, with the scenarios that need them:
 
 | Hook | The CSMS should then send | Needed by (`v201.` and `v21.`) |
 | --- | --- | --- |
-| `get_variables_many` | One GetVariables that asks for both `HeartbeatInterval` of `OCPPCommCtrlr` and `Enabled` of `AuthCtrlr`, names and capitalisation as shown. Ask for no others: the simulated station answers for these two only | `provisioning.get_variables_many` |
-| `set_variables_many` | One SetVariables that sets both `HeartbeatInterval` of `OCPPCommCtrlr` and `TxUpdatedInterval` of `SampledDataCtrlr`, names and capitalisation as shown. Set no others: the simulated station answers for these two only | `provisioning.set_variables_many` |
+| `get_variables_many` | One GetVariables that asks for both `HeartbeatInterval` of `OCPPCommCtrlr` and `Enabled` of `AuthCtrlr`, in any letter case. Ask for no others: the simulated station answers for these two only | `provisioning.get_variables_many` |
+| `set_variables_many` | One SetVariables that sets both `HeartbeatInterval` of `OCPPCommCtrlr` and `TxUpdatedInterval` of `SampledDataCtrlr`, in any letter case. Set no others: the simulated station answers for these two only | `provisioning.set_variables_many` |
 | `get_report_configuration` | GetBaseReport with `reportBase` `ConfigurationInventory` | `provisioning.report_configuration` |
 | `get_report_full` | GetBaseReport with `reportBase` `FullInventory` | `provisioning.report_full` |
 | `reset_evse_on_idle` | Reset of type `OnIdle` with `evseId` set to `OCPP_EVSE_ID` (`provisioning.reset_evse` also takes `Immediate`) | `provisioning.reset_evse`, `provisioning.reset_evse_waits` |
@@ -315,6 +315,16 @@ OCPP 2.1 only:
 | `clear_tariffs` | ClearTariffs that names `OCPP_TARIFF_ID` in `tariffIds`, or no tariff id, and `OCPP_EVSE_ID`, 0 or no `evseId` | `tariff.default_cleared` |
 | `change_transaction_tariff` | ChangeTransactionTariff for `OCPP_TRANSACTION_ID` with a new `tariffId` and the `currency` your CSMS prices the transaction in; any is accepted | `tariff.transaction_changed`, `tariff.change_refused` |
 | `notify_web_payment` | NotifyWebPaymentStarted for `OCPP_EVSE_ID` with a `timeout` | `payment.web_payment` |
+| `set_variable_monitoring_target_delta` | SetVariableMonitoring with one entry: a monitor of `type` `TargetDelta` and `severity` 4 on the variable `Power` of the component `ChargingStation`, neither with an `instance` or an `evse`, with a `value` of your choice and no `id` | `monitoring.target_delta` |
+| `set_variable_monitoring_stream` | SetVariableMonitoring with one entry: a monitor of `type` `Periodic` and `severity` 8 on the variable `Power` of the component `ChargingStation`, neither with an `instance` or an `evse`, with a `value`, no `id` and a `periodicEventStream` that names an `interval`, `values` or both | `monitoring.event_stream_opened`, `monitoring.event_stream_refused` |
+| `get_periodic_event_streams` | GetPeriodicEventStream | `monitoring.event_streams` |
+| `set_display_message_languages` | SetDisplayMessage with a message of `priority` `NormalCycle`, no `state` and no `transactionId`, whose `message` has a `content` and a `language`, and whose `messageExtra` has at least one more text with a `language` | `display.driver_language` |
+| `set_profile_offline_duration` | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` or 0 and a `TxDefaultProfile` whose `maxOfflineDuration` is 600 and whose `invalidAfterOfflineDuration` is `true`. A profile of kind `Dynamic` is valid OCPP and does not pass | `smart_charging.offline_duration` |
+| `set_profile_limit_at_soc` | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` or 0 and a `TxDefaultProfile` that has a `limitAtSoC` in the schedule whose `soc` is 80 and which has a `limit`. A profile of kind `Dynamic` is valid OCPP and does not pass | `smart_charging.limit_at_soc` |
+| `set_profile_randomized_delay` | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` or 0 and a `TxDefaultProfile` that has `randomizedDelay` 600 in the schedule. A profile of kind `Dynamic` is valid OCPP and does not pass | `smart_charging.randomized_delay` |
+| `set_priority_profile` | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` or 0 and a profile of purpose `PriorityCharging`, with no `transactionId` and no `duration`. A profile of kind `Dynamic` is valid OCPP and does not pass | `smart_charging.priority_profile` |
+| `use_priority_charging` | UsePriorityCharging with `transactionId` `OCPP_TRANSACTION_ID` and `activate` `true` | `smart_charging.priority_requested` |
+| `install_oem_root` | InstallCertificate with `certificateType` `OEMRootCertificate` and a certificate | `certificates.install_oem_root` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
@@ -346,6 +356,14 @@ The tariff scenarios follow use cases I07, I10 and I11. The station accepts or r
 
 The payment scenarios follow use cases C17 to C25. The station makes up a payment reference for each run and sends it as an `idToken` of type `DirectPayment`, with a `CardBin` in `additionalInfo`. The `cacheExpiryDateTime` of `authorization.no_credit` only has to be there; its value is not checked. `payment.vat_number` sends `NOT-A-VAT-NUMBER`, which has to be answered `Rejected`. The suite does not check how the CSMS settles a payment, only what it answers to the station.
 
+### Smart charging, monitoring and display messages in OCPP 2.1
+
+A profile that a new hook sends follows the [charging profile rules](#charging-profiles-in-ocpp-201-and-21) above. The numbers in the hook table have to be exact: another delay, state of charge or offline duration is valid OCPP and does not pass. The checks of these profiles do not notice more than one `chargingSchedule`, or later periods with other start times or per-phase limits. The simulated station reports no device model variable that declares support for `limitAtSoC`, `randomizedDelay` or priority charging. Your CSMS has to send the request all the same.
+
+In `priority_requested` the station reports the priority charging on and off with NotifyPriorityCharging, and your CSMS has to answer both.
+
+`monitoring.event_stream_opened` has the station open a stream with the parameters your CSMS asked for, send one NotifyPeriodicEventStream and close the stream. Your CSMS has to answer OpenPeriodicEventStream with `Accepted` (N11.FR.06) and answer the close. `Rejected` is valid OCPP and does not pass. OCPP says a CSMS does not answer that SEND message. The suite fails a CSMS that answers it with a CallError or closes the connection; a CallResult goes unnoticed. `monitoring.event_streams` can only check the request, because the CSMS shows nothing of what it does with the answer. `display.message_refused` has a fifth refusal in 2.1, `LanguageNotSupported`.
+
 ### Local lists and reservations in OCPP 2.0.1 and 2.1
 
 A hook gets only `id_tokens.valid`, in `OCPP_ID_TOKEN`. `send_local_list_group`, `send_local_list_blocked` and `reserve_now_parent` also need another token or the group, which your command names itself. Every token in a list or a reservation is compared as written, with the type in `id_token_type`.
@@ -361,6 +379,7 @@ A reservation hook uses `OCPP_RESERVATION_ID` when it is set, and a new id when 
 The `v201.smart_charging.` scenarios cover use cases K01, K05, K08 to K13 and K15 to K17. The simulator accepts or refuses a profile as the scenario tells it and charges nothing differently, so the limits in a profile are yours to choose. Every profile a hook sends must meet these:
 
 - Each schedule has a period with `startPeriod` 0.
+- That period has no `operationMode`, or `ChargingOnly`, which is the same thing. The field is new in 2.1.
 - That period has a `limit`, which may be 0. The 2.1 schema leaves the field optional, but the simulated station declares no operation mode besides the default, `ChargingOnly`, and that mode needs it.
 - A profile of kind `Absolute` or `Recurring` has a `startSchedule`. A `Relative` one has none.
 - Only a `TxProfile` has a `transactionId`.
@@ -381,7 +400,7 @@ Give the default profile for EVSE 0 another stack level than the one for a singl
 
 A schedule has an `id` of its own. Use ids that your CSMS accepts in a new request. A CSMS that stores schedules by id may refuse one it has used before, so the CitrineOS hooks take a new random number each time.
 
-The check of a profile is loose. It passes when one schedule of the profile and one period of that schedule meet the rules above. A second schedule that breaks them is not noticed, and neither is a period at `startPeriod` 0 that is not the first one. No scenario checks the stack level of a profile it has your CSMS set.
+The check of a profile is loose. It passes when one schedule of the profile and one period of that schedule meet the rules above. A second schedule that breaks them is not noticed, and neither is a period at `startPeriod` 0 that is not the first one. In particular, the operation mode of the later periods is not checked. No scenario checks the stack level of a profile it has your CSMS set.
 
 The `get_charging_profiles_` hooks have your CSMS ask what is installed. The station answers `Accepted` and reports profiles it makes up to match the request, so no profile has to exist first. `smart_charging.profiles_of_evse` gets two reports, the first with `tbc` `true`. Your CSMS has to answer each. A `requestId` is yours to choose.
 
@@ -393,7 +412,7 @@ After a profile is set or cleared, a CSMS may ask the station for its profiles w
 
 ### Monitoring and custom reports in OCPP 2.0.1 and 2.1
 
-The `get_monitoring_report_` hooks and `get_report_custom` send what the table above says. Names are written as shown. Give a component no `instance`, give `ChargingStation` no `evse`, and give `EVSE` no `connectorId`. The variables have no `instance`. Name no other variables: the station's report is made up for these only. The suite cannot tell that a request has an entry too many.
+The `get_monitoring_report_` hooks and `get_report_custom` send what the table above says. Names of components and variables may be in any letter case. Give a component no `instance`, give `ChargingStation` no `evse`, and give `EVSE` no `connectorId`. The variables have no `instance`. Name no other variables: the station's report is made up for these only. The suite cannot tell that a request has an entry too many.
 
 The station answers `Accepted`. It then sends NotifyMonitoringReport, or NotifyReport for `get_report_custom`, with the `requestId` of your request: three parts in `monitoring.report_all`, two in `report_by_criteria`, `report_by_both` and `provisioning.report_custom`, and one in `report_by_variable`. Your CSMS has to answer each part. The monitors in the reports are invented, so no monitor has to exist first.
 
@@ -473,9 +492,9 @@ The station accepts PublishFirmware and reports how the publishing goes with Pub
 
 The `v201.display.` scenarios follow use cases O01 to O06. The station shows nothing: it accepts or refuses a request as the scenario tells it. Your CSMS has to answer a Heartbeat after a refusal.
 
-Every message a set hook sends has a `priority` of `NormalCycle`, a `content` of your choice and an `id`. Use `OCPP_DISPLAY_MESSAGE_ID` when it is set. When it is empty, pick an id that no other message has, a number from 0 up. `display.message_replaced` runs `set_display_message` twice and gives the second run the id of the first message, so your CSMS has to send SetDisplayMessage again under an id it has already used (O06). `display.message_refused` needs `set_display_message` and `set_display_message_state`. It has your CSMS send four messages, and the station answers `NotSupportedPriority`, `NotSupportedMessageFormat`, `NotSupportedState` and `Rejected`. The third comes from `set_display_message_state`, the others from `set_display_message`. Your CSMS has to send each of the four requests.
+Every message a set hook sends has a `priority` of `NormalCycle`, a `content` of your choice and an `id`. Use `OCPP_DISPLAY_MESSAGE_ID` when it is set. When it is empty, pick an id that no other message has, a number from 0 up. `display.message_replaced` runs `set_display_message` twice and gives the second run the id of the first message, so your CSMS has to send SetDisplayMessage again under an id it has already used (O06). `display.message_refused` needs `set_display_message` and `set_display_message_state`. It has your CSMS send four messages, and the station answers `NotSupportedPriority`, `NotSupportedMessageFormat`, `NotSupportedState` and `Rejected`. The third comes from `set_display_message_state`, the others from `set_display_message`. Your CSMS has to send each of the four requests. In 2.1 it sends five: the fifth comes from `set_display_message`, and the station answers it `LanguageNotSupported`. The station does so whatever language the message has; the suite does not look at the language there.
 
-The `language` of a message is optional and yours to choose, as an RFC 5646 tag. The CitrineOS hooks send `en-US`, and the suite does not check it. A message that belongs to no transaction must have no `transactionId` (O01.FR.04), and every set scenario without a transaction checks that. The suite checks that the two times of a scheduled message lie in the future. It cannot tell that the end is after the start, so send it that way. It does not look at `display` or `format`.
+The `language` of a message is optional and yours to choose, as an RFC 5646 tag. The CitrineOS hooks send `en-US`. The suite checks it only in `v21.display.driver_language`, which needs a `language` on the message and on an extra one. A message that belongs to no transaction must have no `transactionId` (O01.FR.04), and every set scenario without a transaction checks that. The suite checks that the two times of a scheduled message lie in the future. It cannot tell that the end is after the start, so send it that way. It does not look at `display` or `format`.
 
 In the three scenarios with a transaction the station starts one with `id_tokens.valid` and ends it at the close, and your CSMS has to accept the token on both events. In `display.transaction_unknown` the transaction has already stopped on the station, and the station has not yet sent the event that ends it. Your CSMS cannot know this and sends the message as for a running transaction. The station answers `UnknownTransaction` and then sends the `Ended` event with the time of the stop.
 

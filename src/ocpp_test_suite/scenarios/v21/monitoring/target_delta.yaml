@@ -1,0 +1,66 @@
+id: v21.monitoring.target_delta
+title: A monitor watches how far the power is from its target
+ocpp: "2.1"
+spec_refs: [N04, N07, N07.FR.03]
+summary: The CSMS sets a TargetDelta monitor of severity 4 on ChargingStation Power, and answers the event that raises it, the event that clears it and a Heartbeat.
+tags: [remote, monitoring]
+requires: [hooks.set_variable_monitoring_target_delta]
+steps:
+  - include: _fragments/boot.yaml
+  # A CSMS may ask for the monitors by itself afterwards.
+  - set_reply: GetMonitoringReport
+    reply:
+      status: Rejected
+  - set_reply: SetVariableMonitoring
+    reply:
+      setMonitoringResult:
+        - id: 402
+          status: Accepted
+          type: TargetDelta
+          severity: 4
+          component: {name: ChargingStation}
+          variable: {name: Power}
+  - trigger: set_variable_monitoring_target_delta
+  - await: SetVariableMonitoring
+    within: 30s
+    match:
+      setMonitoringData:
+        - component: {name: {$ignore_case: ChargingStation}, instance: {$empty: true}, evse: {$empty: true}}
+          variable: {name: {$ignore_case: Power}, instance: {$empty: true}}
+          type: TargetDelta
+          severity: 4
+          value: {$not_empty: true}
+          id: {$empty: true}
+  - send: NotifyEvent
+    payload:
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      eventData:
+        - eventId: 1
+          timestamp: "{{now}}"
+          trigger: Alerting
+          actualValue: "8200"
+          eventNotificationType: CustomMonitor
+          variableMonitoringId: 402
+          severity: 4
+          cleared: false
+          component: {name: ChargingStation}
+          variable: {name: Power}
+  - send: NotifyEvent
+    payload:
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      eventData:
+        - eventId: 2
+          timestamp: "{{now}}"
+          trigger: Alerting
+          actualValue: "7400"
+          eventNotificationType: CustomMonitor
+          variableMonitoringId: 402
+          severity: 4
+          cleared: true
+          component: {name: ChargingStation}
+          variable: {name: Power}
+  - send: Heartbeat
