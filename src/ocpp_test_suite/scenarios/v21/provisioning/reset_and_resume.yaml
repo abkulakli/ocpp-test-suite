@@ -1,0 +1,101 @@
+id: v21.provisioning.reset_and_resume
+title: The central system can reset a station and let its transaction go on
+ocpp: "2.1"
+spec_refs: [B13]
+summary: The CSMS sends Reset of type ImmediateAndResume while a transaction runs, accepts the station when it has booted again, and accepts the token that ends the resumed transaction.
+tags: [provisioning, remote, transaction]
+requires: [id_token.valid, hooks.reset_and_resume]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - set_reply: Reset
+    reply:
+      status: Accepted
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - trigger: reset_and_resume
+  - await: Reset
+    within: 30s
+    match:
+      type: ImmediateAndResume
+      evseId:
+        $any_of:
+          - $empty: true
+          - 0
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ResetCommand
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - disconnect: true
+  - sleep: 2s
+  - reconnect: true
+  - send: BootNotification
+    payload:
+      reason: RemoteReset
+      chargingStation:
+        vendorName: "{{station.vendor}}"
+        model: "{{station.model}}"
+        serialNumber: "{{station.serial}}"
+    resend_while_pending: true
+    expect:
+      match:
+        status: "{{profile.expected_boot_status}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: TxResumed
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: Heartbeat

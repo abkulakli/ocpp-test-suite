@@ -1,0 +1,85 @@
+id: v21.payment.not_settled
+title: A card payment that cannot be settled
+ocpp: "2.1"
+spec_refs: [C22]
+summary: The CSMS answers the reports that settling the payment of a transaction failed and was rejected.
+tags: [payment, transaction]
+requires: [features.payment_terminal]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+      psp_ref: "{{uuid}}"
+      tariff_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+        tariffId: "{{tariff_id}}"
+        transactionLimit:
+          maxCost: 50
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{psp_ref}}"
+        type: DirectPayment
+        additionalInfo:
+          - {type: CardBin, additionalIdToken: "400000"}
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{psp_ref}}"
+        type: DirectPayment
+        additionalInfo:
+          - {type: CardBin, additionalIdToken: "400000"}
+      costDetails:
+        totalCost:
+          currency: EUR
+          typeOfCost: NormalCost
+          energy: {exclTax: 2.5, inclTax: 3.0}
+          total: {exclTax: 2.5, inclTax: 3.0}
+        totalUsage: {energy: 10000, chargingTime: 1800, idleTime: 0}
+        chargingPeriods:
+          - startPeriod: "{{now}}"
+            tariffId: "{{tariff_id}}"
+            dimensions:
+              - {type: Energy, volume: 10000}
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: NotifySettlement
+    payload:
+      transactionId: "{{transaction_id}}"
+      pspRef: "{{psp_ref}}"
+      status: Failed
+      settlementAmount: 3.0
+      settlementTime: "{{now}}"
+      statusInfo: No connection to the payment provider
+  - send: NotifySettlement
+    payload:
+      transactionId: "{{transaction_id}}"
+      pspRef: "{{psp_ref}}"
+      status: Rejected
+      settlementAmount: 3.0
+      settlementTime: "{{now}}"
+      statusInfo: Declined by the payment provider
+  - send: Heartbeat

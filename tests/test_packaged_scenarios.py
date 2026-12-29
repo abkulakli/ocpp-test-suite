@@ -756,6 +756,22 @@ V201_HOOKS = {
 
 #: The token names docs/profile.md gives a meaning in OCPP 2.0.1.
 ID_TOKENS_V201 = ("valid", "invalid", "expired", "blocked", "sibling", "master")
+#: The hook names only the OCPP 2.1 scenarios use.
+V21_ONLY_HOOKS = {
+    "set_network_variables",
+    "reset_and_resume",
+    "trigger_custom",
+    "get_data_collector_log",
+    "set_default_tariff",
+    "clear_tariffs",
+    "change_transaction_tariff",
+    "notify_web_payment",
+}
+#: The profile keys only the OCPP 2.1 scenarios require.
+V21_ONLY_PROFILE_KEYS = {f"hooks.{n}" for n in V21_ONLY_HOOKS} | {
+    "id_token.no_credit",
+    "features.payment_terminal",
+}
 PROFILE_KEYS_V201 = (
     {f"id_token.{name}" for name in ID_TOKENS_V201}
     | {f"hooks.{n}" for n in V201_HOOKS}

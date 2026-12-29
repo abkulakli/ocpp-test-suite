@@ -1,0 +1,75 @@
+id: v21.transactions.resumed
+title: A transaction that is resumed after an interruption goes on
+ocpp: "2.1"
+spec_refs: [E17]
+summary: After the station loses its connection, boots again and reports its transaction as resumed, the CSMS answers each of its messages with a valid response, which is all this scenario can show.
+tags: [transaction, connection]
+requires: []
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: CablePluggedIn
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: ChargingStateChanged
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - disconnect: true
+  - sleep: 2s
+  - reconnect: true
+  - send: BootNotification
+    payload:
+      reason: PowerUp
+      chargingStation:
+        vendorName: "{{station.vendor}}"
+        model: "{{station.model}}"
+        serialNumber: "{{station.serial}}"
+    resend_while_pending: true
+    expect:
+      match:
+        status: "{{profile.expected_boot_status}}"
+  - send: StatusNotification
+    payload:
+      timestamp: "{{now}}"
+      connectorStatus: Occupied
+      evseId: "{{profile.evse_id}}"
+      connectorId: "{{profile.connector_id}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Updated
+      timestamp: "{{now}}"
+      triggerReason: TxResumed
+      seqNo: 2
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: EVCommunicationLost
+      seqNo: 3
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Idle
+        stoppedReason: EVDisconnected
+  - send: Heartbeat

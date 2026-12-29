@@ -1,0 +1,20 @@
+# Station setup assumed: CustomizationCtrlr.CustomTriggers lists OcppTestSuite.
+id: v21.remote_control.trigger_custom
+title: The central system can send a custom trigger
+ocpp: "2.1"
+spec_refs: [F06, F06.FR.20]
+summary: The CSMS sends TriggerMessage with a CustomTrigger that names the trigger the hook asks for, and keeps serving the station after it answers Accepted.
+tags: [remote]
+requires: [hooks.trigger_custom]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: TriggerMessage
+    reply:
+      status: Accepted
+  - trigger: trigger_custom
+  - await: TriggerMessage
+    within: 30s
+    match:
+      requestedMessage: CustomTrigger
+      customTrigger: OcppTestSuite
+  - send: Heartbeat

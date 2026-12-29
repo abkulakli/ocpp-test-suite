@@ -49,6 +49,8 @@ DEFAULT_PARENTS = {
     "SIBLING-TOKEN-1": "PARENT-1",
     "MASTER-TOKEN-1": "MASTER-GROUP",
 }
+#: The token of a prepaid account with nothing left on it.
+NO_CREDIT_TOKEN = "NOCREDIT-TOKEN-1"
 #: Tokens the CSMS knows and refuses with a status of their own.
 DEFAULT_REFUSED_TOKENS = {"EXPIRED-TOKEN-1": "Expired", "BLOCKED-TOKEN-1": "Blocked"}
 
@@ -149,7 +151,8 @@ _KNOWN_STATION_ACTIONS = {
         "LogStatusNotification", "SecurityEventNotification", "NotifyEvent",
         "ReportChargingProfiles", "NotifyChargingLimit", "ClearedChargingLimit",
         "NotifyEVChargingNeeds", "NotifyEVChargingSchedule",
-        "PublishFirmwareStatusNotification", "NotifyDisplayMessages",
+        "PublishFirmwareStatusNotification", "NotifyDisplayMessages", "NotifySettlement",
+        "VatNumberValidation",
     },
 }  # fmt: skip
 
@@ -469,6 +472,52 @@ def _v201_display(action: str, param: str, cmd: dict, tx) -> dict:
     return {"message": message}
 
 
+_NETWORK_VARIABLES = {
+    "OcppCsmsUrl": "wss://csms.example.invalid/ocpp",
+    "OcppTransport": "JSON",
+    "SecurityProfile": "2",
+    "MessageTimeout": "30",
+    "OcppInterface": "Wired0",
+    "ApnEnabled": "false",
+    "VpnEnabled": "false",
+}
+
+
+def _v21_tariff(tariff_id: str) -> dict:
+    return {
+        "tariffId": tariff_id,
+        "currency": "EUR",
+        "energy": {"prices": [{"priceKwh": 0.25}]},
+    }
+
+
+def _v21_call(action: str, param: str, cmd: dict, tx) -> dict | None:
+    """The payload of a call that only OCPP 2.1 has, or ``None``."""
+    evse = int(cmd.get("evse_id") or 1)
+    if action == "SetVariables" and param in ("NetworkConfiguration", "OCPPCommCtrlr"):
+        component = {"name": param, "instance": "1"}
+        return {
+            "setVariableData": [
+                {"component": component, "variable": {"name": name}, "attributeValue": value}
+                for name, value in _NETWORK_VARIABLES.items()
+            ]
+        }
+    if action == "TriggerMessage" and param.endswith("custom"):
+        name = "OcppTestSuite" if param == "custom" else "SomethingElse"
+        return {"requestedMessage": "CustomTrigger", "customTrigger": name}
+    if action == "SetDefaultTariff":
+        return {"evseId": evse, "tariff": _v21_tariff("tariff-1")}
+    if action == "ClearTariffs":
+        given = cmd.get("tariff_id") or "tariff-1"
+        return {"tariffIds": [given if param == "of-tariff" else "another-tariff"]}
+    if action == "ChangeTransactionTariff":
+        of = str(tx or "tx-unknown") if param == "running" else "another-transaction"
+        return {"transactionId": of, "tariff": _v21_tariff("tariff-2")}
+    if action == "NotifyWebPaymentStarted":
+        return {"evseId": evse, "timeout": 120}
+    return None
+
+
 def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
     """Build the CSMS-initiated call for one hook command line."""
     action = cmd["action"]
@@ -477,6 +526,8 @@ def _csms_call(version: str, cmd: dict, last_tx) -> tuple[str, dict]:
     connector = int(cmd.get("connector_id") or 1)
     evse = int(cmd.get("evse_id") or 1)
     tx = cmd.get("transaction_id") or last_tx
+    if version == "v201" and (new := _v21_call(action, param, cmd, tx)) is not None:
+        return action, new
     if version == "v16":
         profile = _charging_profile(
             "TxProfile" if action == "RemoteStartTransaction" else param or "TxDefaultProfile"
@@ -833,6 +884,10 @@ class FakeStation:
             )
             if v == "v16":
                 return {"idTagInfo": self._tag_info(token)}
+            if token == NO_CREDIT_TOKEN:
+                return {"idTokenInfo": {"status": "NoCredit", "cacheExpiryDateTime": self._iso()}}
+            if (payload.get("idToken") or {}).get("type") == "DirectPayment":
+                return {"idTokenInfo": {"status": "Accepted"}}
             return {"idTokenInfo": self._token_info(token)}
         if action == "StartTransaction":
             self.adapter.next_transaction_id += 1
@@ -848,10 +903,18 @@ class FakeStation:
             token = (payload.get("idToken") or {}).get("idToken")
             if token is None:
                 return {}
-            answer = {"idTokenInfo": self._token_info(token)}
+            direct = payload["idToken"].get("type") == "DirectPayment"
+            answer = {"idTokenInfo": {"status": "Accepted"} if direct else self._token_info(token)}
             if payload.get("eventType") == "Ended":
-                answer["totalCost"] = 2.5
+                # A payment that ends before any energy costs nothing.
+                answer["totalCost"] = 0 if direct and "meterValue" not in payload else 2.5
             return answer
+        if action == "VatNumberValidation":
+            valid = payload["vatNumber"].startswith("VAT-")
+            answer = {"vatNumber": payload["vatNumber"], "status": "Rejected"}
+            if "evseId" in payload:
+                answer["evseId"] = payload["evseId"]
+            return {**answer, "status": "Accepted"} if valid else answer
         if action == "DataTransfer":
             return {"status": "UnknownVendorId"}
         if action in ("NotifyEVChargingNeeds", "NotifyEVChargingSchedule"):

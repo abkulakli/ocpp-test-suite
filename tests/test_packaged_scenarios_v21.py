@@ -20,6 +20,8 @@ from test_packaged_scenarios import (
     FORBIDDEN_WORDS,
     PROFILE_KEYS_V201,
     STATION_SIDE_REFS,
+    V21_ONLY_HOOKS,
+    V21_ONLY_PROFILE_KEYS,
     V201_HOOKS,
     V201_IDS,
     WIRE_ONLY_V201,
@@ -28,11 +30,38 @@ from test_packaged_scenarios import (
 
 from ocpp_test_suite.loader import FRAGMENTS_DIR, load_scenarios
 from ocpp_test_suite.model import Await, Send, SendRaw, SetReply, Trigger
+from ocpp_test_suite.profile import Profile
 from ocpp_test_suite.runner import packaged_root
 from ocpp_test_suite.schemas import known_actions
 
 REPO = Path(__file__).resolve().parents[1]
-V21_IDS = {"v21." + i.removeprefix("v201.") for i in V201_IDS}
+#: The scenarios 2.0.1 has no twin of: what is new in 2.1.
+V21_ONLY_IDS = {
+    "v21.provisioning.network_profile_by_variables",
+    "v21.provisioning.reset_and_resume",
+    "v21.transactions.limits",
+    "v21.transactions.resumed",
+    "v21.remote_control.trigger_custom",
+    "v21.diagnostics.data_collector_log",
+    "v21.tariff.default_set",
+    "v21.tariff.default_refused",
+    "v21.tariff.default_cleared",
+    "v21.tariff.transaction_changed",
+    "v21.tariff.change_refused",
+    "v21.tariff.cost_details",
+    "v21.payment.vat_number",
+    "v21.payment.settled",
+    "v21.payment.cancelled",
+    "v21.payment.not_settled",
+    "v21.payment.central_cost",
+    "v21.payment.web_payment",
+    "v21.authorization.no_credit",
+}
+V21_IDS = {"v21." + i.removeprefix("v201.") for i in V201_IDS} | V21_ONLY_IDS
+#: The 2.1-only scenarios that need nothing from a profile, and those that leave the reply of the
+#: station to the simulator.
+WIRE_ONLY_V21 = {"limits", "resumed", "cost_details"}
+DEFAULT_REPLY_V21 = {"v21.provisioning.network_profile_by_variables"}
 
 _MONITORS = "2.1 requires eventNotificationType on every monitor the station reports"
 _PROFILE = "2.1 makes ocppVersion optional and ignores it"
@@ -60,16 +89,16 @@ def v201():
     return load_scenarios(packaged_root(), "v201")
 
 
-def test_the_packaged_v21_scenarios_are_the_v201_ones_under_the_v21_prefix(v21):
+def test_the_packaged_v21_scenarios_are_the_v201_ones_and_the_new_ones(v21):
     ids = [s.id for s in v21]
-    assert len(ids) == len(set(ids)) == 218
+    assert len(ids) == len(set(ids)) == 237
     assert set(ids) == V21_IDS
     assert all(s.ocpp == "2.1" for s in v21)
 
 
 def test_v21_each_id_matches_the_path_of_its_file(v21):
     for s in v21:
-        root = packaged_root() / ("v21" if s.id in OWN_FILE_V21 else "v201")
+        root = packaged_root() / ("v21" if s.id in OWN_FILE_V21.keys() | V21_ONLY_IDS else "v201")
         assert s.source.is_relative_to(root), (s.id, s.source)
         relative = s.source.relative_to(root).with_suffix("")
         assert s.id == "v21." + ".".join(relative.parts), s.source
@@ -78,7 +107,8 @@ def test_v21_each_id_matches_the_path_of_its_file(v21):
 def test_the_files_under_v21_are_the_named_ones_and_no_fragment():
     root = packaged_root() / "v21"
     found = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
-    assert found == {i.removeprefix("v21.").replace(".", "/") + ".yaml" for i in OWN_FILE_V21}
+    own = OWN_FILE_V21.keys() | V21_ONLY_IDS
+    assert found == {i.removeprefix("v21.").replace(".", "/") + ".yaml" for i in own}
     assert len(OWN_FILE_V21) == 7
 
 
@@ -138,13 +168,13 @@ def test_v21_refs_have_the_use_case_form(v21):
 
 def test_v21_requires_and_hooks_use_the_documented_names(v21):
     for s in v21:
-        assert set(s.requires) <= PROFILE_KEYS_V201, (s.id, s.requires)
+        assert set(s.requires) <= PROFILE_KEYS_V201 | V21_ONLY_PROFILE_KEYS, (s.id, s.requires)
         for step in s.steps:
             if isinstance(step, Trigger):
-                assert step.hook in V201_HOOKS, (s.id, step.hook)
+                assert step.hook in V201_HOOKS | V21_ONLY_HOOKS, (s.id, step.hook)
                 assert f"hooks.{step.hook}" in s.requires, (s.id, step.hook)
     used = {step.hook for s in v21 for step in s.steps if isinstance(step, Trigger)}
-    assert used == V201_HOOKS
+    assert used == V201_HOOKS | V21_ONLY_HOOKS
 
 
 def test_v21_hook_scenarios_set_a_reply_trigger_then_await(v21):
@@ -154,7 +184,8 @@ def test_v21_hook_scenarios_set_a_reply_trigger_then_await(v21):
             continue
         index = kinds.index(Trigger)
         assert Await in kinds[index + 1 :], f"{s.id}: the trigger must be followed by an await"
-        if "v201." + s.id.removeprefix("v21.") in DEFAULT_REPLY_SCENARIOS:
+        twin = "v201." + s.id.removeprefix("v21.")
+        if twin in DEFAULT_REPLY_SCENARIOS or s.id in DEFAULT_REPLY_V21:
             assert SetReply not in kinds, s.id
         else:
             assert SetReply in kinds[:index], f"{s.id}: set_reply must come before the trigger"
@@ -178,7 +209,8 @@ def test_v21_wire_only_scenarios_need_nothing_from_the_profile(v21):
     for s in v21:
         name = s.id.rsplit(".", 1)[1]
         has_trigger = any(isinstance(step, Trigger) for step in s.steps)
-        assert (name in WIRE_ONLY_V201) == (not s.requires and not has_trigger), s.id
+        wire = WIRE_ONLY_V21 if s.id in V21_ONLY_IDS else WIRE_ONLY_V201
+        assert (name in wire) == (not s.requires and not has_trigger), s.id
 
 
 def test_v21_scenarios_do_not_include_themselves(v21):
@@ -303,3 +335,17 @@ def test_the_fields_2_1_no_longer_requires_of_a_csms_are_all_covered():
         for field in required_fields("v201", message) - required_fields("v21", message)
     }
     assert dropped == set(DROPPED_IN_2_1)
+
+
+def test_the_2_1_only_profile_keys_are_documented_and_can_be_set():
+    doc = (REPO / "docs" / "profile.md").read_text(encoding="utf-8")
+    example = (REPO / "examples" / "ocpp-test.yaml").read_text(encoding="utf-8")
+    full = Profile(id_tokens={"no_credit": "TOKEN"}, features=("payment_terminal",))
+    for key, documented, written in (
+        ("id_token.no_credit", "`id_tokens.no_credit`", "no_credit: "),
+        ("features.payment_terminal", "`payment_terminal`", "payment_terminal"),
+    ):
+        assert full.has(key) and not Profile().has(key), key
+        assert documented in doc and written in example, key
+    for hook in V21_ONLY_HOOKS:
+        assert f"`{hook}`" in doc and f"{hook}:" in example, hook

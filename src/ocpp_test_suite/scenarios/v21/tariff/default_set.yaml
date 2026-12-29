@@ -1,0 +1,80 @@
+id: v21.tariff.default_set
+title: The central system can set a default tariff on the station
+ocpp: "2.1"
+spec_refs: [I07]
+summary: The CSMS sends SetDefaultTariff with an energy price for the EVSE, and accepts the token of a transaction that the station runs on that tariff.
+tags: [tariff, remote, transaction]
+requires: [id_token.valid, hooks.set_default_tariff]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetTariffs
+    reply:
+      status: NoTariff
+  - set_reply: SetDefaultTariff
+    reply:
+      status: Accepted
+  - trigger: set_default_tariff
+  - await: SetDefaultTariff
+    within: 30s
+    match:
+      evseId:
+        $any_of: [0, "{{profile.evse_id}}"]
+      tariff:
+        tariffId: {$not_empty: true}
+        currency: {$not_empty: true}
+        energy:
+          prices: {$not_empty: true}
+  - capture:
+      tariff_id: $.tariff.tariffId
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+        tariffId: "{{tariff_id}}"
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+      costDetails:
+        totalCost:
+          currency: EUR
+          typeOfCost: NormalCost
+          energy: {exclTax: 2.5, inclTax: 3.0}
+          total: {exclTax: 2.5, inclTax: 3.0}
+        totalUsage: {energy: 10000, chargingTime: 1800, idleTime: 0}
+        chargingPeriods:
+          - startPeriod: "{{now}}"
+            tariffId: "{{tariff_id}}"
+            dimensions:
+              - {type: Energy, volume: 10000}
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: Heartbeat

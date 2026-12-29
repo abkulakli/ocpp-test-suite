@@ -1,0 +1,64 @@
+id: v21.payment.cancelled
+title: A card payment that is cancelled before any energy flows costs nothing
+ocpp: "2.1"
+spec_refs: [C20.FR.03]
+summary: The CSMS answers the event that ends a paid transaction without energy with a totalCost of 0, and answers the report that the payment was cancelled.
+tags: [payment, transaction, cost]
+requires: [features.payment_terminal, features.total_cost]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+      psp_ref: "{{uuid}}"
+      tariff_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        transactionLimit:
+          maxCost: 50
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{psp_ref}}"
+        type: DirectPayment
+        additionalInfo:
+          - {type: CardBin, additionalIdToken: "400000"}
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{psp_ref}}"
+        type: DirectPayment
+        additionalInfo:
+          - {type: CardBin, additionalIdToken: "400000"}
+    expect:
+      match:
+        totalCost: 0
+        idTokenInfo:
+          status: Accepted
+  - send: NotifySettlement
+    payload:
+      transactionId: "{{transaction_id}}"
+      pspRef: "{{psp_ref}}"
+      status: Canceled
+      settlementAmount: 0
+      settlementTime: "{{now}}"
+  - send: Heartbeat

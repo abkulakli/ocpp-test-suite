@@ -1,0 +1,43 @@
+id: v21.tariff.default_refused
+title: A default tariff that the station refuses
+ocpp: "2.1"
+spec_refs: [I07]
+summary: The CSMS sends SetDefaultTariff and keeps serving the station after it answers Rejected, and again after DuplicateTariffId.
+tags: [tariff, remote]
+requires: [hooks.set_default_tariff]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: GetTariffs
+    reply:
+      status: NoTariff
+  - set_reply: SetDefaultTariff
+    reply:
+      status: Rejected
+  - trigger: set_default_tariff
+  - await: SetDefaultTariff
+    within: 30s
+    match:
+      evseId:
+        $any_of: [0, "{{profile.evse_id}}"]
+      tariff:
+        tariffId: {$not_empty: true}
+        currency: {$not_empty: true}
+        energy:
+          prices: {$not_empty: true}
+  - send: Heartbeat
+  - sleep: 1100ms
+  - set_reply: SetDefaultTariff
+    reply:
+      status: DuplicateTariffId
+  - trigger: set_default_tariff
+  - await: SetDefaultTariff
+    within: 30s
+    match:
+      evseId:
+        $any_of: [0, "{{profile.evse_id}}"]
+      tariff:
+        tariffId: {$not_empty: true}
+        currency: {$not_empty: true}
+        energy:
+          prices: {$not_empty: true}
+  - send: Heartbeat

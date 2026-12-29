@@ -1,0 +1,18 @@
+id: v21.payment.web_payment
+title: The central system can tell the station that a web payment has started
+ocpp: "2.1"
+spec_refs: [C25]
+summary: The CSMS sends NotifyWebPaymentStarted for the EVSE with a timeout, and keeps serving the station.
+tags: [payment, remote]
+requires: [hooks.notify_web_payment]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: NotifyWebPaymentStarted
+    reply: {}
+  - trigger: notify_web_payment
+  - await: NotifyWebPaymentStarted
+    within: 30s
+    match:
+      evseId: "{{profile.evse_id}}"
+      timeout: {$not_empty: true}
+  - send: Heartbeat

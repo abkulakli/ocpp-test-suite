@@ -1,0 +1,76 @@
+id: v21.payment.central_cost
+title: A card payment for a transaction whose cost the central system works out
+ocpp: "2.1"
+spec_refs: [I03.FR.02, C21]
+summary: The CSMS answers the event that ends a metered card transaction with a totalCost, and answers the report that this amount was settled.
+tags: [payment, transaction, cost]
+requires: [features.payment_terminal, features.total_cost]
+steps:
+  - include: _fragments/boot.yaml
+  - capture:
+      transaction_id: "{{uuid}}"
+      psp_ref: "{{uuid}}"
+      tariff_id: "{{uuid}}"
+  - set_reply: CostUpdated
+    reply: {}
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+        transactionLimit:
+          maxCost: 50
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{psp_ref}}"
+        type: DirectPayment
+        additionalInfo:
+          - {type: CardBin, additionalIdToken: "400000"}
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - {value: 1000, context: Transaction.Begin, measurand: Energy.Active.Import.Register, unitOfMeasure: {unit: Wh}}
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{psp_ref}}"
+        type: DirectPayment
+        additionalInfo:
+          - {type: CardBin, additionalIdToken: "400000"}
+      meterValue:
+        - timestamp: "{{now}}"
+          sampledValue:
+            - {value: 11000, context: Transaction.End, measurand: Energy.Active.Import.Register, unitOfMeasure: {unit: Wh}}
+    expect:
+      match:
+        totalCost: {$not_empty: true}
+        idTokenInfo:
+          status: Accepted
+  - capture:
+      total_cost: $.totalCost
+  - send: NotifySettlement
+    payload:
+      transactionId: "{{transaction_id}}"
+      pspRef: "{{psp_ref}}"
+      status: Settled
+      settlementAmount: "{{total_cost}}"
+      settlementTime: "{{now}}"
+  - send: Heartbeat
