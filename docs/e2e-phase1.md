@@ -346,9 +346,9 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 ## Results: OCPP 2.1 on CitrineOS 2.1.0
 
-223 of 237 pass with each adapter, 2 are deviations, the same two as in 2.0.1, and 12 are not drivable. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 237 scenarios on 2026-12-29 with `nightly/profiles/citrineos-21.yaml`. The `ocpp-cp-simulator` run was split into two parts and the `simitnow` run into three, each part under its own charge point id and with its own tokens. The longest parts took 286.8 and 321.1 seconds. As in the 2.0.1 run, the two `csms_renegotiates` scenarios ran last, on their own, and `v21.authorization.local_list_group` failed with the tokens of a part and passed on both adapters with the packaged profile. CitrineOS handles the connection as OCPP 2.1 (its log names the `ocpp2.1` subprotocol).
+223 of 237 pass with each adapter, 2 are deviations, the same two as in 2.0.1, and 12 are not drivable. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 237 scenarios on 2026-12-29 with `nightly/profiles/citrineos-21.yaml`. The `ocpp-cp-simulator` run was split into two parts and the `simitnow` run into three, each part under its own charge point id and with its own tokens. The longest parts took 357.3 and 355.8 seconds. As in the 2.0.1 run, the two `csms_renegotiates` scenarios ran last, on their own, and `v21.authorization.local_list_group` failed with the tokens of a part and passed on both adapters with the packaged profile. CitrineOS handles the connection as OCPP 2.1 (its log names the `ocpp2.1` subprotocol).
 
-Of the 19 scenarios for what is new in 2.1, 7 pass and 12 are not drivable, because CitrineOS 2.1.0 does not serve what they need; the reasons are in the table. Some of the 19 were changed after that run. For `v21.tariff.cost_details`, `v21.tariff.default_set` and `v21.transactions.limits` the table shows the result from before the change.
+Of the 19 scenarios for what is new in 2.1, 7 pass and 12 are not drivable, because CitrineOS 2.1.0 does not serve what they need; the reasons are in the table.
 
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
