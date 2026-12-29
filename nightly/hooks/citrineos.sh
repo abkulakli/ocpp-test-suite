@@ -305,6 +305,22 @@ case "$hook" in
   reset_evse_immediate)
     path=configuration/reset
     body=$(printf '{"type":"Immediate","evseId":%s}' "$evse") ;;
+  set_network_variables)
+    # Slot 2 is not in the priority list of the rig's station. One request writes the whole
+    # connection, without APN or VPN.
+    path=monitoring/setVariables
+    body=
+    for pair in OcppCsmsUrl=wss://csms.example.invalid/ocpp OcppTransport=JSON OcppInterface=Wired0 \
+      MessageTimeout=30 SecurityProfile=2 ApnEnabled=false VpnEnabled=false; do
+      body="$body${body:+,}$(printf '{"attributeValue":"%s","component":{"name":"NetworkConfiguration","instance":"2"},"variable":{"name":"%s"}}' \
+        "${pair#*=}" "${pair%%=*}")"
+    done
+    body="{\"setVariableData\":[$body]}" ;;
+  set_default_tariff)
+    # A new tariff id on every call, as the station refuses one it already holds.
+    path=transactions/setDefaultTariff
+    number=$(new_number)
+    body=$(printf '{"evseId":%s,"tariff":{"tariffId":"OTS-%s","currency":"EUR","energy":{"prices":[{"priceKwh":0.25}]}}}' "$evse" "$number") ;;
   set_network_profile)
     path=configuration/setNetworkProfile
     body='{"configurationSlot":1,"connectionData":{"ocppVersion":"OCPP20","ocppTransport":"JSON","ocppCsmsUrl":"wss://csms.example.invalid/ocpp","messageTimeout":30,"securityProfile":2,"ocppInterface":"Wired0"}}' ;;

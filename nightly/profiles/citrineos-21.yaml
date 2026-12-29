@@ -1,5 +1,6 @@
-# Profile for the CitrineOS rig (OCPP 2.1). The same rig, tokens, features and hooks as
-# citrineos.yaml; the hooks call the 2.1 REST routes of CitrineOS. Run `ocpp-test` from the
+# Profile for the CitrineOS rig (OCPP 2.1). The same rig as citrineos.yaml, with its tokens,
+# features and hooks plus what only the 2.1 scenarios use and CitrineOS serves (the gaps are listed
+# in tests/test_nightly.py). The hooks call the 2.1 REST routes of CitrineOS. Run `ocpp-test` from the
 # repository root: the hooks are relative paths. Setup: nightly/README.md.
 station:
   vendor: OpenOCPPTest
@@ -16,6 +17,8 @@ id_tokens:
   blocked: B10CBEEF
   sibling: A1B2C3D5
   master: A1B2C3D6
+  # A prepaid account with a balance of 0, which CitrineOS answers with NoCredit.
+  no_credit: C0DE000F
 id_token_type: ISO14443
 
 connector_id: 1
@@ -138,3 +141,5 @@ hooks:
   get_display_messages_by_state: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh get_display_messages_by_state
   clear_display_message: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh clear_display_message
   cost_updated: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh cost_updated
+  set_network_variables: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh set_network_variables
+  set_default_tariff: CITRINEOS_OCPP=2.1 nightly/hooks/citrineos.sh set_default_tariff

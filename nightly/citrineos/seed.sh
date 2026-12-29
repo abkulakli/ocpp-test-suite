@@ -13,6 +13,7 @@
 #   DEADBEE1 (expired), answered as Expired
 #   B10CBEEF (blocked), answered as Blocked
 #   C0DE0001 and C0DE0002, the group id tokens that CitrineOS returns for the group members
+#   C0DE000F (no_credit, OCPP 2.1), a prepaid account with a balance of 0, answered as NoCredit
 #
 # CitrineOS checks the format of an ISO14443 token: 8 or 14 hexadecimal characters.
 # Safe to run twice; a second run also restores the status and the group of each row.
@@ -27,6 +28,7 @@ case "$(printf %s "$token" | tr a-f A-F)" in
   A1B2C3D6) role=master ;;
   DEADBEE1) role=expired ;;
   B10CBEEF) role=blocked ;;
+  C0DE000F) role=no_credit ;;
   *) role= ;;
 esac
 if [ -n "$role" ]; then
@@ -53,6 +55,15 @@ LEFT JOIN "Authorizations" AS g
 ON CONFLICT ("tenantId", "idToken", "idTokenType") DO UPDATE
 SET status = EXCLUDED.status,
     "groupAuthorizationId" = EXCLUDED."groupAuthorizationId",
+    "updatedAt" = now();
+
+INSERT INTO "Authorizations"
+  ("idToken", "idTokenType", status, "tenantId", "isPrepaid", "prepaidBalance", "createdAt", "updatedAt")
+VALUES ('C0DE000F', 'ISO14443', 'Accepted', 1, true, 0, now(), now())
+ON CONFLICT ("tenantId", "idToken", "idTokenType") DO UPDATE
+SET status = EXCLUDED.status,
+    "isPrepaid" = EXCLUDED."isPrepaid",
+    "prepaidBalance" = EXCLUDED."prepaidBalance",
     "updatedAt" = now();
 
 -- A reservation for an EVSE is stored only when CitrineOS has a record of that EVSE.

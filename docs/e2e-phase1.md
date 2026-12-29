@@ -1,6 +1,6 @@
 # End-to-end results, phase 1
 
-SteVe and CitrineOS are two examples. They show that the suite works with any central system that speaks the OCPP version under test. They are not a conformance gate, and no issues were filed upstream. Both adapters, `simitnow` and `ocpp-cp-simulator`, ran every scenario of the three versions.
+SteVe and CitrineOS are two examples. They show that the suite works with any central system that speaks the OCPP version under test. They are not a conformance gate, and no issues were filed upstream. Both adapters, `simitnow` and `ocpp-cp-simulator`, ran every scenario of the three versions that the central system can drive.
 
 **Run date:** 2026-12-15. One run per OCPP version, by hand, with the `simitnow` adapter (SimItNow API v1.65.1). The steps are in [nightly/README.md](../nightly/README.md). The tables are from later runs, dated in their sections.
 
@@ -348,6 +348,8 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 
 216 of 218 pass with each adapter and 2 are deviations, the same two as in 2.0.1. Both adapters, `ocpp-cp-simulator` and `simitnow`, ran all 218 scenarios on 2026-12-28 with `nightly/profiles/citrineos-21.yaml`. The `ocpp-cp-simulator` run was split into two parts and the `simitnow` run into three, each part under its own charge point id and with its own tokens. The longest parts took 352.0 and 376.4 seconds. As in the 2.0.1 run, the two `csms_renegotiates` scenarios ran last, on their own, and `v21.authorization.local_list_group` failed with the tokens of a part and passed on both adapters with the packaged profile. After that run 14 smart charging scenarios got a stricter check of the profile's `limit`, and they ran again on both adapters with the same results. CitrineOS handles the connection as OCPP 2.1 (its log names the `ocpp2.1` subprotocol).
 
+The 19 scenarios for what is new in 2.1 ran on 2026-12-29, on their own, with both adapters and the packaged profile: 7 pass and 12 are not drivable, because CitrineOS 2.1.0 does not serve what they need. They ran on fewer servers than the other scenarios, and the reasons are in the table.
+
 | Scenario | Hook | Result | Deviation or reason |
 | --- | --- | --- | --- |
 | `v21.authorization.authorize_blocked` | - | pass |  |
@@ -367,6 +369,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v21.authorization.local_list_update` | send_local_list_differential | pass |  |
 | `v21.authorization.master_stops_all` | - | pass |  |
 | `v21.authorization.master_stops_one` | - | pass |  |
+| `v21.authorization.no_credit` | - | pass |  |
 | `v21.authorization.start_without_authorize` | - | pass |  |
 | `v21.availability.connector_busy` | change_connector_inoperative, change_connector_operative | pass |  |
 | `v21.availability.connector_cycle` | change_connector_inoperative, change_connector_operative | pass |  |
@@ -404,6 +407,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v21.customer_data.nothing_to_report` | report_customer | pass |  |
 | `v21.customer_data.refused` | report_customer | pass |  |
 | `v21.customer_data.reported` | report_customer | pass |  |
+| `v21.diagnostics.data_collector_log` | get_data_collector_log | not drivable | CitrineOS's getLog route refuses `DataCollectorLog` |
 | `v21.diagnostics.firmware_status_notification` | - | pass |  |
 | `v21.diagnostics.get_log` | get_log | pass |  |
 | `v21.diagnostics.log_refused` | get_log | pass |  |
@@ -464,6 +468,12 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v21.monitoring.report_by_variable` | get_monitoring_report_variable | pass |  |
 | `v21.monitoring.set_many` | set_variable_monitoring_many | pass |  |
 | `v21.monitoring.set_one` | set_variable_monitoring | pass |  |
+| `v21.payment.cancelled` | - | not drivable | CitrineOS answers a `DirectPayment` token it has not seen with `Unknown`, so the profile does not name `payment_terminal` |
+| `v21.payment.central_cost` | - | not drivable | CitrineOS answers a `DirectPayment` token it has not seen with `Unknown`, so the profile does not name `payment_terminal` |
+| `v21.payment.not_settled` | - | not drivable | CitrineOS answers a `DirectPayment` token it has not seen with `Unknown`, so the profile does not name `payment_terminal` |
+| `v21.payment.settled` | - | not drivable | CitrineOS answers a `DirectPayment` token it has not seen with `Unknown`, so the profile does not name `payment_terminal` |
+| `v21.payment.vat_number` | - | not drivable | CitrineOS answers a `DirectPayment` token it has not seen with `Unknown`, so the profile does not name `payment_terminal` (with the feature named for a try, this scenario passed) |
+| `v21.payment.web_payment` | notify_web_payment | not drivable | CitrineOS has no route that sends NotifyWebPaymentStarted |
 | `v21.provisioning.boot_accepted` | - | pass |  |
 | `v21.provisioning.change_availability` | change_availability_inoperative, change_availability_operative | pass |  |
 | `v21.provisioning.data_transfer_from_csms` | data_transfer | pass |  |
@@ -473,11 +483,13 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v21.provisioning.get_variables` | get_variables | pass |  |
 | `v21.provisioning.get_variables_many` | get_variables_many | pass |  |
 | `v21.provisioning.network_profile` | set_network_profile | pass |  |
+| `v21.provisioning.network_profile_by_variables` | set_network_variables | pass |  |
 | `v21.provisioning.network_profile_failed` | set_network_profile | pass |  |
 | `v21.provisioning.report_configuration` | get_report_configuration | pass |  |
 | `v21.provisioning.report_custom` | get_report_custom | pass |  |
 | `v21.provisioning.report_full` | get_report_full | pass |  |
 | `v21.provisioning.report_summary` | get_base_report | pass |  |
+| `v21.provisioning.reset_and_resume` | reset_and_resume | not drivable | CitrineOS's reset route refuses the type `ImmediateAndResume` |
 | `v21.provisioning.reset_evse` | reset_evse_on_idle | pass |  |
 | `v21.provisioning.reset_evse_immediate` | reset_evse_immediate | pass |  |
 | `v21.provisioning.reset_evse_waits` | reset_evse_on_idle | pass |  |
@@ -491,6 +503,7 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v21.remote_control.request_start_no_plug` | request_start | pass |  |
 | `v21.remote_control.request_start_unplugged` | request_start | pass |  |
 | `v21.remote_control.request_stop` | request_stop | pass |  |
+| `v21.remote_control.trigger_custom` | trigger_custom | not drivable | CitrineOS's triggerMessage route refuses `CustomTrigger` |
 | `v21.remote_control.trigger_firmware_status` | trigger_firmware_status | pass |  |
 | `v21.remote_control.trigger_heartbeat` | trigger_heartbeat | pass |  |
 | `v21.remote_control.trigger_log_status` | trigger_log_status | pass |  |
@@ -542,7 +555,15 @@ SteVe speaks OCPP 1.2, 1.5 and 1.6 only, so the 2.0.1 and 2.1 scenarios are not 
 | `v21.smart_charging.start_with_profile` | request_start_with_profile | pass |  |
 | `v21.smart_charging.station_maximum` | set_default_profile, set_station_max_profile | pass |  |
 | `v21.smart_charging.transaction_profile` | set_transaction_profile | pass |  |
+| `v21.tariff.change_refused` | change_transaction_tariff | not drivable | CitrineOS has no route that sends ChangeTransactionTariff |
+| `v21.tariff.cost_details` | - | pass |  |
+| `v21.tariff.default_cleared` | set_default_tariff, clear_tariffs | not drivable | CitrineOS has no route that sends ClearTariffs |
+| `v21.tariff.default_refused` | set_default_tariff | pass |  |
+| `v21.tariff.default_set` | set_default_tariff | pass |  |
+| `v21.tariff.transaction_changed` | change_transaction_tariff | not drivable | CitrineOS has no route that sends ChangeTransactionTariff |
 | `v21.transactions.ev_not_ready` | - | pass |  |
+| `v21.transactions.limits` | - | pass |  |
+| `v21.transactions.resumed` | - | pass |  |
 | `v21.transactions.sequence_restarts` | - | pass |  |
 | `v21.transactions.start_authorized` | - | pass |  |
 | `v21.transactions.start_data_signed` | - | pass |  |

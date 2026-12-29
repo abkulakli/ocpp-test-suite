@@ -13,7 +13,7 @@ The results of the run with these two examples are in [docs/e2e-phase1.md](../do
 | `steve/docker-compose.yml`, `steve/Dockerfile` | SteVe 3.15.0 (upstream commit `d0c41872bdbbd9d8d6c46f13f5ae66387371996d`) with MariaDB 10.11.16, images pinned by digest. |
 | `steve/seed.sh` | Registers the test charge point, the identifier tokens and the charging profiles in SteVe. |
 | `citrineos/docker-compose.yml` | CitrineOS 2.1.0 (image `ghcr.io/citrineos/citrineos-server:v2.1.0`), RabbitMQ and PostGIS, pinned by digest. |
-| `citrineos/seed.sh` | Adds the identifier tokens (valid, expired, blocked, sibling, master) and EVSE 1 and 2 to the CitrineOS database. |
+| `citrineos/seed.sh` | Adds the identifier tokens (valid, expired, blocked, sibling, master, and the prepaid token without credit of 2.1) and EVSE 1 and 2 to the CitrineOS database. |
 | `citrineos/count_messages.sh` | Counts the frames CitrineOS stored for a charge point id. |
 | `profiles/steve.yaml`, `profiles/citrineos.yaml`, `profiles/citrineos-21.yaml` | One profile per central system and OCPP version: tokens, station identity and hooks. The 2.1 profile sets `CITRINEOS_OCPP=2.1` on every hook, so the hooks call CitrineOS's 2.1 routes. |
 | `hooks/steve.sh`, `hooks/citrineos.sh` | The trigger hooks. Each one calls the central system's own REST API. |
@@ -146,7 +146,7 @@ To shorten a run, split it with `--select` into parts that run at the same time:
 
 CitrineOS serves OCPP 2.1 on the same two ports, so steps 1 and 2 of the OCPP 2.0.1 run above apply unchanged. CitrineOS records the OCPP version of the first connection of a charge point id, so use another id for 2.1 than for 2.0.1.
 
-The 2.1 run starts the same 218 scenarios as the 2.0.1 run, with the same tokens, EVSEs, features and hooks. What the 2.0.1 run above says about seeding the tokens, about running it in parts and about running `csms_renegotiates_needs` last holds here as well.
+The 2.1 run starts 237 scenarios: the 218 of the 2.0.1 run, with the same tokens, EVSEs, features and hooks, and 19 for what is new in 2.1. CitrineOS does not serve all of those: the profile leaves out the hooks `reset_and_resume`, `trigger_custom`, `get_data_collector_log`, `clear_tariffs`, `change_transaction_tariff` and `notify_web_payment` and the feature `payment_terminal`, so the scenarios that need them are skipped. `tests/test_nightly.py` lists each gap with its reason. `seed.sh` adds the token `no_credit`. What the 2.0.1 run above says about seeding the tokens, about running it in parts and about running `csms_renegotiates_needs` last holds here as well.
 
 1. Check the handshake with a throwaway id. The command should print `status=101 subprotocol=ocpp2.1`:
 

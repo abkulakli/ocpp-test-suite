@@ -56,13 +56,17 @@ simulators can be plugged in through the `ocpp_test_suite.adapters` entry-point 
   quickstart text, install the published package into a clean environment
   (`uv venv v && uv pip install -p v ocpp-test-suite`) and run the commands as written.
 - **A new scenario comes with its proof and its place in every list.** Add the YAML, and its id to
-  the id and hook lists in `tests/test_packaged_scenarios.py` and the counts in
+  the id and hook lists in `tests/test_packaged_scenarios.py` (`tests/test_packaged_scenarios_v21.py`
+  for one that only 2.1 has) and the counts in
   `tests/acceptance/common.py`. A wire scenario gets a row in `tests/test_new_scenarios_against_broken_csms.py`
   that runs it against a CSMS broken on purpose and expects fail or warn (a scenario that cannot go
   red proves nothing). A hook scenario gets the hook in `nightly/hooks/`, the profile, `docs/profile.md`
   and `examples/ocpp-test.yaml`, and the full nightly run on both rigs is repeated into
-  `docs/e2e-phase1.md`. A step id like `heartbeat` in a `select` also matches `*.heartbeat_*`
-  siblings, so tests select with `.heartbeat`.
+  `docs/e2e-phase1.md`. One exception: what the OCPP 2.1
+  CitrineOS profile cannot serve is listed with its reason in `CITRINEOS_LACKS` of
+  `tests/test_nightly.py`, which fails when an entry is no longer needed. A step id like
+  `heartbeat` in a `select` also matches `*.heartbeat_*` siblings, so tests select with
+  `.heartbeat`.
 - **Test-first.** Write a failing test, watch it fail, then implement. CI requires 80%
   branch-aware coverage.
 
