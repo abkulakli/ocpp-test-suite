@@ -31,7 +31,8 @@ simulators can be plugged in through the `ocpp_test_suite.adapters` entry-point 
   and the README has no marketing section; `tests/test_distribution.py` pins this (only
   `docs/reviews-phase1.md` is exempt, because it quotes an old link as a record). Elsewhere SimItNow appears only as the shipped adapter
   (its code, the entry point, the CLI and Action default) and as `SIMITNOW_API_KEY` in setup
-  examples. Reports carry no promotional line: the terminal and HTML reports name a simulator only
+  examples. SimItNow is a hosted service: no public file says or implies that it runs locally, also when a
+  test run of ours did so. Reports carry no promotional line: the terminal and HTML reports name a simulator only
   as the adapter that ran or in that adapter's own messages, and JUnit XML never names SimItNow.
 - **Nothing private in committed files.** No code, hostnames or data from any private
   repository, and no business plans, quotas, prices or internal paths.

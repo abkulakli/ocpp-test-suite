@@ -2,7 +2,7 @@
 
 SteVe and CitrineOS are two examples. They show that the suite works with any central system that speaks the OCPP version under test. They are not a conformance gate, and no issues were filed upstream. Both adapters, `simitnow` and `ocpp-cp-simulator`, ran every scenario of the three versions.
 
-**Run date:** 2026-12-15. One run per OCPP version, by hand, with the `simitnow` adapter (SimItNow API v1.65.1). The SimItNow stack and the central system ran on one Docker network, so no tunnel was needed. The steps are in [nightly/README.md](../nightly/README.md). The tables are from later runs, dated in their sections.
+**Run date:** 2026-12-15. One run per OCPP version, by hand, with the `simitnow` adapter (SimItNow API v1.65.1). The steps are in [nightly/README.md](../nightly/README.md). The tables are from later runs, dated in their sections.
 
 ## What the run records
 
