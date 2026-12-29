@@ -1,6 +1,7 @@
 id: v201.transactions.status_station_queued
 title: Waiting messages asked about without a transaction id
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E14, E12]
 summary: The CSMS asks without a transaction id, is told that messages are waiting, and answers a whole session that took place offline.
 tags: [transaction, remote, offline]

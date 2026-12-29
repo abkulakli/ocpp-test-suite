@@ -1,6 +1,7 @@
 id: v201.display.message_scheduled_transaction
 title: The CSMS schedules a message for the running transaction
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [O02]
 summary: The CSMS sends SetDisplayMessage that names the running transaction and has a start and an end in the future.
 tags: [remote, display, transaction]

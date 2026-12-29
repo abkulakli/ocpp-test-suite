@@ -1,6 +1,7 @@
 id: v201.display.message_for_state
 title: Text that is meant to appear while nobody is charging
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [O01]
 summary: The CSMS sends SetDisplayMessage for a message to be shown while the station is idle and answers a Heartbeat.
 tags: [remote, display]

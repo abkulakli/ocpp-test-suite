@@ -1,6 +1,7 @@
 id: v201.reservation.removed_on_fault
 title: A fault removes a reservation
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [H01]
 summary: The CSMS reserves the EVSE, answers the reports of a fault and of the removed reservation, and still accepts the token.
 tags: [remote, reservation, status]

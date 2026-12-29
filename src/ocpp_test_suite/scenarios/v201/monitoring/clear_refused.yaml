@@ -1,6 +1,7 @@
 id: v201.monitoring.clear_refused
 title: The station does not let a monitor be removed
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N06]
 summary: The CSMS sends ClearVariableMonitoring for the given monitor id and answers a Heartbeat after the station rejects it.
 tags: [remote, monitoring]

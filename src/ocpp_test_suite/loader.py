@@ -3,7 +3,10 @@
 Layout: ``<root>/<vdir>/**/*.yaml`` (or ``.yml``) where ``vdir`` is ``v16`` (OCPP 1.6), ``v201``
 (OCPP 2.0.1) or ``v21`` (OCPP 2.1). Files below a ``_fragments`` directory are not scenarios;
 they hold step lists that scenarios pull in with ``include: _fragments/<file>.yaml`` (a path
-relative to ``<root>/<vdir>/``).
+relative to ``<root>/<vdir>/``; a ``v21/`` file also finds fragments of ``v201/``).
+
+A ``v201/`` file with ``also: ["2.1"]`` is a 2.1 scenario too: loading 2.1 yields it with the
+``v201.`` of its id replaced by ``v21.``, and ``source`` stays the 2.0.1 file.
 
 Every problem in a user-supplied file raises :class:`ScenarioFileError`, which names the file
 and, for step problems, the step as ``steps[<index>]`` (0-based). It is a
@@ -15,6 +18,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable
+from dataclasses import replace
 from functools import cache
 from importlib import resources
 from pathlib import Path
@@ -45,6 +49,8 @@ from ocpp_test_suite.profile import FEATURES
 
 FRAGMENTS_DIR = "_fragments"
 _SUFFIXES = ("*.yaml", "*.yml")
+#: libyaml reads the same documents several times faster; not every PyYAML build has it.
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 #: Version directory name -> the ``ocpp`` value scenarios in it must declare.
 VERSION_DIRS = {"v16": "1.6", "v201": "2.0.1", "v21": "2.1"}
@@ -70,10 +76,29 @@ _DURATION = re.compile(r"^([0-9]+(?:\.[0-9]+)?)(ms|s)$")
 class ScenarioFileError(SetupError):
     """A scenario file is unreadable, invalid, or conflicts with another."""
 
-    def __init__(self, path: Path, message: str) -> None:
+    def __init__(self, path: Path, message: str, note: str = "") -> None:
         self.path = path
         self.message = message
-        super().__init__(f"{path}: {message}")
+        super().__init__(f"{path}{note}: {message}")
+
+
+def _also_note(scenario: Scenario) -> str:
+    """What to add after the path of a shared file, whose own id starts with ``v201.``."""
+    folder = next(part for part in reversed(scenario.source.parts) if part in VERSION_DIRS)
+    return (
+        ' (through its also: ["2.1"])'
+        if scenario.id.startswith("v21.") and folder == "v201"
+        else ""
+    )
+
+
+def duplicate_id_error(scenario: Scenario, first: Scenario) -> ScenarioFileError:
+    """The error for ``scenario``, which has the id of the already loaded ``first``."""
+    return ScenarioFileError(
+        scenario.source,
+        f"duplicate scenario id {scenario.id!r}, also defined in {first.source}{_also_note(first)}",
+        _also_note(scenario),
+    )
 
 
 @cache
@@ -221,7 +246,7 @@ def _parse_step(raw: Any, path: Path, index: int) -> Step | Include:
 
 def _read_yaml(path: Path) -> Any:
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        return yaml.load(path.read_text(encoding="utf-8"), Loader=_YAML_LOADER)
     except (yaml.YAMLError, UnicodeDecodeError) as exc:
         detail = " ".join(str(exc).split())
         raise ScenarioFileError(path, f"invalid YAML: {detail}") from exc
@@ -229,20 +254,30 @@ def _read_yaml(path: Path) -> Any:
         raise ScenarioFileError(path, f"cannot read file: {exc.strerror or exc}") from exc
 
 
-def _resolve_steps(raw_steps: list, path: Path, vroot: Path, chain: tuple[Path, ...]) -> list[Step]:
-    """Parse ``raw_steps`` of ``path``; ``chain`` holds the files being included."""
+def _resolve_steps(
+    raw_steps: list, path: Path, roots: tuple[Path, ...], chain: tuple[Path, ...]
+) -> list[Step]:
+    """Parse ``raw_steps`` of ``path``; ``chain`` holds the files being included.
+
+    An include is looked up in each of the version folders ``roots`` in turn and may not leave
+    them.
+    """
     steps: list[Step] = []
     for index, raw in enumerate(raw_steps):
         step = _parse_step(raw, path, index)
         if not isinstance(step, Include):
             steps.append(step)
             continue
-        target = (vroot / step.path).resolve()
         where = f"steps[{index}]"
-        if not target.is_relative_to(vroot.resolve()):
+        allowed = [root.resolve() for root in roots]
+        targets = [(root / step.path).resolve() for root in roots]
+        inside = [t for t in targets if any(t.is_relative_to(root) for root in allowed)]
+        if not inside:
+            folders = " and ".join(f"{root.name}/" for root in roots)
             raise ScenarioFileError(
-                path, f"{where}: include {step.path!r} points outside {vroot.name}/"
+                path, f"{where}: include {step.path!r} points outside {folders}"
             )
+        target = next((t for t in inside if t.is_file()), inside[0])
         if target in chain:
             cycle = " -> ".join(p.name for p in (*chain, target))
             raise ScenarioFileError(path, f"{where}: include cycle ({cycle})")
@@ -254,7 +289,7 @@ def _resolve_steps(raw_steps: list, path: Path, vroot: Path, chain: tuple[Path, 
             raise ScenarioFileError(
                 target, "a fragment is a non-empty list of steps (or a mapping with 'steps')"
             )
-        steps.extend(_resolve_steps(fragment, target, vroot, (*chain, target)))
+        steps.extend(_resolve_steps(fragment, target, roots, (*chain, target)))
     return steps
 
 
@@ -270,7 +305,8 @@ def _needs(steps: Iterable[Step]) -> frozenset[str]:
     return frozenset(needs)
 
 
-def _load_file(path: Path, vdir: str, vroot: Path) -> Scenario:
+def _read_scenario(path: Path, vdir: str) -> dict:
+    """The document of a scenario file, checked except for its steps."""
     doc = _read_yaml(path)
     if not isinstance(doc, dict):
         raise ScenarioFileError(path, "a scenario file is a mapping with id, title, ocpp, ...")
@@ -285,6 +321,8 @@ def _load_file(path: Path, vdir: str, vroot: Path) -> Scenario:
         raise ScenarioFileError(
             path, f"ocpp is {doc['ocpp']!r} but the file is in {vdir}/ ({VERSION_DIRS[vdir]})"
         )
+    if "also" in doc and vdir != "v201":
+        raise ScenarioFileError(path, "also: only a file in v201/ can say it")
     for name in doc.get("requires", ()):
         head, dot, feature = name.partition(".")
         if head == "features" and dot and feature not in FEATURES:
@@ -293,7 +331,11 @@ def _load_file(path: Path, vdir: str, vroot: Path) -> Scenario:
                 f"requires: unknown feature {name!r}; the known features are: "
                 + ", ".join(FEATURES),
             )
-    steps = tuple(_resolve_steps(doc["steps"], path, vroot, (path.resolve(),)))
+    return doc
+
+
+def _scenario(doc: dict, path: Path, roots: tuple[Path, ...]) -> Scenario:
+    steps = tuple(_resolve_steps(doc["steps"], path, roots, (path.resolve(),)))
     return Scenario(
         id=doc["id"],
         title=doc["title"],
@@ -308,6 +350,12 @@ def _load_file(path: Path, vdir: str, vroot: Path) -> Scenario:
     )
 
 
+def _files(vroot: Path) -> list[Path]:
+    """The scenario files below ``vroot``, fragments left out; none if the folder is absent."""
+    found = sorted(p for suffix in _SUFFIXES for p in vroot.rglob(suffix))
+    return [p for p in found if FRAGMENTS_DIR not in p.relative_to(vroot).parts]
+
+
 def load_scenarios(
     root: Path,
     version: str,
@@ -320,26 +368,32 @@ def load_scenarios(
     ``2.0.1``, ``2.1``). ``select`` keeps scenarios whose id contains any of the given substrings;
     ``tags`` keeps scenarios that carry all of the given tags. Every file is validated even
     when it is filtered out, so a broken file is never silently ignored.
+
+    2.1 is the files of ``v21/`` plus the ``v201/`` files that say ``also: ["2.1"]``. Of the
+    other ``v201/`` files only the steps are left unread here; 2.0.1 checks them.
     """
     vdir = _ALIASES.get(version, version)
     if vdir not in VERSION_DIRS:
         raise ValueError(f"unknown version {version!r}; expected one of: {', '.join(VERSION_DIRS)}")
     vroot = Path(root) / vdir
-    if not vroot.is_dir():
-        return []
+    shared = Path(root) / "v201"
+    roots = (vroot, shared) if vdir == "v21" else (vroot,)
 
     scenarios: dict[str, Scenario] = {}
-    for path in sorted(p for suffix in _SUFFIXES for p in vroot.rglob(suffix)):
-        if FRAGMENTS_DIR in path.relative_to(vroot).parts:
-            continue
-        scenario = _load_file(path, vdir, vroot)
+
+    def add(scenario: Scenario) -> None:
         if scenario.id in scenarios:
-            raise ScenarioFileError(
-                path,
-                f"duplicate scenario id {scenario.id!r}, also defined in "
-                f"{scenarios[scenario.id].source}",
-            )
+            raise duplicate_id_error(scenario, scenarios[scenario.id])
         scenarios[scenario.id] = scenario
+
+    for path in _files(vroot):
+        add(_scenario(_read_scenario(path, vdir), path, roots))
+    if vdir == "v21":
+        for path in _files(shared):
+            doc = _read_scenario(path, "v201")
+            if "also" in doc:
+                base = _scenario(doc, path, (shared,))
+                add(replace(base, id="v21." + base.id.removeprefix("v201."), ocpp="2.1"))
 
     wanted_substrings = tuple(select)
     wanted_tags = frozenset(tags)

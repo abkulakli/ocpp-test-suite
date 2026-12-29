@@ -2,6 +2,7 @@
 id: v201.transactions.stop_ev_suspended
 title: A transaction ends after the vehicle stops taking energy
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E01.FR.12, E06]
 summary: The CSMS answers an end event that reports the vehicle suspending the charge while the cable stays in and no token is shown.
 tags: [transactions]

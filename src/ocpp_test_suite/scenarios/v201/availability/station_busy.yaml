@@ -1,6 +1,7 @@
 id: v201.availability.station_busy
 title: Charging outlasts a request to make the whole station Inoperative
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [G04]
 summary: The CSMS asks for the station to become Inoperative during charging, gets Scheduled, and goes on answering the session until it ends.
 tags: [availability, remote, transaction]

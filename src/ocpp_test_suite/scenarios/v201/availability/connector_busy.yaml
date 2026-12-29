@@ -1,6 +1,7 @@
 id: v201.availability.connector_busy
 title: A change to a connector in use waits for the session
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [G03]
 summary: The CSMS asks for the connector in use to become Inoperative, gets Scheduled, and goes on answering the session until it ends.
 tags: [availability, remote, transaction]

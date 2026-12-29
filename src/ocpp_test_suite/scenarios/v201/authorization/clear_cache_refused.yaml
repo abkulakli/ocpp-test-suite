@@ -2,6 +2,7 @@
 id: v201.authorization.clear_cache_refused
 title: A refused request to clear the authorization cache
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [C11]
 summary: The CSMS sends ClearCache and, after the station answers Rejected, still answers a Heartbeat.
 tags: [authorization, remote]

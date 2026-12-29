@@ -13,6 +13,13 @@
     },
     "title": { "type": "string", "minLength": 1 },
     "ocpp": { "enum": ["1.6", "2.0.1", "2.1"] },
+    "also": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["2.1"] },
+      "description": "Only in v201/: the other OCPP versions the file is a scenario for."
+    },
     "spec_refs": {
       "type": "array",
       "minItems": 1,

@@ -4,6 +4,7 @@
 id: v201.firmware.publish_download_failed
 title: A local controller cannot download the firmware file
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [L03]
 summary: The CSMS sends PublishFirmware and answers the reports of a download that pauses, resumes and fails.
 tags: [remote, firmware]

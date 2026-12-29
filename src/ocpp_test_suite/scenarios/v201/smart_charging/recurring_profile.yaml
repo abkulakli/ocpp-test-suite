@@ -1,6 +1,7 @@
 id: v201.smart_charging.recurring_profile
 title: A default charging limit that repeats
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K01, K01.FR.31, K01.FR.40, K01.FR.60]
 summary: The CSMS sends a recurring TxDefaultProfile that says whether it repeats daily or weekly and when it starts, and answers a Heartbeat.
 tags: [remote, smart_charging]
@@ -32,4 +33,5 @@ steps:
           - startSchedule: {$not_empty: true}
             chargingSchedulePeriod:
               - startPeriod: 0
+                limit: {$not_empty: true}
   - send: Heartbeat

@@ -3,6 +3,7 @@
 id: v201.transactions.stop_token_refused
 title: A token refused during a transaction ends it
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E05, E05.FR.01, E06]
 summary: The CSMS refuses an unknown token sent on a running transaction and answers the end event that reports the station deauthorizing it.
 tags: [transactions, authorization]

@@ -1,6 +1,7 @@
 id: v201.smart_charging.cleared_by_criteria
 title: Default limits are removed by stack level
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K10, K10.FR.02]
 summary: The CSMS sends ClearChargingProfile that names the purpose TxDefaultProfile and a stack level but no profile id, and answers a Heartbeat.
 tags: [remote, smart_charging]

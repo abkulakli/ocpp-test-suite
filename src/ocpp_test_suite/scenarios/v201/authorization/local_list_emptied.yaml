@@ -1,6 +1,7 @@
 id: v201.authorization.local_list_emptied
 title: The CSMS empties the local list
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [D01, D01.FR.01]
 summary: The CSMS sends SendLocalList of type Full with no entries, which removes every token from the list, and answers a Heartbeat.
 tags: [authorization, remote, local_list]

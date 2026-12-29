@@ -2,6 +2,7 @@
 id: v201.transactions.start_parking_bay
 title: A transaction starts when a vehicle is detected
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E01, E02.FR.02]
 summary: The CSMS answers a transaction that starts with no EVSE, cable or token when the bay sensor sees a vehicle, and accepts the token shown later.
 tags: [transactions]

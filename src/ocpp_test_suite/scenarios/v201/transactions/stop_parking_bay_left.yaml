@@ -2,6 +2,7 @@
 id: v201.transactions.stop_parking_bay_left
 title: A transaction ends when the vehicle leaves the bay
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E02.FR.02, E06, E07]
 summary: The CSMS keeps answering after the stop token and the unplug, up to the end event sent when the vehicle drives away.
 tags: [transactions]

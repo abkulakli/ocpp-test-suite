@@ -1,6 +1,7 @@
 id: v201.reservation.any_evse
 title: A reservation that names no EVSE
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [H01, H03]
 summary: The CSMS sends ReserveNow without an EVSE, then accepts the transaction of the valid token that names the reservation.
 tags: [remote, reservation, transaction]

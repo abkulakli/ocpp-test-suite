@@ -1,6 +1,7 @@
 id: v201.remote_control.trigger_heartbeat
 title: The central system can ask for a heartbeat
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [F06]
 summary: After the trigger hook runs, the central system sends TriggerMessage asking for a Heartbeat, and the station's Heartbeat is answered.
 tags: [remote_control]

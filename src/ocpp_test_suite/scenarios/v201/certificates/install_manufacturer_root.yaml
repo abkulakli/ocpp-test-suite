@@ -1,6 +1,7 @@
 id: v201.certificates.install_manufacturer_root
 title: The central system installs a manufacturer root certificate
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [M05]
 summary: The CSMS sends InstallCertificate for a manufacturer root with a certificate and answers a Heartbeat after the station accepts it.
 tags: [remote, security]

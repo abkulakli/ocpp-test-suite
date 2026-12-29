@@ -1,6 +1,7 @@
 id: v201.customer_data.by_identifier
 title: The central system names a customer by identifier
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N10, N10.FR.08]
 summary: The CSMS asks to report and clear the data of a customer identifier, with no token or certificate, and answers the report.
 tags: [remote, diagnostics]

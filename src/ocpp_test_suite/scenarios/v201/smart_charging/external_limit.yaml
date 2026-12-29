@@ -1,6 +1,7 @@
 id: v201.smart_charging.external_limit
 title: A limit from an energy management system arrives and is lifted
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K12, K13]
 summary: The CSMS answers NotifyChargingLimit for a limit set by an energy management system, then ClearedChargingLimit, and a Heartbeat.
 tags: [smart_charging]

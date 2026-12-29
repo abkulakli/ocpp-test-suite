@@ -708,3 +708,27 @@ tests/test_matching.py tests/test_loader.py`.
 | 171 | `IGNORE_CASE in value` | test_loader::test_every_step_kind_is_parsed | - | both values |
 | 172 | `isinstance(value[IGNORE_CASE], str)` | - | test_loader::test_the_ignore_case_operator_loads_with_a_string_or_a_placeholder | both values |
 | 174 | `len(value) > 1` | test_loader::test_the_ignore_case_operator_loads_with_a_string_or_a_placeholder | - | both values |
+
+### One scenario file for 2.0.1 and 2.1
+
+Measured on commit 1cec19b with `tools/mcdc_pin.py run --only loader.py:87 loader.py:90
+loader.py:274 loader.py:275 loader.py:280 loader.py:324 loader.py:356 loader.py:380 loader.py:391
+loader.py:394 --tests tests/test_loader.py tests/test_cli_run.py`. Lines 87 and 90 are the note
+that the duplicate id error adds to the path of a shared file.
+
+#### loader.py
+
+| Line | Condition | Red when pinned True | Red when pinned False | Status |
+| --- | --- | --- | --- | --- |
+| 87 | `part in VERSION_DIRS` | test_loader::test_a_v21_file_with_the_id_of_a_shared_one_is_a_duplicate | test_loader::test_duplicate_id_is_error | both values |
+| 90 | `scenario.id.startswith("v21.")` | test_loader::test_a_duplicate_without_a_shared_scenario_does_not_name_also[v201-2.0.1] | test_loader::test_a_v21_file_with_the_id_of_a_shared_one_is_a_duplicate | both values |
+| 90 | `folder == "v201"` | test_loader::test_a_v21_file_with_the_id_of_a_shared_one_is_a_duplicate | test_loader::test_a_v21_file_with_the_id_of_a_shared_one_is_a_duplicate | both values |
+| 274 | `any(t.is_relative_to(root) for root in allowed)` | test_loader::test_include_missing_or_escaping_path_is_error | test_loader::test_include_inlines_fragment_steps | both values |
+| 275 | `inside` | test_loader::test_include_missing_or_escaping_path_is_error | test_loader::test_include_inlines_fragment_steps | both values |
+| 280 | `t.is_file()` | test_loader::test_a_v21_file_includes_from_v21_first_and_then_from_v201 | test_loader::test_a_v21_file_includes_from_v21_first_and_then_from_v201 | both values |
+| 324 | `"also" in doc` | test_loader::test_loads_and_sorts_by_id | test_loader::test_also_is_only_for_a_file_in_v201[v16-1.6] | both values |
+| 324 | `vdir != "v201"` | test_loader::test_a_v201_file_with_also_loads_under_both_versions | test_loader::test_also_is_only_for_a_file_in_v201[v16-1.6] | both values |
+| 356 | `FRAGMENTS_DIR not in p.relative_to(vroot).parts` | test_loader::test_include_inlines_fragment_steps | test_loader::test_loads_and_sorts_by_id | both values |
+| 380 | `vdir == "v21"` | test_loader::test_an_include_that_leaves_the_allowed_folders_is_refused[v16-1.6-../v201/_fragments/x.yaml] | test_loader::test_a_v21_file_includes_from_v21_first_and_then_from_v201 | both values |
+| 391 | `vdir == "v21"` | test_loader::test_a_v201_file_with_also_loads_under_both_versions | test_loader::test_a_v201_file_with_also_loads_under_both_versions | both values |
+| 394 | `"also" in doc` | test_loader::test_loads_the_2_1_version_directory_by_either_name | test_loader::test_a_v201_file_with_also_loads_under_both_versions | both values |

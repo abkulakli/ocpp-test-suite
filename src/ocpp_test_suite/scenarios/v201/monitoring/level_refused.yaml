@@ -1,6 +1,7 @@
 id: v201.monitoring.level_refused
 title: The station turns down a new monitoring level
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N05]
 summary: The CSMS sends SetMonitoringLevel with a severity from 0 to 9 and answers a Heartbeat after the station rejects it.
 tags: [remote, monitoring]

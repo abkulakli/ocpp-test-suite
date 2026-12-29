@@ -1,6 +1,7 @@
 id: v201.display.list_all
 title: The CSMS takes a list of every message, sent in three parts
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [O03]
 summary: The CSMS sets a message, asks for all messages with no filter and answers all three parts of the report.
 tags: [remote, display]

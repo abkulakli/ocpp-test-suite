@@ -1,6 +1,7 @@
 id: v201.smart_charging.nothing_to_clear
 title: There is no charging limit to remove
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K10, K10.FR.02]
 summary: After the station answers Unknown to a ClearChargingProfile by purpose and stack level, the CSMS still answers a Heartbeat.
 tags: [remote, smart_charging]

@@ -3,6 +3,7 @@
 id: v201.display.transaction_unknown
 title: The transaction a message belongs to is already over on the station
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [O02]
 summary: The station has stopped the transaction and not yet reported it, so it answers UnknownTransaction to a message for it, and the CSMS answers a Heartbeat and accepts the late event that ends the transaction.
 tags: [remote, display, transaction]

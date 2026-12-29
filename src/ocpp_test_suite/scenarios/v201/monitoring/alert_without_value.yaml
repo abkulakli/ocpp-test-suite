@@ -1,6 +1,7 @@
 id: v201.monitoring.alert_without_value
 title: A change of a write-only setting is reported with no value
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N07, N07.FR.03]
 summary: The station reports that SecurityCtrlr BasicAuthPassword changed, with an empty actualValue, and the CSMS answers the NotifyEvent and a Heartbeat.
 tags: [monitoring]

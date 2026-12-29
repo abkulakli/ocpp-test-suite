@@ -1,6 +1,7 @@
 id: v201.smart_charging.csms_renegotiates_needs
 title: New needs arrive although the CSMS had just sent a new limit
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K16, K16.FR.12]
 summary: After the CSMS has sent a new TxProfile, a NotifyEVChargingNeeds for the same transaction is answered and followed by another TxProfile.
 tags: [smart_charging, transaction]
@@ -68,6 +69,7 @@ steps:
               - startSchedule: {$empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+                    limit: {$not_empty: true}
           - chargingProfilePurpose: TxProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
             transactionId: {$ignore_case: "{{transaction_id}}"}
@@ -75,6 +77,7 @@ steps:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+                    limit: {$not_empty: true}
   # The profile the hook replaces.
   - capture:
       charging_profile_id: $.chargingProfile.id
@@ -101,6 +104,7 @@ steps:
               - startSchedule: {$empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+                    limit: {$not_empty: true}
           - chargingProfilePurpose: TxProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
             transactionId: {$ignore_case: "{{transaction_id}}"}
@@ -108,6 +112,7 @@ steps:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+                    limit: {$not_empty: true}
   - send: NotifyEVChargingNeeds
     payload:
       evseId: "{{profile.evse_id}}"
@@ -138,6 +143,7 @@ steps:
               - startSchedule: {$empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+                    limit: {$not_empty: true}
           - chargingProfilePurpose: TxProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
             transactionId: {$ignore_case: "{{transaction_id}}"}
@@ -145,6 +151,7 @@ steps:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+                    limit: {$not_empty: true}
   - send: TransactionEvent
     payload:
       eventType: Ended

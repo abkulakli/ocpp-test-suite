@@ -2,6 +2,7 @@
 id: v201.transactions.start_authorized
 title: A transaction starts on authorization before any cable
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E01, E03, E03.FR.02]
 summary: The CSMS accepts a known token on a transaction that starts with no cable and no EVSE, and answers when the driver gives up before plugging in.
 tags: [transactions, authorization]

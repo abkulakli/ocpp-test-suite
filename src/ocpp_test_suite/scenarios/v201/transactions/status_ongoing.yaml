@@ -1,6 +1,7 @@
 id: v201.transactions.status_ongoing
 title: A running transaction with nothing left to deliver
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E14]
 summary: The CSMS asks about a running transaction by its id and goes on answering its events after the reply.
 tags: [transaction, remote]

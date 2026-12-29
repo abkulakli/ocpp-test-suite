@@ -1,6 +1,7 @@
 id: v201.transactions.transaction_invalid_token
 title: A transaction for an unknown identifier is refused
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E05]
 summary: The central system answers a TransactionEvent that carries an identifier it does not know with a refusal status in idTokenInfo (Invalid, Unknown, Blocked or Expired).
 tags: [transactions, authorization]

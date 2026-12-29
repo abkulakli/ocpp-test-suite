@@ -2,6 +2,7 @@
 id: v201.provisioning.get_variables_many
 title: The central system reads several variables in one request
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [B06]
 summary: The CSMS asks for HeartbeatInterval and AuthCtrlr Enabled in one GetVariables, and keeps serving a station that knows only one of them.
 tags: [provisioning, remote]

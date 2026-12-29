@@ -1,6 +1,7 @@
 id: v201.certificates.list_mo_root
 title: The central system finds out which mobility operators the station trusts
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [M03]
 summary: The CSMS sends GetInstalledCertificateIds for the mobility operator root type and answers a Heartbeat after the station reports one.
 tags: [remote, security]

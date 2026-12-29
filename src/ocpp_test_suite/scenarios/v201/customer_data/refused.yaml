@@ -2,6 +2,7 @@
 id: v201.customer_data.refused
 title: The station refuses a customer information request
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N09, N09.FR.01, N09.FR.04]
 summary: After the station answers CustomerInformation with Rejected, the CSMS still answers a Heartbeat.
 tags: [remote, diagnostics]

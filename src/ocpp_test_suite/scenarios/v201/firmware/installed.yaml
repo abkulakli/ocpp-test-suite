@@ -3,6 +3,7 @@
 id: v201.firmware.installed
 title: A signed firmware update is installed
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [L01, L01.FR.11, A04, A04.FR.03]
 summary: The CSMS sends UpdateFirmware with a location, a signing certificate and a signature, answers each status report, accepts the station after its restart and confirms the security event.
 tags: [remote, firmware]

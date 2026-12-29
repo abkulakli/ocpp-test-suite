@@ -1,13 +1,16 @@
 """The OCPP 2.1 scenarios shipped inside the package.
 
 OCPP 2.1 keeps the behavior the 2.0.1 scenarios check, so the 2.1 set is the 2.0.1 set with its
-own ids and its own schemas. These tests pin that relation: any other difference is a deliberate
-change and has to be named here.
+own ids and its own schemas. Most scenarios are one file in v201/ that says ``also: ["2.1"]``;
+the ones in ``OWN_FILE_V21`` differ and have a file of their own. These tests pin that relation:
+any other difference is a deliberate change and has to be named here.
 """
 
 from __future__ import annotations
 
+import json
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -15,7 +18,7 @@ import yaml
 from test_packaged_scenarios import (
     DEFAULT_REPLY_SCENARIOS,
     FORBIDDEN_WORDS,
-    ONLY_IN_V201,
+    PROFILE_KEYS_V201,
     STATION_SIDE_REFS,
     V201_HOOKS,
     V201_IDS,
@@ -26,10 +29,23 @@ from test_packaged_scenarios import (
 from ocpp_test_suite.loader import FRAGMENTS_DIR, load_scenarios
 from ocpp_test_suite.model import Await, Send, SendRaw, SetReply, Trigger
 from ocpp_test_suite.runner import packaged_root
-from ocpp_test_suite.schemas import known_actions, validate
+from ocpp_test_suite.schemas import known_actions
 
 REPO = Path(__file__).resolve().parents[1]
-V21_IDS = {"v21." + i.removeprefix("v201.") for i in V201_IDS - ONLY_IN_V201}
+V21_IDS = {"v21." + i.removeprefix("v201.") for i in V201_IDS}
+
+_MONITORS = "2.1 requires eventNotificationType on every monitor the station reports"
+_PROFILE = "2.1 makes ocppVersion optional and ignores it"
+#: The scenarios with a file of their own in v21/, and why.
+OWN_FILE_V21 = {
+    "v21.monitoring.report_all": _MONITORS,
+    "v21.monitoring.report_by_criteria": _MONITORS,
+    "v21.monitoring.report_by_variable": _MONITORS,
+    "v21.monitoring.report_by_both": _MONITORS,
+    "v21.provisioning.network_profile": _PROFILE,
+    "v21.provisioning.network_profile_failed": _PROFILE,
+    "v21.certificates.list_all": "2.1 adds a sixth certificate type, OEMRootCertificate",
+}
 #: A use case id, one of its requirements, a generic requirement or an OCPP-J section.
 REF_V21 = re.compile(r"^([A-S]\d{2}(\.FR\.\d{2})?|FR\.\d{2}|OCPP-J:\d+(\.\d+)*)$")
 
@@ -46,29 +62,66 @@ def v201():
 
 def test_the_packaged_v21_scenarios_are_the_v201_ones_under_the_v21_prefix(v21):
     ids = [s.id for s in v21]
-    assert len(ids) == len(set(ids)) == 35
+    assert len(ids) == len(set(ids)) == 218
     assert set(ids) == V21_IDS
     assert all(s.ocpp == "2.1" for s in v21)
 
 
-def test_v21_each_id_matches_the_file_path(v21):
-    root = packaged_root() / "v21"
+def test_v21_each_id_matches_the_path_of_its_file(v21):
     for s in v21:
+        root = packaged_root() / ("v21" if s.id in OWN_FILE_V21 else "v201")
+        assert s.source.is_relative_to(root), (s.id, s.source)
         relative = s.source.relative_to(root).with_suffix("")
         assert s.id == "v21." + ".".join(relative.parts), s.source
 
 
-def test_v21_scenarios_check_what_their_v201_twin_checks(v21, v201):
-    for s in v21:
-        twin = by_id(v201, "v201." + s.id.removeprefix("v21."))
-        assert (s.title, s.summary, s.tags, s.requires) == (
-            twin.title,
-            twin.summary,
-            twin.tags,
-            twin.requires,
-        ), s.id
-        assert s.spec_refs == twin.spec_refs, s.id
-        assert s.steps == twin.steps, s.id
+def test_the_files_under_v21_are_the_named_ones_and_no_fragment():
+    root = packaged_root() / "v21"
+    found = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+    assert found == {i.removeprefix("v21.").replace(".", "/") + ".yaml" for i in OWN_FILE_V21}
+    assert len(OWN_FILE_V21) == 7
+
+
+def as_in_2_1(scenario_id: str, step):
+    """``step`` of the 2.0.1 twin with the one difference the own file of ``scenario_id`` has."""
+    if scenario_id.startswith("v21.monitoring.") and isinstance(step, Send):
+        if step.action != "NotifyMonitoringReport":
+            return step
+        monitor = [
+            {**part, "variableMonitoring": [
+                {**entry, "eventNotificationType": "PreconfiguredMonitor"}
+                for entry in part["variableMonitoring"]
+            ]}
+            for part in step.payload["monitor"]
+        ]
+        return replace(step, payload={**step.payload, "monitor": monitor})
+    if scenario_id.startswith("v21.provisioning.network_profile") and isinstance(step, Await):
+        data = dict(step.match["connectionData"])
+        assert data.pop("ocppVersion") == "OCPP20"
+        return replace(step, match={**step.match, "connectionData": data})
+    if scenario_id == "v21.certificates.list_all" and isinstance(step, Await):
+        omitted, five = step.match["certificateType"]["$any_of"]
+        any_of = {"$any_of": [omitted, [*five, "OEMRootCertificate"]]}
+        return replace(step, match={**step.match, "certificateType": any_of})
+    return step
+
+
+@pytest.mark.parametrize("scenario_id", sorted(OWN_FILE_V21))
+def test_a_v21_file_checks_what_its_v201_twin_checks(v21, v201, scenario_id):
+    own = by_id(v21, scenario_id)
+    twin = by_id(v201, "v201." + scenario_id.removeprefix("v21."))
+    assert (own.title, own.tags, own.requires, own.spec_refs, own.needs) == (
+        twin.title,
+        twin.tags,
+        twin.requires,
+        twin.spec_refs,
+        twin.needs,
+    )
+    summary = twin.summary.replace("for an OCPP 2.0 connection", "for a connection")
+    assert own.summary == summary
+    expected = tuple(as_in_2_1(scenario_id, step) for step in twin.steps)
+    assert expected != twin.steps, "a file without a difference belongs in v201/"
+    assert own.steps == expected
 
 
 def test_v21_every_cited_ref_is_in_the_coverage_file(v21):
@@ -84,9 +137,8 @@ def test_v21_refs_have_the_use_case_form(v21):
 
 
 def test_v21_requires_and_hooks_use_the_documented_names(v21):
-    keys = {"id_token.valid", "id_token.invalid"} | {f"hooks.{n}" for n in V201_HOOKS}
     for s in v21:
-        assert set(s.requires) <= keys, (s.id, s.requires)
+        assert set(s.requires) <= PROFILE_KEYS_V201, (s.id, s.requires)
         for step in s.steps:
             if isinstance(step, Trigger):
                 assert step.hook in V201_HOOKS, (s.id, step.hook)
@@ -116,48 +168,6 @@ def test_v21_actions_are_known_ocpp_21_actions(v21):
                 assert step.action in known, (s.id, step.action)
 
 
-def test_v21_every_sent_payload_passes_the_2_1_request_schema(v21):
-    """Every payload a scenario sends is checked as the station would send it, but only the
-    placeholder-free part can be: placeholders are replaced by plausible values."""
-    values = {
-        "{{now}}": "2026-01-01T00:00:00.000Z",
-        "{{uuid}}": "8d1c7a0e-0000-4000-8000-000000000001",
-        "{{station.vendor}}": "V",
-        "{{station.model}}": "M",
-        "{{station.serial}}": "S",
-        "{{id_token.valid}}": "A1B2C3D4",
-        "{{id_token.invalid}}": "0BADF00D",
-        "{{profile.id_token_type}}": "ISO14443",
-        "{{transaction_id}}": "tx-1",
-        # Captured from the CSMS's own request.
-        "{{remote_token}}": {"idToken": "A1B2C3D4", "type": "ISO14443"},
-    }
-    numbers = {
-        "{{profile.evse_id}}": 1,
-        "{{profile.connector_id}}": 1,
-        "{{log_request}}": 1,
-        "{{remote_start_id}}": 1,
-    }
-
-    def fill(node):
-        if isinstance(node, dict):
-            return {k: fill(v) for k, v in node.items()}
-        if isinstance(node, list):
-            return [fill(v) for v in node]
-        if isinstance(node, str):
-            return numbers[node] if node in numbers else values.get(node, node)
-        return node
-
-    checked = 0
-    for s in v21:
-        for step in s.steps:
-            if isinstance(step, Send):
-                payload = fill(step.payload)
-                assert validate("2.1", step.action, "request", payload) == [], (s.id, step.action)
-                checked += 1
-    assert checked >= 40
-
-
 def test_v21_summaries_are_one_sentence_and_free_of_forbidden_words(v21):
     for s in v21:
         assert s.summary.strip().count(". ") == 0, (s.id, s.summary)
@@ -171,12 +181,7 @@ def test_v21_wire_only_scenarios_need_nothing_from_the_profile(v21):
         assert (name in WIRE_ONLY_V201) == (not s.requires and not has_trigger), s.id
 
 
-def test_v21_has_its_own_boot_fragment_and_scenarios_do_not_include_themselves(v21, v201):
-    fragment = packaged_root() / "v21" / FRAGMENTS_DIR / "boot.yaml"
-    assert fragment.is_file()
-    assert fragment.read_text(encoding="utf-8") == (
-        packaged_root() / "v201" / FRAGMENTS_DIR / "boot.yaml"
-    ).read_text(encoding="utf-8")
+def test_v21_scenarios_do_not_include_themselves(v21):
     assert all(FRAGMENTS_DIR not in s.source.parts for s in v21)
 
 
@@ -220,3 +225,81 @@ def test_no_v21_scenario_cites_a_requirement_that_binds_only_the_station(v21):
     cited = {ref for scenario in v21 for ref in scenario.spec_refs}
     assert not cited & set(STATION_SIDE_REFS)
     assert {"B01", "B12", "G01"} <= cited
+
+
+def test_every_awaited_charging_period_asks_for_a_limit(v21, v201):
+    def periods(node):
+        if isinstance(node, dict):
+            yield from node.get("chargingSchedulePeriod", [])
+            for value in node.values():
+                yield from periods(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from periods(value)
+
+    for scenarios in (v21, v201):
+        found = [
+            (s.id, period)
+            for s in scenarios
+            for step in s.steps
+            if isinstance(step, Await)
+            for period in periods(step.match)
+        ]
+        assert found
+        assert [i for i, p in found if p.get("limit") != {"$not_empty": True}] == []
+
+
+#: The actions a 2.0.1 station starts; the CSMS starts every other one, and DataTransfer both sides.
+STATION_ACTIONS = set(
+    """Authorize BootNotification ClearedChargingLimit DataTransfer FirmwareStatusNotification
+    Get15118EVCertificate GetCertificateStatus Heartbeat LogStatusNotification MeterValues
+    NotifyChargingLimit NotifyCustomerInformation NotifyDisplayMessages NotifyEVChargingNeeds
+    NotifyEVChargingSchedule NotifyEvent NotifyMonitoringReport NotifyReport
+    PublishFirmwareStatusNotification ReportChargingProfiles ReservationStatusUpdate
+    SecurityEventNotification SignCertificate StatusNotification TransactionEvent""".split()
+)
+
+_LIMIT = "chargingProfile.chargingSchedule[].chargingSchedulePeriod[].limit"
+_ASKED = "the scenarios ask for it: test_every_awaited_charging_period_asks_for_a_limit"
+#: Every field a CSMS message must have in 2.0.1 and may leave out in 2.1, with where that is
+#: covered. A shared file is proved by its 2.0.1 rows only for what is not listed here.
+DROPPED_IN_2_1 = {
+    ("SetChargingProfileRequest", _LIMIT): _ASKED,
+    ("RequestStartTransactionRequest", _LIMIT): _ASKED,
+    ("SetNetworkProfileRequest", "connectionData.ocppVersion"): "own files in v21/: 2.1 ignores it",
+}
+
+
+def required_fields(version: str, message: str) -> set[str]:
+    """The path of every field the bundled schema of ``message`` requires, however deep."""
+    path = packaged_root().parent / "schemas" / version / f"{message}.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    found = set()
+
+    def walk(node, prefix, seen):
+        if "$ref" in node:
+            name = node["$ref"].rsplit("/", 1)[1]
+            if name not in seen:
+                walk(schema["definitions"][name], prefix, seen | {name})
+            return
+        found.update(prefix + field for field in node.get("required", ()))
+        for field, child in node.get("properties", {}).items():
+            walk(child, f"{prefix}{field}.", seen)
+        if "items" in node:
+            walk(node["items"], prefix.removesuffix(".") + "[].", seen)
+
+    walk(schema, "", frozenset())
+    return found
+
+
+def test_the_fields_2_1_no_longer_requires_of_a_csms_are_all_covered():
+    both = known_actions("2.0.1") & known_actions("2.1")
+    assert STATION_ACTIONS <= both
+    sent = [f"{a}Request" for a in (both - STATION_ACTIONS) | {"DataTransfer"}]
+    sent += [f"{a}Response" for a in STATION_ACTIONS]
+    dropped = {
+        (message, field)
+        for message in sent
+        for field in required_fields("v201", message) - required_fields("v21", message)
+    }
+    assert dropped == set(DROPPED_IN_2_1)

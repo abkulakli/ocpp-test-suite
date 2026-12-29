@@ -7,6 +7,7 @@
 id: v201.firmware.unpublish_refused
 title: A local controller does not unpublish a firmware file
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [L03, L04]
 summary: The CSMS has a firmware file published, sends UnpublishFirmware with the same checksum twice and answers a Heartbeat after the local controller reports DownloadOngoing and after it reports NoFirmware.
 tags: [remote, firmware]

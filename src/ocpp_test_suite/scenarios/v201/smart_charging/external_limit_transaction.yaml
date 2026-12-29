@@ -1,6 +1,7 @@
 id: v201.smart_charging.external_limit_transaction
 title: An outside limit comes and goes while a vehicle charges
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K11, K13]
 summary: During a transaction the CSMS answers NotifyChargingLimit, ClearedChargingLimit and the events that report the changed charging rate, and accepts the token on the event that ends it.
 tags: [smart_charging, transaction]

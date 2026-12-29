@@ -3,6 +3,7 @@
 id: v201.firmware.signature_invalid
 title: A downloaded firmware image fails its signature check
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [L01, L01.FR.11, A04, A04.FR.03]
 summary: The CSMS sends a signed UpdateFirmware, answers the reports of the download and the bad signature and confirms the security event.
 tags: [remote, security, firmware]

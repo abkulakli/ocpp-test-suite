@@ -1,6 +1,7 @@
 id: v201.provisioning.change_availability
 title: The central system can take an EVSE out of service and back
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [G03]
 summary: After the trigger hooks run, the central system sends ChangeAvailability for the EVSE, first as Inoperative and then as Operative, and the station's answers are checked against the schema.
 tags: [provisioning, remote, availability]

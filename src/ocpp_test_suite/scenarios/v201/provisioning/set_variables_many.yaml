@@ -1,6 +1,7 @@
 id: v201.provisioning.set_variables_many
 title: The central system changes several variables in one request
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [B05]
 summary: The CSMS sets HeartbeatInterval and SampledDataCtrlr TxUpdatedInterval in one SetVariables, and keeps serving a station that accepts the first and rejects the second.
 tags: [provisioning, remote]

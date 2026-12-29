@@ -1,6 +1,7 @@
 id: v201.transactions.status_station
 title: No waiting messages, asked without a transaction id
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [E14]
 summary: The CSMS asks without a transaction id and still serves the station after being told that nothing is waiting.
 tags: [transaction, remote]

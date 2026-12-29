@@ -146,6 +146,8 @@ To shorten a run, split it with `--select` into parts that run at the same time:
 
 CitrineOS serves OCPP 2.1 on the same two ports, so steps 1 and 2 of the OCPP 2.0.1 run above apply unchanged. CitrineOS records the OCPP version of the first connection of a charge point id, so use another id for 2.1 than for 2.0.1.
 
+The 2.1 run starts the same 218 scenarios as the 2.0.1 run, with the same tokens, EVSEs, features and hooks. What the 2.0.1 run above says about seeding the tokens, about running it in parts and about running `csms_renegotiates_needs` last holds here as well.
+
 1. Check the handshake with a throwaway id. The command should print `status=101 subprotocol=ocpp2.1`:
 
    ```bash

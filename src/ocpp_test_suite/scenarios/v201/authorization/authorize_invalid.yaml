@@ -1,6 +1,7 @@
 id: v201.authorization.authorize_invalid
 title: An unknown identifier is refused
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [C01, C01.FR.07]
 summary: The central system answers Authorize for an identifier it does not know with a refusal status (Invalid, Unknown, Blocked or Expired).
 tags: [authorization]

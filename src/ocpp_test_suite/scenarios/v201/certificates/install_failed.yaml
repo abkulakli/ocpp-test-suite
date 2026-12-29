@@ -2,6 +2,7 @@
 id: v201.certificates.install_failed
 title: The station fails to install a certificate
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [M05]
 summary: After the station answers InstallCertificate with Failed, the CSMS still answers a Heartbeat.
 tags: [remote, security]

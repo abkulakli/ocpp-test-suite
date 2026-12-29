@@ -6,6 +6,8 @@ A profile describes the station the suite simulates and the CSMS it talks to. Pa
 
 ## Keys
 
+Where this page names a `v201.` scenario, what it says also holds for its `v21.` twin, unless it says otherwise.
+
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `station` | vendor `OpenOCPPTest`, model `VirtualCP`, serial `OTS-0001` | Identity sent in the registration message. Set `vendor`, `model` and `serial`; keys you leave out keep the default. |
@@ -13,8 +15,8 @@ A profile describes the station the suite simulates and the CSMS it talks to. Pa
 | `id_token_type` | `ISO14443` | The `type` of every `idToken` the OCPP 2.0.1 and 2.1 scenarios send, except the contract token of `v201.authorization.contract_refused`, which is always `eMAID`. One of `Central`, `eMAID`, `ISO14443`, `ISO15693`, `KeyCode`, `Local`, `MacAddress`, `NoAuthorization`. OCPP 1.6 has no token types and ignores it. |
 | `connector_id` | `1` | Connector the scenarios use. |
 | `evse_id` | `1` | EVSE the OCPP 2.0.1 and 2.1 scenarios use. |
-| `second_evse_id` | none | A second EVSE your CSMS accepts beside `evse_id`, a number from 1 up that differs from `evse_id`. OCPP 2.0.1 scenarios that need two EVSEs are skipped without it. |
-| `features` | none | The optional parts of OCPP 2.0.1 your CSMS implements, a list of names. See below. |
+| `second_evse_id` | none | A second EVSE your CSMS accepts beside `evse_id`, a number from 1 up that differs from `evse_id`. OCPP 2.0.1 and 2.1 scenarios that need two EVSEs are skipped without it. |
+| `features` | none | The optional parts of OCPP 2.0.1 and 2.1 your CSMS implements, a list of names. See below. |
 | `expected_boot_status` | `Accepted` | The registration status that counts as success. See below. |
 | `default_timeout` | `5` | Seconds a step waits for the CSMS to answer when the scenario sets no limit. |
 | `hooks` | none | Trigger hooks, by name. See below. |
@@ -40,20 +42,20 @@ Any other status, `Accepted` included, fails the scenario. Pick a string that ca
 
 Four more names are optional. A scenario that requires one of them is skipped when it is not set.
 
-- `id_tokens.expired` is a token your CSMS knows and answers as `Expired`. In OCPP 2.0.1 that is the `status` in the `idTokenInfo` of the Authorize answer.
+- `id_tokens.expired` is a token your CSMS knows and answers as `Expired`. In OCPP 2.0.1 and 2.1 that is the `status` in the `idTokenInfo` of the Authorize answer.
 - `id_tokens.blocked` is a token your CSMS knows and answers as `Blocked`, in the same place. A TransactionEvent that carries it gets the same status.
 - `id_tokens.sibling` is a second accepted token of the same group as `valid`.
   - In OCPP 1.6 the two share a parent id, and the CSMS returns it in its Authorize answer for the token. The group reservation scenario uses it.
-  - In OCPP 2.0.1 the two share a group: the CSMS answers Authorize with `Accepted` and the same `groupIdToken` for both.
+  - In OCPP 2.0.1 and 2.1 the two share a group: the CSMS answers Authorize with `Accepted` and the same `groupIdToken` for both.
 
   Leave `sibling` out when your CSMS has no groups or does not return the group, and the scenarios that need it are skipped.
-- `id_tokens.master` (OCPP 2.0.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
+- `id_tokens.master` (OCPP 2.0.1 and 2.1) is an accepted token of a group that may stop any transaction; the CSMS answers it with `Accepted` and a group id. It is a different group from the one of `valid`, because tokens of a master group cannot start a transaction. The scenario that stops two transactions also needs `id_tokens.sibling` and `second_evse_id`.
 
-OCPP 2.0.1 reads the same `id_tokens` as 1.6. With only `valid` and `invalid`, 47 of the 218 OCPP 2.0.1 scenarios run; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 scenarios too. When your CSMS answers them differently in the two versions, keep one profile for each.
+OCPP 2.0.1 reads the same `id_tokens` as 1.6. OCPP 2.1 reads them too. With only `valid` and `invalid`, 47 of the 218 OCPP 2.0.1 scenarios run, and as many of the 218 OCPP 2.1 ones; the others need a hook or another token. `expired`, `blocked` and `sibling` values that a profile already sets for 1.6 are used by the 2.0.1 and 2.1 scenarios too. When your CSMS answers them differently from one version to another, keep a profile for each.
 
 ## Optional features
 
-OCPP 2.0.1 lets a CSMS leave some parts out. `features` names the ones yours has, so the suite does not fail a CSMS for a part it never offered. A scenario that requires `features.<name>` is skipped when the name is not in the list.
+OCPP 2.0.1 and 2.1 let a CSMS leave some parts out. `features` names the ones yours has, so the suite does not fail a CSMS for a part it never offered. A scenario that requires `features.<name>` is skipped when the name is not in the list.
 
 ```yaml
 features: [ev_schedules, total_cost]
@@ -180,7 +182,7 @@ OCPP 1.6:
 | `get_security_log` | GetLog for the `SecurityLog` with an upload location |
 | `signed_update_firmware` | SignedUpdateFirmware with a download location, a signing certificate, a signature and a retrieve date of now, or at most 3 seconds ahead |
 
-OCPP 2.0.1 and 2.1 (the OCPP 2.1 scenarios use the same hooks, so one profile serves both when the commands do not depend on the version):
+OCPP 2.0.1 and 2.1 (the OCPP 2.1 scenarios use the same hooks, so one profile serves both only when its commands do not depend on the version):
 
 | Hook | The CSMS should then send |
 | --- | --- |
@@ -202,9 +204,9 @@ OCPP 2.0.1 and 2.1 (the OCPP 2.1 scenarios use the same hooks, so one profile se
 | `get_composite_schedule` | GetCompositeSchedule for the EVSE |
 | `get_log` | GetLog with an upload location |
 
-OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
+More hooks for 2.0.1 and 2.1, with the scenarios that need them:
 
-| Hook | The CSMS should then send | Needed by (`v201.`) |
+| Hook | The CSMS should then send | Needed by (`v201.` and `v21.`) |
 | --- | --- | --- |
 | `get_variables_many` | One GetVariables that asks for both `HeartbeatInterval` of `OCPPCommCtrlr` and `Enabled` of `AuthCtrlr`, names and capitalisation as shown. Ask for no others: the simulated station answers for these two only | `provisioning.get_variables_many` |
 | `set_variables_many` | One SetVariables that sets both `HeartbeatInterval` of `OCPPCommCtrlr` and `TxUpdatedInterval` of `SampledDataCtrlr`, names and capitalisation as shown. Set no others: the simulated station answers for these two only | `provisioning.set_variables_many` |
@@ -212,7 +214,7 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `get_report_full` | GetBaseReport with `reportBase` `FullInventory` | `provisioning.report_full` |
 | `reset_evse_on_idle` | Reset of type `OnIdle` with `evseId` set to `OCPP_EVSE_ID` (`provisioning.reset_evse` also takes `Immediate`) | `provisioning.reset_evse`, `provisioning.reset_evse_waits` |
 | `reset_evse_immediate` | Reset of type `Immediate` with `evseId` set to `OCPP_EVSE_ID`, while a transaction runs | `provisioning.reset_evse_immediate` |
-| `set_network_profile` | SetNetworkProfile with `ocppVersion` `OCPP20` and `ocppTransport` `JSON` | `provisioning.network_profile`, `provisioning.network_profile_failed` |
+| `set_network_profile` | SetNetworkProfile with `ocppTransport` `JSON`; for 2.0.1 also `ocppVersion` `OCPP20` (2.1 does not check that field) | `provisioning.network_profile`, `provisioning.network_profile_failed` |
 | `get_security_log` (name also used by OCPP 1.6) | GetLog with `logType` `SecurityLog` and an upload location | `diagnostics.security_log` |
 | `trigger_meter_values` (name also used by OCPP 1.6) | TriggerMessage with `requestedMessage` `MeterValues` and `evse.id` set to `OCPP_EVSE_ID` | `remote_control.trigger_meter_values` |
 | `trigger_meter_values_all` | TriggerMessage with `requestedMessage` `MeterValues` and no `evse` | `remote_control.trigger_meter_values_all` |
@@ -226,10 +228,10 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `change_station_operative` | ChangeAvailability with `operationalStatus` `Operative` and no `evse` | `availability.station_cycle`, `availability.station_busy` |
 | `get_transaction_status` | GetTransactionStatus with `transactionId` set to `OCPP_TRANSACTION_ID`, also when the station has since stopped that transaction | `transactions.status_ongoing`, `transactions.status_ongoing_queued`, `transactions.status_ended_queued` |
 | `get_transaction_status_all` | GetTransactionStatus with no `transactionId` | `transactions.status_station`, `transactions.status_station_queued` |
-| `update_firmware` (name also used by OCPP 1.6) | UpdateFirmware with a `location`, a `signingCertificate` and a `signature`, a `retrieveDateTime` of now or at most 3 seconds ahead, and no `installDateTime` ([firmware updates](#firmware-updates-in-ocpp-201)) | `firmware.installed`, `firmware.certificate_revoked`, `firmware.certificate_invalid`, `firmware.signature_invalid`, `firmware.download_failed`, `firmware.verification_failed`, `firmware.installation_failed`, `firmware.replaced`, `firmware.not_replaced`, `firmware.waits_for_transaction` |
+| `update_firmware` (name also used by OCPP 1.6) | UpdateFirmware with a `location`, a `signingCertificate` and a `signature`, a `retrieveDateTime` of now or at most 3 seconds ahead, and no `installDateTime` ([firmware updates](#firmware-updates-in-ocpp-201-and-21)) | `firmware.installed`, `firmware.certificate_revoked`, `firmware.certificate_invalid`, `firmware.signature_invalid`, `firmware.download_failed`, `firmware.verification_failed`, `firmware.installation_failed`, `firmware.replaced`, `firmware.not_replaced`, `firmware.waits_for_transaction` |
 | `update_firmware_install_later` | UpdateFirmware with a `location`, a `signingCertificate`, a `signature`, an `installDateTime` in the future and a `retrieveDateTime` of now or in the past | `firmware.install_scheduled` |
 | `update_firmware_download_later` | UpdateFirmware with a `location` and a `retrieveDateTime` in the future; an `installDateTime`, if there is one, must not be earlier than that | `firmware.download_scheduled` |
-| `publish_firmware` | PublishFirmware with a `location`, a `checksum` and a `requestId`; `retries` and `retryInterval` are up to you ([local publishing](#local-firmware-publishing-in-ocpp-201)) | `firmware.published`, `firmware.publish_checksum_invalid`, `firmware.publish_failed`, `firmware.publish_download_failed`, `firmware.unpublished`, `firmware.unpublish_refused` |
+| `publish_firmware` | PublishFirmware with a `location`, a `checksum` and a `requestId`; `retries` and `retryInterval` are up to you ([local publishing](#local-firmware-publishing-in-ocpp-201-and-21)) | `firmware.published`, `firmware.publish_checksum_invalid`, `firmware.publish_failed`, `firmware.publish_download_failed`, `firmware.unpublished`, `firmware.unpublish_refused` |
 | `unpublish_firmware` | UnpublishFirmware with the `checksum` that `publish_firmware` announced. One scenario runs it twice and needs a second request on the wire | `firmware.unpublished`, `firmware.unpublish_refused` |
 | `install_csms_root` | InstallCertificate for the type `CSMSRootCertificate`, with a certificate | `certificates.install_csms_root`, `certificates.install_failed` |
 | `install_manufacturer_root` (name also used by OCPP 1.6) | InstallCertificate for the type `ManufacturerRootCertificate`, with a certificate | `certificates.install_manufacturer_root` |
@@ -241,13 +243,13 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `list_csms_root` | GetInstalledCertificateIds with `certificateType` naming `CSMSRootCertificate` only | `certificates.list_csms_root`, `certificates.list_none_found` |
 | `list_manufacturer_root` | GetInstalledCertificateIds with `certificateType` naming `ManufacturerRootCertificate` only | `certificates.list_manufacturer_root`, `certificates.delete`, `certificates.delete_failed` |
 | `list_two_certificate_types` | One GetInstalledCertificateIds whose `certificateType` names `CSMSRootCertificate` and `ManufacturerRootCertificate` | `certificates.list_two_types` |
-| `list_all_certificates` | GetInstalledCertificateIds with no `certificateType`, or one that names all five types | `certificates.list_all` |
-| `delete_certificate` (name also used by OCPP 1.6) | DeleteCertificate with the hash data of one of the two [reported certificates](#certificates-in-ocpp-201) | `certificates.delete`, `certificates.delete_failed` |
+| `list_all_certificates` | GetInstalledCertificateIds with no `certificateType`, or one that names every type: five in 2.0.1, six in 2.1 with `OEMRootCertificate` | `certificates.list_all` |
+| `delete_certificate` (name also used by OCPP 1.6) | DeleteCertificate with the hash data of one of the two [reported certificates](#certificates-in-ocpp-201-and-21) | `certificates.delete`, `certificates.delete_failed` |
 | `report_customer` | CustomerInformation with `report` `true`, `clear` `false`, the token in `OCPP_ID_TOKEN` as `idToken`, and no `customerIdentifier` or `customerCertificate` | `customer_data.reported`, `customer_data.nothing_to_report`, `customer_data.refused` |
 | `clear_and_report_customer` | CustomerInformation with `report` `true`, `clear` `true`, the token in `OCPP_ID_TOKEN` as `idToken`, and no `customerIdentifier` or `customerCertificate` | `customer_data.cleared_and_reported`, `customer_data.nothing_to_clear` |
 | `clear_customer` | CustomerInformation with `report` `false`, `clear` `true`, the token in `OCPP_ID_TOKEN` as `idToken`, and no `customerIdentifier` or `customerCertificate` | `customer_data.cleared_silently` |
 | `clear_and_report_customer_id` | CustomerInformation with `report` `true`, `clear` `true`, `customerIdentifier` `OTS-CUSTOMER-0001`, and no `idToken` or `customerCertificate` | `customer_data.by_identifier` |
-| `clear_and_report_customer_certificate` | CustomerInformation with `report` `true`, `clear` `true`, the [invented certificate](#customer-data-in-ocpp-201) as `customerCertificate`, and no `idToken` or `customerIdentifier` | `customer_data.by_certificate` |
+| `clear_and_report_customer_certificate` | CustomerInformation with `report` `true`, `clear` `true`, the [invented certificate](#customer-data-in-ocpp-201-and-21) as `customerCertificate`, and no `idToken` or `customerIdentifier` | `customer_data.by_certificate` |
 | `send_local_list_full` (name also used by OCPP 1.6) | SendLocalList with `updateType` `Full` whose list holds the token in `OCPP_ID_TOKEN` with `idTokenInfo` `status` `Accepted` | `authorization.local_list_full` |
 | `send_local_list_differential` (name also used by OCPP 1.6) | SendLocalList with `updateType` `Differential` that adds or changes the token in `OCPP_ID_TOKEN`, with `status` `Accepted` | `authorization.local_list_update` |
 | `send_local_list_remove` | SendLocalList with `updateType` `Differential` that names the token in `OCPP_ID_TOKEN` with no `idTokenInfo` | `authorization.local_list_remove` |
@@ -260,7 +262,7 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `reserve_now_connector_type` | ReserveNow for the token in `OCPP_ID_TOKEN` with a `connectorType` and no `evseId` | `reservation.connector_type` |
 | `reserve_now_parent` (name also used by OCPP 1.6) | ReserveNow with `evseId` set to `OCPP_EVSE_ID`, the token in `OCPP_ID_TOKEN` and the `groupIdToken` that `id_tokens.valid` and `id_tokens.sibling` share | `reservation.used_by_group` |
 | `cancel_reservation` (name also used by OCPP 1.6) | CancelReservation with `reservationId` set to `OCPP_RESERVATION_ID` | `reservation.cancelled` |
-| `set_default_profile` (name also used by OCPP 1.6) | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxDefaultProfile` ([charging profiles](#charging-profiles-in-ocpp-201)) | `smart_charging.default_profile`, `smart_charging.cleared_by_id`, `smart_charging.station_maximum`, `smart_charging.profile_replaced` |
+| `set_default_profile` (name also used by OCPP 1.6) | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxDefaultProfile` ([charging profiles](#charging-profiles-in-ocpp-201-and-21)) | `smart_charging.default_profile`, `smart_charging.cleared_by_id`, `smart_charging.station_maximum`, `smart_charging.profile_replaced` |
 | `replace_default_profile` | SetChargingProfile with `evseId` set to `OCPP_EVSE_ID` and a `TxDefaultProfile` whose `id` is `OCPP_CHARGING_PROFILE_ID`, which is always set | `smart_charging.profile_replaced` |
 | `set_default_profile_all` | SetChargingProfile with `evseId` 0 and a `TxDefaultProfile` | `smart_charging.default_profile_all` |
 | `set_station_max_profile` | SetChargingProfile with `evseId` 0 and a `ChargingStationMaxProfile` whose `chargingProfileKind` is `Absolute` or `Recurring` | `smart_charging.station_maximum` |
@@ -273,7 +275,7 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `get_charging_profiles_evse_level` | GetChargingProfiles with `evseId` set to `OCPP_EVSE_ID` whose `chargingProfile` names `chargingProfilePurpose` `TxDefaultProfile` and a `stackLevel`, and no `chargingProfileId` or `chargingLimitSource` | `smart_charging.profiles_of_evse_level` |
 | `get_charging_profiles_by_id` | GetChargingProfiles with no `evseId` whose `chargingProfile` names at least one `chargingProfileId` and no `stackLevel`, `chargingProfilePurpose` or `chargingLimitSource` (K09.FR.03). Any number will do: the station reports a profile under the first one | `smart_charging.profiles_by_id` |
 | `get_charging_profiles_by_source` | GetChargingProfiles whose `chargingLimitSource` names `EMS`, with no `chargingProfileId`, `stackLevel` or `chargingProfilePurpose`, and no `evseId` | `smart_charging.profiles_by_source`, `smart_charging.external_limit_reported` |
-| `request_start_with_profile` | RequestStartTransaction with `evseId` set to `OCPP_EVSE_ID`, a token your CSMS accepts and a `chargingProfile` of purpose `TxProfile` with no `transactionId` ([charging profiles](#charging-profiles-in-ocpp-201)) | `smart_charging.start_with_profile` |
+| `request_start_with_profile` | RequestStartTransaction with `evseId` set to `OCPP_EVSE_ID`, a token your CSMS accepts and a `chargingProfile` of purpose `TxProfile` with no `transactionId` ([charging profiles](#charging-profiles-in-ocpp-201-and-21)) | `smart_charging.start_with_profile` |
 | `get_composite_schedule_station` | GetCompositeSchedule with `evseId` 0 | `smart_charging.composite_schedule_station` |
 | `get_monitoring_report_all` | GetMonitoringReport with a `requestId` and neither `monitoringCriteria` nor `componentVariable` | `monitoring.report_all` |
 | `get_monitoring_report_criteria` | GetMonitoringReport whose `monitoringCriteria` holds `ThresholdMonitoring`, `DeltaMonitoring` and `PeriodicMonitoring`, with no `componentVariable` | `monitoring.report_by_criteria` |
@@ -286,7 +288,7 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `set_variable_monitoring_periodic` | SetVariableMonitoring with one entry: a monitor of `type` `Periodic` and `severity` 8 on the variable `Power` of `ChargingStation`, with an interval in seconds as `value` and no `id` | `monitoring.periodic` |
 | `set_monitoring_level` | SetMonitoringLevel with a `severity` from 0 to 9 | `monitoring.level`, `monitoring.level_refused` |
 | `clear_variable_monitoring` | ClearVariableMonitoring whose `id` holds `OCPP_MONITOR_ID` and nothing else | `monitoring.clear_refused`, `monitoring.clear_error` |
-| `set_display_message` | SetDisplayMessage with a message of `priority` `NormalCycle` and a `content` of your choice, with no `state` and no `transactionId`. Its `id` is `OCPP_DISPLAY_MESSAGE_ID`, or a new one when that is empty ([display messages](#display-messages-in-ocpp-201)) | `display.message_set`, `display.message_replaced`, `display.message_refused`, `display.list_all`, `display.list_by_id`, `display.list_by_priority`, `display.message_cleared` |
+| `set_display_message` | SetDisplayMessage with a message of `priority` `NormalCycle` and a `content` of your choice, with no `state` and no `transactionId`. Its `id` is `OCPP_DISPLAY_MESSAGE_ID`, or a new one when that is empty ([display messages](#display-messages-in-ocpp-201-and-21)) | `display.message_set`, `display.message_replaced`, `display.message_refused`, `display.list_all`, `display.list_by_id`, `display.list_by_priority`, `display.message_cleared` |
 | `set_display_message_state` | SetDisplayMessage as above, with `state` `Idle` and no `transactionId` | `display.message_for_state`, `display.list_by_state`, `display.message_refused` |
 | `set_display_message_transaction` | SetDisplayMessage as above, with no `state` and the `transactionId` `OCPP_TRANSACTION_ID` | `display.message_for_transaction`, `display.transaction_unknown` |
 | `set_display_message_scheduled` | SetDisplayMessage as for `set_display_message`, with no `state` and no `transactionId`, and with a `startDateTime` and a later `endDateTime`, both in the future | `display.message_scheduled` |
@@ -296,17 +298,17 @@ OCPP 2.0.1 only (no OCPP 2.1 scenario uses these yet):
 | `get_display_messages_by_priority` | GetDisplayMessages with `priority` `NormalCycle` and no `id` or `state` | `display.list_by_priority` |
 | `get_display_messages_by_state` | GetDisplayMessages with `state` `Idle` and no `id` or `priority` | `display.list_by_state` |
 | `clear_display_message` | ClearDisplayMessage with `id` `OCPP_DISPLAY_MESSAGE_ID` | `display.message_cleared`, `display.clear_unknown` |
-| `cost_updated` | CostUpdated with the `transactionId` `OCPP_TRANSACTION_ID` and a `totalCost` of your choice ([running cost](#running-cost-in-ocpp-201)) | `cost.running_total` |
+| `cost_updated` | CostUpdated with the `transactionId` `OCPP_TRANSACTION_ID` and a `totalCost` of your choice ([running cost](#running-cost-in-ocpp-201-and-21)) | `cost.running_total` |
 
 In the two network profile scenarios the station only pretends to store the profile. Your CSMS may still record it for this station, so use a test station, a spare configuration slot and a URL whose host is under `.invalid`.
 
-Some hook names are used for OCPP 1.6 and for OCPP 2.0.1, `clear_cache` among them, and your CSMS may need a different command for each. `get_security_log`, `trigger_meter_values`, `trigger_firmware_status`, `update_firmware`, `install_manufacturer_root` and `delete_certificate` were OCPP 1.6 names that 2.0.1 scenarios did not use before. Now they do, so a profile that sets them for 1.6 also runs the 2.0.1 scenarios that need them. The suite does not tell a hook which version it runs. If one profile serves both versions, the command has to find the version out itself, for example by asking your CSMS about the station. Otherwise keep one profile for each version. The `update_firmware` command differs in more than the message name. For 1.6 it sends a location and a retrieve date. For 2.0.1 it must send an UpdateFirmware with a `requestId` and a `firmware` object that holds `location`, `retrieveDateTime`, `signingCertificate` and `signature`. `install_manufacturer_root` sends a type and a certificate in both versions. `delete_certificate` differs in the data: the station reports another hash algorithm and other hashes in each version, so a hook that writes the hash data itself needs a profile per version.
+Some hook names are used for OCPP 1.6 and for OCPP 2.0.1 and 2.1, `clear_cache` among them, and your CSMS may need a different command for each. `get_security_log`, `trigger_meter_values`, `trigger_firmware_status`, `update_firmware`, `install_manufacturer_root` and `delete_certificate` were OCPP 1.6 names that 2.0.1 and 2.1 scenarios did not use before. Now they do, so a profile that sets them for 1.6 also runs the 2.0.1 and 2.1 scenarios that need them. The suite does not tell a hook which version it runs. If one profile serves several versions, the command has to find the version out itself, for example by asking your CSMS about the station. Otherwise keep one profile for each version. The `update_firmware` command differs in more than the message name. For 1.6 it sends a location and a retrieve date. For 2.0.1 and 2.1 it must send an UpdateFirmware with a `requestId` and a `firmware` object that holds `location`, `retrieveDateTime`, `signingCertificate` and `signature`. `install_manufacturer_root` sends a type and a certificate in every version. `delete_certificate` differs in the data: the station reports another hash algorithm and other hashes in each version, so a hook that writes the hash data itself needs a profile per version.
 
-The names `send_local_list_full`, `send_local_list_differential`, `reserve_now`, `reserve_now_short`, `reserve_now_station`, `reserve_now_parent` and `cancel_reservation` are shared too: they were OCPP 1.6 names that 2.0.1 scenarios did not use before. `cancel_reservation` sends a reservation id in both versions. The 2.0.1 commands for the others differ from the 1.6 ones. A reservation carries its own `id` and an `expiryDateTime`, names an EVSE with `evseId` where 1.6 names a connector (and leaves it out where 1.6 uses connector 0), and names a group with `groupIdToken` where 1.6 has a parent id. A local list entry is an `idToken` object with a type, and its status is in `idTokenInfo`.
+The names `send_local_list_full`, `send_local_list_differential`, `reserve_now`, `reserve_now_short`, `reserve_now_station`, `reserve_now_parent` and `cancel_reservation` are shared too: they were OCPP 1.6 names that 2.0.1 and 2.1 scenarios did not use before. `cancel_reservation` sends a reservation id in both versions. The 2.0.1 commands for the others differ from the 1.6 ones. A reservation carries its own `id` and an `expiryDateTime`, names an EVSE with `evseId` where 1.6 names a connector (and leaves it out where 1.6 uses connector 0), and names a group with `groupIdToken` where 1.6 has a parent id. A local list entry is an `idToken` object with a type, and its status is in `idTokenInfo`.
 
-`set_default_profile`, `set_transaction_profile` and `clear_charging_profile` are shared as well, so a profile that sets them for 1.6 now also runs the 2.0.1 scenarios that need them. 1.6 sends SetChargingProfile with a `connectorId` and a `csChargingProfiles` object. 2.0.1 sends an `evseId` and a `chargingProfile` object whose schedules are a list and carry ids of their own. The 1.6 `set_default_profile` may name connector 0; the 2.0.1 one names the EVSE, and every EVSE has its own hook, `set_default_profile_all`. The transaction id is a number in 1.6 and a string in 2.0.1. `clear_charging_profile` has to name the profile by `chargingProfileId` in 2.0.1, set to `OCPP_CHARGING_PROFILE_ID`; the 1.6 request calls that field `id`, and the 1.6 scenario also accepts other ways to select the profile.
+`set_default_profile`, `set_transaction_profile` and `clear_charging_profile` are shared as well, so a profile that sets them for 1.6 now also runs the 2.0.1 and 2.1 scenarios that need them. 1.6 sends SetChargingProfile with a `connectorId` and a `csChargingProfiles` object. 2.0.1 sends an `evseId` and a `chargingProfile` object whose schedules are a list and carry ids of their own. The 1.6 `set_default_profile` may name connector 0; the 2.0.1 one names the EVSE, and every EVSE has its own hook, `set_default_profile_all`. The transaction id is a number in 1.6 and a string in 2.0.1. `clear_charging_profile` has to name the profile by `chargingProfileId` in 2.0.1, set to `OCPP_CHARGING_PROFILE_ID`; the 1.6 request calls that field `id`, and the 1.6 scenario also accepts other ways to select the profile.
 
-The OCPP 2.0.1 and 2.1 `reset_with_transaction` hook may send either reset type. `reset_on_idle` may too for `v201.provisioning.reset_on_idle` and its 2.1 twin, but `v201.provisioning.reset_waits_for_transaction` needs the hook to send `OnIdle`, so make it send that, and without an `evseId`, because the station restarts as a whole. The OCPP 1.6 reset hooks send the type their name says.
+The OCPP 2.0.1 and 2.1 `reset_with_transaction` hook may send either reset type. `reset_on_idle` may too for `v201.provisioning.reset_on_idle` and its 2.1 twin, but `v201.provisioning.reset_waits_for_transaction` needs the hook to send `OnIdle`, so make it send that, and without an `evseId`, because the station restarts as a whole. Neither hook means the `ImmediateAndResume` type that OCPP 2.1 adds: no scenario accepts it. The OCPP 1.6 reset hooks send the type their name says.
 
 The remote start scenarios use the token your CSMS puts in RequestStartTransaction and expect the CSMS to accept it afterwards. It does not have to be `id_tokens.valid`. `v201.remote_control.request_start_authorize` has the station send Authorize for it, and `v201.remote_control.request_start_no_plug` does so after the attempt, which a station does not do for a token of type `Central` or `NoAuthorization`, so send another type.
 
@@ -316,7 +318,7 @@ The remote start scenarios use the token your CSMS puts in RequestStartTransacti
 
 `v201.diagnostics.log_replaced` needs a CSMS that sends a second GetLog while an upload is running. It runs `get_log` twice in one scenario, a little over a second apart.
 
-### Local lists and reservations in OCPP 2.0.1
+### Local lists and reservations in OCPP 2.0.1 and 2.1
 
 A hook gets only `id_tokens.valid`, in `OCPP_ID_TOKEN`. `send_local_list_group`, `send_local_list_blocked` and `reserve_now_parent` also need another token or the group, which your command names itself. Every token in a list or a reservation is compared as written, with the type in `id_token_type`.
 
@@ -326,11 +328,12 @@ The CSMS chooses the `versionNumber`. It MUST be above 0 (D01.FR.18), and higher
 
 A reservation hook uses `OCPP_RESERVATION_ID` when it is set, and a new id when it is empty. `reservation.expired` waits 60 seconds in real time. It also fails when the clock of your CSMS is more than about 50 seconds behind that of the machine that runs the suite, because the expiry date then does not lie in the future. A failed reservation scenario can leave a reservation open on your CSMS, as in 1.6 ([reservations](#reservations-and-charging-profiles)). Leave out `reserve_now_station` or `reserve_now_connector_type` if your CSMS does not send such a reservation.
 
-### Charging profiles in OCPP 2.0.1
+### Charging profiles in OCPP 2.0.1 and 2.1
 
 The `v201.smart_charging.` scenarios cover use cases K01, K05, K08 to K13 and K15 to K17. The simulator accepts or refuses a profile as the scenario tells it and charges nothing differently, so the limits in a profile are yours to choose. Every profile a hook sends must meet these:
 
 - Each schedule has a period with `startPeriod` 0.
+- That period has a `limit`, which may be 0. The 2.1 schema leaves the field optional, but the simulated station declares no operation mode besides the default, `ChargingOnly`, and that mode needs it.
 - A profile of kind `Absolute` or `Recurring` has a `startSchedule`. A `Relative` one has none.
 - Only a `TxProfile` has a `transactionId`.
 
@@ -360,7 +363,7 @@ The `get_charging_profiles_` hooks have your CSMS ask what is installed. The sta
 
 After a profile is set or cleared, a CSMS may ask the station for its profiles with GetChargingProfiles; the station answers `NoProfiles`, and a CSMS that does not ask passes too. It may also send ClearChargingProfile before it sets a profile; the station accepts that.
 
-### Monitoring and custom reports in OCPP 2.0.1
+### Monitoring and custom reports in OCPP 2.0.1 and 2.1
 
 The `get_monitoring_report_` hooks and `get_report_custom` send what the table above says. Names are written as shown. Give a component no `instance`, give `ChargingStation` no `evse`, and give `EVSE` no `connectorId`. The variables have no `instance`. Name no other variables: the station's report is made up for these only. The suite cannot tell that a request has an entry too many.
 
@@ -383,7 +386,7 @@ The five scenarios that need `features.ev_schedules` follow use cases K15 to K17
 Your CSMS then has to:
 
 1. Answer `Accepted` or `Processing` within `default_timeout` seconds.
-2. Send SetChargingProfile within 60 seconds, before or after that answer: `evseId` `evse_id` and a `TxProfile` that names the transaction and meets the [charging profiles](#charging-profiles-in-ocpp-201) rules. It may hold up to three schedules. A profile sent before the station's message does not count.
+2. Send SetChargingProfile within 60 seconds, before or after that answer: `evseId` `evse_id` and a `TxProfile` that names the transaction and meets the [charging profiles](#charging-profiles-in-ocpp-201-and-21) rules. It may hold up to three schedules. A profile sent before the station's message does not count.
 
 The station accepts every profile, answers `NoProfiles` to GetChargingProfiles and accepts ClearChargingProfile. What it does next depends on the scenario. It takes the unit and the first limit from the first schedule of your profile. Once that profile is there, it sends a TransactionEvent `Updated` with `chargingState` `Charging` and `triggerReason` `ChargingStateChanged`; an empty answer is enough.
 
@@ -418,7 +421,7 @@ Ask for the manufacturer roots only in `get_installed_certificates`. A request f
 
 `v16.security.signed_firmware` and `v16.security.signed_firmware_bad_signature` report the download as scheduled and start it three seconds after the request. Send no install date, or one that is just as close: a station waits for a later one.
 
-### Firmware updates in OCPP 2.0.1
+### Firmware updates in OCPP 2.0.1 and 2.1
 
 The `v201.firmware.` scenarios follow the signed update of use case L01. The simulator does no cryptography: it reads no certificate, verifies no signature and downloads nothing. The certificate and the signature your CSMS sends can be made for the test, over any stand-in file. Every scenario that has the station judge the signature checks that both fields are filled in. `firmware.certificate_revoked` and `firmware.certificate_invalid` check the certificate only, because the station refuses the request before it looks at a signature. A request with neither a certificate nor a signature fails all of these scenarios, the two certificate ones included. A request with a certificate and no signature passes those two and fails the ones that judge the signature. `firmware.download_failed` and `firmware.download_scheduled` check neither.
 
@@ -428,7 +431,7 @@ A date "in the future" is compared with the clock of the machine that runs the s
 
 `firmware.waits_for_transaction` needs a CSMS that sends UpdateFirmware while a transaction is running.
 
-### Local firmware publishing in OCPP 2.0.1
+### Local firmware publishing in OCPP 2.0.1 and 2.1
 
 The hooks `publish_firmware` and `unpublish_firmware` follow use cases L03 and L04. The station plays a local controller. It downloads nothing and reads no file, so the `location` may point anywhere (the CitrineOS hooks use a name under `example.invalid`), and the `checksum` is the MD5 of any stand-in file: 32 hexadecimal characters. Your CSMS chooses both, and the `requestId`, which the station sends back in every status report. Several of these scenarios publish the same file, and `firmware.published` leaves it published, so `publish_firmware` has to send the request even if your CSMS already lists the file as published. The suite checks that `location` and `checksum` are filled in. It cannot tell that a checksum is not an MD5 value.
 
@@ -438,7 +441,7 @@ The station accepts PublishFirmware and reports how the publishing goes with Pub
 
 `firmware.unpublish_refused` runs `unpublish_firmware` twice. The station answers `DownloadOngoing` to the first request, because a charging station is fetching the file, and `NoFirmware` to the second, because the file is gone by then. It sends no status report after either, and expects an answer to a Heartbeat after each. Your CSMS has to send the second request although the first was refused.
 
-### Display messages in OCPP 2.0.1
+### Display messages in OCPP 2.0.1 and 2.1
 
 The `v201.display.` scenarios follow use cases O01 to O06. The station shows nothing: it accepts or refuses a request as the scenario tells it. Your CSMS has to answer a Heartbeat after a refusal.
 
@@ -456,11 +459,11 @@ In `display.list_none` and `display.list_no_match` the station answers `Unknown`
 
 After a message is set or cleared, a CSMS may ask the station for its messages with GetDisplayMessages. The station accepts and reports nothing, and a CSMS that does not ask passes too. During a transaction it may also send CostUpdated, which the station accepts.
 
-### Running cost in OCPP 2.0.1
+### Running cost in OCPP 2.0.1 and 2.1
 
 `v201.cost.running_total` follows use case I02. It needs `id_tokens.valid`. The station starts a transaction, reports 6000 Wh against 1000 Wh at the start, and then the hook `cost_updated` runs. Your CSMS has to send CostUpdated for that transaction, also if it has no tariff for the station. The suite does not check the amount. A CSMS may instead give the running cost in its answers to TransactionEvent (I02.FR.01). Leave the hook out for such a CSMS, and the scenario is skipped. A CSMS that sends CostUpdated by itself passes too, and then the suite cannot tell which of the two calls came from the hook.
 
-### Certificates in OCPP 2.0.1
+### Certificates in OCPP 2.0.1 and 2.1
 
 The `v201.certificates.` scenarios follow use cases M03 to M05. The simulator does no cryptography and reads no certificate. A certificate that a hook needs is yours to make; a test root made for the occasion is enough.
 
@@ -480,7 +483,7 @@ In `certificates.delete` and `certificates.delete_failed` the station answers `N
 
 The `delete_certificate` hook may name either one. All four fields of the DeleteCertificate must come from the same entry, the hash algorithm included. A CSMS that only deletes what it has stored from a report gets the report in the same scenario. A CSMS that keeps a record of deleted certificates must accept them again when the station reports them in a later run. A CSMS that deletes only certificates it installed itself will not accept these: leave the `delete_certificate` hook out for it, and the two scenarios are skipped.
 
-### Customer data in OCPP 2.0.1
+### Customer data in OCPP 2.0.1 and 2.1
 
 The `v201.customer_data.` scenarios follow use cases N09 and N10. A CustomerInformation request names its customer by exactly one of a token, a customer certificate or a customer identifier. The protocol leaves the choice to the CSMS, but the scenarios need to know which customer the hook asks about, so each hook has one:
 

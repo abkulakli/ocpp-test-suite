@@ -1,6 +1,7 @@
 id: v201.certificates.list_v2g_root
 title: The central system checks which V2G anchors the station trusts
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [M03]
 summary: The CSMS sends GetInstalledCertificateIds for the V2G root type and answers a Heartbeat after the station reports one.
 tags: [remote, security]

@@ -4,6 +4,7 @@
 id: v201.firmware.publish_checksum_invalid
 title: A firmware file to publish does not match its checksum
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [L03]
 summary: The CSMS sends PublishFirmware and answers the reports of a download whose checksum is wrong.
 tags: [remote, firmware]

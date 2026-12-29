@@ -1,6 +1,7 @@
 id: v201.remote_control.trigger_transaction_event_all
 title: A transaction report asked without naming an EVSE
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [F06, F06.FR.01]
 summary: The CSMS leaves the EVSE out of a TriggerMessage for TransactionEvent and answers the event of the running session.
 tags: [remote_control, transaction]

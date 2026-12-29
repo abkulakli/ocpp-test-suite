@@ -1,6 +1,7 @@
 id: v201.monitoring.base
 title: The CSMS turns on all of the station's preconfigured monitors
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N03]
 summary: The CSMS sends SetMonitoringBase with All, the station accepts and the CSMS answers a Heartbeat.
 tags: [remote, monitoring]

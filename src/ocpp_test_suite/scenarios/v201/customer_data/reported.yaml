@@ -1,6 +1,7 @@
 id: v201.customer_data.reported
 title: The central system takes a customer report sent in two parts
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [N09, N09.FR.01, N09.FR.04]
 summary: The CSMS asks for a report about one token, without clearing, and answers both parts of it.
 tags: [remote, diagnostics]

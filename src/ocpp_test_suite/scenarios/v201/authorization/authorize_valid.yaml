@@ -1,6 +1,7 @@
 id: v201.authorization.authorize_valid
 title: Authorize accepts a token the CSMS knows
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [C01, C01.FR.07]
 summary: The CSMS replies Accepted when the station asks it to authorize the valid token of the profile.
 tags: [authorization]

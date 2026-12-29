@@ -22,16 +22,18 @@ import pytest
 import yaml
 from click.testing import CliRunner
 from fake_adapter import CsmsBehavior, FakeAdapter, _csms_call
-from test_packaged_scenarios import ONLY_IN_V201, V201_TRANSACTION_FLOWS
+from test_packaged_scenarios import PROVED_BY_2_0_1_ROWS, V201_TRANSACTION_FLOWS
+from test_packaged_scenarios_v21 import OWN_FILE_V21
 
 from ocpp_test_suite import adapters
 from ocpp_test_suite.adapters import StationSpec
 from ocpp_test_suite.cli import main
 from ocpp_test_suite.executor import Timing, run_scenario
 from ocpp_test_suite.loader import load_scenarios
-from ocpp_test_suite.model import Await, Sleep
+from ocpp_test_suite.model import Await, SetReply, Sleep
 from ocpp_test_suite.profile import Profile
 from ocpp_test_suite.runner import packaged_root
+from ocpp_test_suite.schemas import known_actions, validate
 
 FAST = Timing(poll_interval=0.01, grace=0.3, boot_interval_bounds=(0.0, 0.05))
 VALID = "VALID-TOKEN-1"
@@ -658,11 +660,19 @@ async def test_a_transaction_flow_accepts_an_empty_answer_to_an_event_without_a_
     assert empty and all(empty)
 
 
-# OCPP 2.1 keeps these rules, so each 2.0.1 row has a 2.1 twin: the same CSMS fault, the v21 id.
+# OCPP 2.1 keeps these rules, so each of these 2.0.1 rows has a 2.1 twin: the same CSMS fault, the
+# v21 id. The scenarios in PROVED_BY_2_0_1_ROWS have no twin: most are the very same file under
+# both versions, so the 2.0.1 row proves it can go red, and the run of every 2.1 scenario against
+# the correct CSMS below proves it passes. A 2.0.1 row carries over except for what the 2.1 schemas
+# allow more widely (free strings such as idToken.type, longer texts, more enum values), which 2.1
+# intends. The required fields the 2.1 schemas drop are in DROPPED_IN_2_1 of
+# test_packaged_scenarios_v21.py, with where each one is covered.
+# A scenario with a file of its own in v21/ is another file, so its 2.1 rows are written out (see
+# the hook rows).
 WIRE_CASES += [
     ("2.1", scenario_id.replace("v201.", "v21.", 1), csms, expected)
     for ocpp, scenario_id, csms, expected in WIRE_CASES
-    if ocpp == "2.0.1" and scenario_id not in ONLY_IN_V201
+    if ocpp == "2.0.1" and scenario_id not in PROVED_BY_2_0_1_ROWS
 ]
 
 WIRE_CASES += [
@@ -798,7 +808,9 @@ WIRE_CASES += [
 def test_every_wire_scenario_with_a_row_in_2_0_1_has_the_same_row_in_2_1():
     rows = {(o, i) for o, i, _, _ in WIRE_CASES}
     assert {i for o, i in rows if o == "2.1"} == {
-        i.replace("v201.", "v21.", 1) for o, i in rows if o == "2.0.1" and i not in ONLY_IN_V201
+        i.replace("v201.", "v21.", 1)
+        for o, i in rows
+        if o == "2.0.1" and i not in PROVED_BY_2_0_1_ROWS
     }
     assert {i for o, i in rows if o == "2.1"} <= set(SCENARIOS["2.1"])
 
@@ -1378,7 +1390,7 @@ def keeps_the_token_of_the_remote_start(action, payload, reply, seen):
 INVALID_ANSWER = {"idTokenInfo": {"status": "Invalid"}}
 
 #: (scenario id, CSMS script) for the hook scenarios of OCPP 2.0.1 and 2.1.
-V201_HOOK_CASES = [
+V2X_HOOK_CASES = [
     (
         "v201.provisioning.reset_waits_for_transaction",
         call_changed("Reset", lambda p: {**p, "type": "Immediate"}),
@@ -1534,7 +1546,7 @@ def connection_data(**changes):
     )
 
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.provisioning.{name}", case)
     for name, case in (
         ("get_variables_many", first_item_only("GetVariables", "getVariableData")),
@@ -1576,7 +1588,7 @@ V201_HOOK_CASES += [
         ("network_profile_failed", no_answer_after("status", "Failed")),
     )
 ]
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (
         "v201.diagnostics.security_log",
         call_changed("GetLog", lambda p: {**p, "logType": "DiagnosticsLog"}),
@@ -1624,7 +1636,7 @@ def silent_on(action: str, when=lambda payload: True):
     return broken(action, lambda r: None, when)
 
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.remote_control.{name}", case)
     for name, case in (
         ("trigger_meter_values", trigger_changed(lambda p: without(p, "evse"))),
@@ -1647,7 +1659,7 @@ V201_HOOK_CASES += [
         ("trigger_firmware_status", silent_on("FirmwareStatusNotification")),
     )
 ]
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.availability.{name}", case)
     for name, case in (
         ("connector_cycle", availability_changed(whole_evse)),
@@ -1668,7 +1680,7 @@ V201_HOOK_CASES += [
         ("station_busy", broken("TransactionEvent", lambda r: {}, event(eventType="Ended"))),
     )
 ]
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.transactions.{name}", case)
     for name, case in (
         ("status_ongoing_queued", status_request(other_transaction)),
@@ -1729,7 +1741,7 @@ def silent_on_security_event(kind: str):
 
 PAST = "2020-01-01T00:00:00.000Z"
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.firmware.{name}", case)
     for name, case in (
         ("installed", silent_on_firmware("SignatureVerified")),
@@ -1795,7 +1807,7 @@ FIRMWARE_FIELDS = {
     "waits_for_transaction": (SIGNED_FIELDS,),
 }
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.firmware.{name}", nth_update_changed(number, **{field: ""}))
     for name, awaits in FIRMWARE_FIELDS.items()
     for number, fields in enumerate(awaits, start=1)
@@ -1840,21 +1852,21 @@ def silent_on_publish(status: str):
     return silent_on(PUBLISH_STATUS, lambda p: p["status"] == status)
 
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.firmware.{name}", silent_on_publish(status))
     for name, statuses in PUBLISH_STATUSES.items()
     for status in dict.fromkeys(statuses)
 ]
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.firmware.{name}", call_changed("PublishFirmware", lambda p, f=field: {**p, f: ""}))
     for name in PUBLISH_STATUSES
     for field in ("location", "checksum")
 ]
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.firmware.{name}", no_answer_after("status", "Accepted"))
     for name in PUBLISH_STATUSES
 ]
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.firmware.{name}", case)
     for name, case in (
         ("unpublished", call_changed("UnpublishFirmware", lambda p: {"checksum": ""})),
@@ -2123,7 +2135,7 @@ DELETE_FAULTS = (
     listed(CSMS_ROOT),
 )
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.certificates.{name}", case)
     for name, cases in (
         ("install_csms_root", (
@@ -2187,7 +2199,7 @@ def wrong_reference():
     )
 
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.customer_data.{name}", case)
     for name, cases in (
         ("reported", (
@@ -2282,7 +2294,7 @@ def own_call(action: str, hook: str, version: str = "v201") -> dict:
     return _csms_call(version, command, None)[1]
 
 
-V201_OWN_CALLS = [
+V2X_OWN_CALLS = [
     (f"v201.provisioning.{name}", action, hook)
     for name, action, hook in (
         ("get_variables_many", "GetVariables", "get_variables_many"),
@@ -2297,7 +2309,7 @@ V201_OWN_CALLS = [
         ("network_profile_failed", "SetNetworkProfile", "set_network_profile"),
     )
 ] + [("v201.diagnostics.security_log", "GetLog", "get_security_log")]
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     (f"v201.{name}", action, hook)
     for name, action, hook in (
         ("remote_control.trigger_meter_values", "TriggerMessage", "trigger_meter_values"),
@@ -2327,7 +2339,7 @@ V201_OWN_CALLS += [
 ]
 
 
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     (f"v201.firmware.{name}", "UpdateFirmware", hook)
     for name, hook in (
         ("installed", "update_firmware"),
@@ -2346,7 +2358,7 @@ V201_OWN_CALLS += [
 ]
 
 
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     (f"v201.firmware.{name}", action, hook)
     for name, action, hook in (
         ("published", "PublishFirmware", "publish_firmware"),
@@ -2359,7 +2371,7 @@ V201_OWN_CALLS += [
 ]
 
 
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     ("v201.certificates.install_csms_root", "InstallCertificate", "install_csms_root"),
     (
         "v201.certificates.install_manufacturer_root",
@@ -2402,11 +2414,20 @@ V201_OWN_CALLS += [
 ]
 
 
-@pytest.mark.parametrize(("scenario_id", "action", "hook"), V201_OWN_CALLS)
-async def test_a_call_the_csms_makes_at_connect_does_not_count_for_a_2_0_1_hook(
+@pytest.mark.parametrize(
+    ("scenario_id", "action", "hook"),
+    V2X_OWN_CALLS
+    + [
+        (i.replace("v201.", "v21.", 1), action, hook)
+        for i, action, hook in V2X_OWN_CALLS
+        if i.replace("v201.", "v21.", 1) in OWN_FILE_V21
+    ],
+)
+async def test_a_call_the_csms_makes_at_connect_does_not_count_for_a_2_x_hook(
     scenario_id, action, hook
 ):
-    scenario = shrunk(SCENARIOS["2.0.1"][scenario_id])
+    ocpp = "2.1" if scenario_id.startswith("v21.") else "2.0.1"
+    scenario = shrunk(SCENARIOS[ocpp][scenario_id])
     payload = own_call(action, hook)
 
     async def calls_at_connect(station):
@@ -2416,7 +2437,7 @@ async def test_a_call_the_csms_makes_at_connect_does_not_count_for_a_2_0_1_hook(
     hooks = {s.hook: "true" for s in scenario.steps if type(s).__name__ == "Trigger"}
     assert hook in hooks
     result = await run_scenario(
-        scenario, adapter, spec("2.0.1"), profile(**hooks), False, timing=FAST
+        scenario, adapter, spec(ocpp), profile(**hooks), False, timing=FAST
     )
     assert adapter.calls(action, "from_csms") == 1
     assert result.status == "fail", result.reason
@@ -2551,7 +2572,7 @@ def foreign_group(info):
     return {**info, "groupIdToken": {"idToken": "OTHER-GROUP", "type": "Central"}}
 
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.authorization.local_list_{name}", case)
     for name, cases in (
         ("full", (
@@ -2596,7 +2617,7 @@ V201_HOOK_CASES += [
 ]
 
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.reservation.{name}", case)
     for name, cases in (
         ("used", (
@@ -2643,7 +2664,7 @@ V201_HOOK_CASES += [
 ]
 
 
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     (f"v201.authorization.local_list_{name}", "SendLocalList", f"send_local_list_{hook}")
     for name, hook in (
         ("full", "full"), ("update", "differential"), ("remove", "remove"), ("emptied", "empty"),
@@ -2751,7 +2772,7 @@ def wrong_default_profile():
     )
 
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.smart_charging.{name}", case)
     for name, cases in (
         ("default_profile", (*wrong_default_profile(), on_evse(2), on_evse(0))),
@@ -2798,7 +2819,7 @@ V201_HOOK_CASES += [
 ]
 
 
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     (f"v201.smart_charging.{name}", "SetChargingProfile", hook)
     for name, hook in (
         ("default_profile", "set_default_profile"),
@@ -2833,7 +2854,7 @@ def wrong_criteria():
     )
 
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.smart_charging.{name}", case)
     for name, cases in (
         ("cleared_by_id", (
@@ -2855,7 +2876,7 @@ V201_HOOK_CASES += [
 ]
 
 
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     ("v201.smart_charging.cleared_by_id", "SetChargingProfile", "set_default_profile"),
     (
         "v201.smart_charging.cleared_by_criteria",
@@ -2906,7 +2927,7 @@ def start_profile(change):
     return call_changed("RequestStartTransaction", apply)
 
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.smart_charging.{name}", case)
     for name, cases in (
         ("profiles_of_station", (
@@ -2973,7 +2994,7 @@ V201_HOOK_CASES += [
 ]
 
 
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     (f"v201.smart_charging.{name}", action, hook)
     for name, action, hook in (
         ("profiles_of_station", "GetChargingProfiles", "get_charging_profiles_station"),
@@ -2988,7 +3009,7 @@ V201_OWN_CALLS += [
 ]
 
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     ("v201.smart_charging.external_limit_reported", case)
     for case in (
         broken("NotifyChargingLimit", lambda r: None),
@@ -3003,7 +3024,7 @@ V201_HOOK_CASES += [
 ]
 
 
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     (
         "v201.smart_charging.external_limit_reported",
         "GetChargingProfiles",
@@ -3012,7 +3033,7 @@ V201_OWN_CALLS += [
 ]
 
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.smart_charging.{name}", case)
     for name, cases in (
         ("csms_renegotiates", (
@@ -3183,7 +3204,7 @@ def refuses_the_part(action: str, number: int):
 _POWER = {"component": {"name": "ChargingStation"}, "variable": {"name": "Power"}}
 _CRITERIA = ["ThresholdMonitoring", "DeltaMonitoring", "PeriodicMonitoring"]
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.{name}", case)
     for name, cases in (
         ("monitoring.report_all", (
@@ -3234,7 +3255,7 @@ V201_HOOK_CASES += [
 ]
 
 
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     (f"v201.{name}", action, hook)
     for name, action, hook in (
         ("monitoring.report_all", "GetMonitoringReport", "get_monitoring_report_all"),
@@ -3276,7 +3297,7 @@ def monitor_changed(index: int, **changes):
 
 _EVSE_1 = {"name": "EVSE", "evse": {"id": 1}}
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.monitoring.{name}", case)
     for name, cases in (
         ("base", (
@@ -3323,7 +3344,7 @@ V201_HOOK_CASES += [
 ]
 
 
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     (f"v201.monitoring.{name}", action, hook)
     for name, action, hook in (
         ("base", "SetMonitoringBase", "set_monitoring_base"),
@@ -3351,7 +3372,7 @@ def rejects_the_boot_after_an_alert(action, payload, reply, seen):
     return reply
 
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     ("v201.monitoring.periodic", case)
     for case in (
         monitor_changed(0, type="PeriodicClockAligned"),
@@ -3366,7 +3387,7 @@ V201_HOOK_CASES += [
 ]
 
 
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     (
         "v201.monitoring.periodic",
         "SetVariableMonitoring",
@@ -3438,7 +3459,33 @@ def test_a_monitoring_report_part_names_a_component_and_variable_once(name):
         assert len(named) == len(set(named)), named
 
 
-@pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES + V201_HOOK_CASES)
+# The files of v21/: the monitoring reports keep every fault of their 2.0.1 twins. 2.1 ignores
+# ocppVersion, and the list of every certificate type is one type longer.
+V2X_HOOK_CASES += [
+    (scenario_id.replace("v201.", "v21.", 1), case)
+    for scenario_id, case in V2X_HOOK_CASES
+    if scenario_id.startswith("v201.monitoring.report_")
+]
+FIVE_TYPES = (V2G_ROOT, MO_ROOT, CSMS_ROOT, V2G_CHAIN, MANUFACTURER_ROOT)
+V2X_HOOK_CASES += [
+    (f"v21.{name}", case)
+    for name, case in (
+        ("provisioning.network_profile", connection_data(ocppTransport="SOAP")),
+        ("provisioning.network_profile", no_answer_after("status", "Accepted")),
+        ("provisioning.network_profile_failed", connection_data(ocppTransport="SOAP")),
+        ("provisioning.network_profile_failed", no_answer_after("status", "Failed")),
+        ("certificates.list_all", listed(CSMS_ROOT)),
+        ("certificates.list_all", listed(*FIVE_TYPES)),
+        ("certificates.list_all", no_answer_after("status", "Accepted")),
+    )
+]
+
+
+def test_every_v21_file_has_its_own_broken_csms_rows():
+    assert set(OWN_FILE_V21) <= {scenario_id for scenario_id, _ in V2X_HOOK_CASES}
+
+
+@pytest.mark.parametrize(("scenario_id", "csms"), HOOK_CASES + V2X_HOOK_CASES)
 async def test_a_hook_scenario_goes_red_on_the_csms_it_is_about(scenario_id, csms, tmp_path):
     version = scenario_id.split(".")[0]
     ocpp = next(o for o, folder in VERSION_DIR.items() if folder == version)
@@ -3509,7 +3556,7 @@ _NOT_SCHEDULED = (
     _SET_HEARTBEAT,
 )
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.display.{name}", case)
     for name, cases in (
         ("message_set", (
@@ -3553,7 +3600,7 @@ V201_HOOK_CASES += [
 ]
 
 
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     (f"v201.display.{name}", "SetDisplayMessage", hook)
     for name, hook in (
         ("message_set", "set_display_message"),
@@ -3584,7 +3631,7 @@ def refuses_the_message_part(number: int):
 
 _GET_HEARTBEAT = heartbeat_lost_after("GetDisplayMessages")
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     (f"v201.display.{name}", case)
     for name, cases in (
         ("list_all", (
@@ -3643,7 +3690,7 @@ V201_HOOK_CASES += [
 ]
 
 
-V201_OWN_CALLS += [
+V2X_OWN_CALLS += [
     (f"v201.display.{name}", action, hook)
     for name, action, hook in (
         ("list_all", "SetDisplayMessage", "set_display_message"),
@@ -3689,7 +3736,7 @@ def of_event(kind: str):
     return lambda payload: payload["eventType"] == kind
 
 
-V201_HOOK_CASES += [
+V2X_HOOK_CASES += [
     ("v201.cost.running_total", case)
     for case in (
         request_changed("CostUpdated", transactionId="other"),
@@ -3699,7 +3746,7 @@ V201_HOOK_CASES += [
     )
 ]
 
-V201_OWN_CALLS += [("v201.cost.running_total", "CostUpdated", "cost_updated")]
+V2X_OWN_CALLS += [("v201.cost.running_total", "CostUpdated", "cost_updated")]
 
 
 def without_total_cost(reply):
@@ -4089,6 +4136,12 @@ NOT_REACHED_BY_THE_MUTATION = {
     "v201.firmware.unpublished",
     "v201.firmware.unpublish_refused",
 }
+# The 2.1 runs of the firmware files are the same files.
+NOT_REACHED_BY_THE_MUTATION |= {
+    scenario_id.replace("v201.", "v21.", 1)
+    for scenario_id in NOT_REACHED_BY_THE_MUTATION
+    if scenario_id.startswith("v201.firmware.")
+}
 
 
 def awaits_with_a_match(ocpp: str) -> list[str]:
@@ -4459,4 +4512,130 @@ async def test_a_refused_certificate_needs_no_signature_from_the_csms(name, tmp_
     adapter = FakeAdapter(update_changed(signature=""), queue_dir=tmp_path)
     prof = profile(**fake_hooks(scenario, "v201", tmp_path))
     result = await run_scenario(scenario, adapter, spec("2.0.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason
+
+
+# -- OCPP 2.1 --------------------------------------------------------------------------
+
+
+def frame_problems(adapter: FakeAdapter) -> tuple[int, list]:
+    """How many of the station's frames were checked against the 2.1 schemas, and what failed."""
+    known = known_actions("2.1")
+    checked, problems, asked = 0, [], {}
+    for station in adapter.stations.values():
+        for direction, text in station.emitted:
+            try:
+                frame = json.loads(text)
+                kind, call_id = frame[0], frame[1]
+            except (ValueError, IndexError):
+                continue  # a deliberately broken frame
+            if direction == "from_csms" and kind == 2:
+                asked[call_id] = frame[2]
+            elif direction == "to_csms" and kind == 2 and frame[2] in known:
+                checked += 1
+                problems += validate("2.1", frame[2], "request", frame[3])
+            elif direction == "to_csms" and kind == 3 and call_id in asked:
+                checked += 1
+                problems += validate("2.1", asked[call_id], "response", frame[2])
+    return checked, problems
+
+
+@pytest.mark.parametrize("scenario_id", sorted(SCENARIOS["2.1"]))
+async def test_a_2_1_scenario_passes_on_the_correct_csms_and_sends_2_1_messages(
+    scenario_id, tmp_path
+):
+    scenario = SCENARIOS["2.1"][scenario_id]
+    adapter = FakeAdapter(CsmsBehavior(), queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v21", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason
+    checked, problems = frame_problems(adapter)
+    assert checked and not problems, problems
+    # A reply for a call the CSMS may also leave out is not among the frames: check it as written.
+    # One with a placeholder has no value until it is sent, so its call must have been made.
+    for step in scenario.steps:
+        if not isinstance(step, SetReply) or step.reply is None:
+            continue
+        if "{{" in json.dumps(step.reply):
+            assert adapter.calls(step.action, "from_csms"), step.action
+        else:
+            assert validate("2.1", step.action, "response", step.reply) == [], step.action
+
+
+@pytest.mark.parametrize("name", ["network_profile", "network_profile_failed"])
+@pytest.mark.parametrize("version", [None, "OCPP201", "OCPP21"])
+async def test_a_2_1_csms_may_leave_out_or_choose_the_ocpp_version_of_a_network_profile(
+    name, version, tmp_path
+):
+    def rewritten(payload):
+        data = without(payload["connectionData"], "ocppVersion")
+        if version:
+            data["ocppVersion"] = version
+        return {**payload, "connectionData": data}
+
+    scenario = SCENARIOS["2.1"][f"v21.provisioning.{name}"]
+    adapter = FakeAdapter(call_changed("SetNetworkProfile", rewritten), queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v21", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason
+
+
+async def test_a_2_1_csms_may_name_all_six_certificate_types(tmp_path):
+    scenario = SCENARIOS["2.1"]["v21.certificates.list_all"]
+    csms = listed(*FIVE_TYPES, "OEMRootCertificate")
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v21", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.1"), prof, False, timing=FAST)
+    assert result.status == "pass", result.reason
+
+
+#: The scenarios that read a charging profile. The 2.1 schemas let a period go without a ``limit``,
+#: which a station in the default operation mode, ChargingOnly, needs.
+LIMIT_SCENARIOS = (
+    "cleared_by_id",
+    "csms_renegotiates",
+    "csms_renegotiates_needs",
+    "default_profile",
+    "default_profile_all",
+    "ev_renegotiates",
+    "ev_schedule",
+    "ev_schedule_over_limit",
+    "profile_refused",
+    "profile_replaced",
+    "recurring_profile",
+    "start_with_profile",
+    "station_maximum",
+    "transaction_profile",
+)
+
+
+def with_limits(value, limit):
+    """``value`` with every ``limit`` set to ``limit``, or left out when that is ``None``."""
+    if isinstance(value, dict):
+        changed = {k: with_limits(v, limit) for k, v in value.items() if k != "limit"}
+        return changed if limit is None or "limit" not in value else {**changed, "limit": limit}
+    return [with_limits(v, limit) for v in value] if isinstance(value, list) else value
+
+
+async def run_2_1_with_limits(name: str, limit, tmp_path: Path):
+    scenario = shrunk(SCENARIOS["2.1"][f"v21.smart_charging.{name}"], within=3)
+    action = "RequestStartTransaction" if name == "start_with_profile" else "SetChargingProfile"
+    csms = call_changed(action, lambda p: with_limits(p, limit))
+    adapter = FakeAdapter(csms, queue_dir=tmp_path)
+    prof = profile(**fake_hooks(scenario, "v21", tmp_path))
+    result = await run_scenario(scenario, adapter, spec("2.1"), prof, False, timing=FAST)
+    assert adapter.calls(action, "from_csms"), "the CSMS never sent a profile"
+    return result
+
+
+@pytest.mark.parametrize("name", LIMIT_SCENARIOS)
+async def test_a_2_1_profile_without_a_limit_fails(name, tmp_path):
+    result = await run_2_1_with_limits(name, None, tmp_path)
+    assert result.status == "fail", result.reason
+    assert "did not call" not in result.reason, result.reason
+
+
+@pytest.mark.parametrize("name", LIMIT_SCENARIOS)
+async def test_a_2_1_profile_with_a_limit_of_0_passes(name, tmp_path):
+    result = await run_2_1_with_limits(name, 0, tmp_path)
     assert result.status == "pass", result.reason

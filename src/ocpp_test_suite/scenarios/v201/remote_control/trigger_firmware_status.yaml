@@ -1,6 +1,7 @@
 id: v201.remote_control.trigger_firmware_status
 title: The firmware state asked for while no update runs
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [F06, F06.FR.01]
 summary: The CSMS sends TriggerMessage for FirmwareStatusNotification and answers the Idle report about its firmware state.
 tags: [remote_control, diagnostics]

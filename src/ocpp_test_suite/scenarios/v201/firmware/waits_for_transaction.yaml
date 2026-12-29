@@ -5,6 +5,7 @@
 id: v201.firmware.waits_for_transaction
 title: A firmware update that waits for the running transaction
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [L01, L01.FR.11, A04, A04.FR.03]
 summary: The CSMS sends a signed UpdateFirmware during a transaction, keeps serving that transaction while the update waits and answers the reports of the installation.
 tags: [remote, firmware, transaction]

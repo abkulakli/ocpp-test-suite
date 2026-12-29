@@ -3,6 +3,7 @@
 id: v201.firmware.verification_failed
 title: A firmware image fails verification during installation
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [L01, L01.FR.11]
 summary: The CSMS sends a signed UpdateFirmware and answers the reports up to InstallVerificationFailed.
 tags: [remote, firmware]

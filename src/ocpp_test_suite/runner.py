@@ -16,7 +16,7 @@ from pathlib import Path
 
 from ocpp_test_suite.adapters import Adapter, QuotaExceeded, SetupError, StationSpec
 from ocpp_test_suite.executor import ScenarioResult, Timing, run_scenario
-from ocpp_test_suite.loader import VERSION_DIRS, ScenarioFileError, load_scenarios
+from ocpp_test_suite.loader import VERSION_DIRS, duplicate_id_error, load_scenarios
 from ocpp_test_suite.model import Scenario
 from ocpp_test_suite.profile import Profile
 
@@ -63,11 +63,7 @@ def collect_scenarios(
     for root in roots:
         for scenario in load_scenarios(root, version):
             if scenario.id in merged:
-                raise ScenarioFileError(
-                    scenario.source,
-                    f"duplicate scenario id {scenario.id!r}, also defined in "
-                    f"{merged[scenario.id].source}",
-                )
+                raise duplicate_id_error(scenario, merged[scenario.id])
             merged[scenario.id] = scenario
     substrings = tuple(select)
     wanted_tags = frozenset(tags)

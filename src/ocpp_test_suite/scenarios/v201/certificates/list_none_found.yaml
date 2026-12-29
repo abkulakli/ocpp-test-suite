@@ -1,6 +1,7 @@
 id: v201.certificates.list_none_found
 title: The station has no certificate of the asked type
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [M03]
 summary: After the station answers GetInstalledCertificateIds with NotFound, the CSMS still answers a Heartbeat.
 tags: [remote, security]

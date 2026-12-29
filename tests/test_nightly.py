@@ -19,7 +19,6 @@ from pathlib import Path
 import pytest
 import yaml
 from test_distribution import BANNED
-from test_packaged_scenarios import V201_ONLY_HOOKS
 
 from ocpp_test_suite.model import Trigger
 from ocpp_test_suite.profile import FEATURES, load_profile
@@ -146,19 +145,16 @@ def test_the_seed_refuses_a_valid_token_it_already_uses_for_another_role(tmp_pat
     assert f"seed.sh: {token} is already the" in done.stderr
 
 
-def test_the_two_citrineos_profiles_differ_in_hook_prefix_station_serial_and_features():
+def test_the_two_citrineos_profiles_differ_in_hook_prefix_and_station_serial():
     one = load_profile(NIGHTLY / "profiles" / "citrineos.yaml")
     two = load_profile(NIGHTLY / "profiles" / "citrineos-21.yaml")
-    # 2.1 names no token the 2.0.1 profile does not have with the same value.
-    assert two.id_tokens.items() <= one.id_tokens.items()
-    assert {"valid", "invalid"} <= set(two.id_tokens)
-    assert one.id_token_type == two.id_token_type
     assert one.station["serial"] != two.station["serial"], "CitrineOS keeps one record per id"
-    # No 2.1 scenario requires an optional feature.
-    assert one.features and two.features == ()
-    # Hooks no 2.1 scenario uses are in the 2.0.1 profile alone.
-    shared = {k: v for k, v in one.hooks.items() if k not in V201_ONLY_HOOKS}
-    assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in two.hooks.items()} == shared
+    assert {**one.station, "serial": None} == {**two.station, "serial": None}
+    # The 2.1 scenarios are the 2.0.1 ones, so they need the same tokens, EVSEs and features.
+    for field in ("id_tokens", "id_token_type", "connector_id", "evse_id", "second_evse_id"):
+        assert getattr(one, field) == getattr(two, field), field
+    assert two.features == one.features == FEATURES
+    assert {k: v.removeprefix("CITRINEOS_OCPP=2.1 ") for k, v in two.hooks.items()} == one.hooks
 
 
 def test_the_citrineos_profile_turns_on_every_optional_feature():
@@ -1314,6 +1310,7 @@ def test_known_deviations_entries_have_the_documented_shape():
         ("v201.rpc.malformed_frame", "CitrineOS 2.1.0"),
         ("v201.smart_charging.csms_renegotiates_needs", "CitrineOS 2.1.0"),
         ("v21.rpc.malformed_frame", "CitrineOS 2.1.0"),
+        ("v21.smart_charging.csms_renegotiates_needs", "CitrineOS 2.1.0"),
     ]
     known = {s.id for ocpp in ("1.6", "2.0.1", "2.1") for s in collect_scenarios(ocpp)}
     for entry in entries:
@@ -1335,7 +1332,7 @@ def test_the_results_page_records_every_scenario_and_matches_the_deviations_file
         for scenario in collect_scenarios(ocpp):
             assert f"`{scenario.id}`" in text, scenario.id
     results = [ln for ln in text.splitlines() if ln.startswith("| `v")]
-    assert len(results) == 345
+    assert len(results) == 528
     outcomes = {}
     for line in results:
         cells = [c.strip() for c in line.strip("|").split("|")]

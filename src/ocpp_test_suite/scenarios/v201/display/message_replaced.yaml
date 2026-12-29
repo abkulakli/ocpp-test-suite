@@ -1,6 +1,7 @@
 id: v201.display.message_replaced
 title: The CSMS replaces a message under its id
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [O06]
 summary: The CSMS sends SetDisplayMessage and then a second one with the same id, and answers a Heartbeat.
 tags: [remote, display]

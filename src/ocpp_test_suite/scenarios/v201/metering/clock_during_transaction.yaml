@@ -3,6 +3,7 @@
 id: v201.metering.clock_during_transaction
 title: Clock-aligned readings arrive during a transaction
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [J02, J02.FR.19, E02.FR.02]
 summary: The CSMS accepts the token and answers each transaction update that carries a clock-aligned meter reading.
 tags: [metering, transactions]

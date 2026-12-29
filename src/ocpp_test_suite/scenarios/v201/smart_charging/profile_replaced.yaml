@@ -1,6 +1,7 @@
 id: v201.smart_charging.profile_replaced
 title: The CSMS overwrites a default limit it set
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [K01, K01.FR.06]
 summary: The CSMS sends a default profile for the EVSE twice, the second time under the id of the first, and answers a Heartbeat.
 tags: [remote, smart_charging]
@@ -32,6 +33,7 @@ steps:
               - startSchedule: {$empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+                    limit: {$not_empty: true}
           - chargingProfilePurpose: TxDefaultProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
             transactionId: {$empty: true}
@@ -39,6 +41,7 @@ steps:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+                    limit: {$not_empty: true}
   - capture:
       charging_profile_id: $.chargingProfile.id
   # The hook is given the id, so the second profile takes the place of the first.
@@ -57,6 +60,7 @@ steps:
               - startSchedule: {$empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+                    limit: {$not_empty: true}
           - chargingProfilePurpose: TxDefaultProfile
             chargingProfileKind: {$any_of: [Absolute, Recurring]}
             transactionId: {$empty: true}
@@ -65,4 +69,5 @@ steps:
               - startSchedule: {$not_empty: true}
                 chargingSchedulePeriod:
                   - startPeriod: 0
+                    limit: {$not_empty: true}
   - send: Heartbeat

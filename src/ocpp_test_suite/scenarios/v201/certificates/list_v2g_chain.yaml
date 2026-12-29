@@ -1,6 +1,7 @@
 id: v201.certificates.list_v2g_chain
 title: The central system reads the station's own V2G chain and its sub-CAs
 ocpp: "2.0.1"
+also: ["2.1"]
 spec_refs: [M03]
 summary: The CSMS sends GetInstalledCertificateIds for the V2G chain type and answers a Heartbeat after a report that holds a leaf with two sub-CA certificates.
 tags: [remote, security]
