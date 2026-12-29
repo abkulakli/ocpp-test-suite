@@ -196,8 +196,8 @@ def test_the_two_citrineos_profiles_differ_in_hook_prefix_and_station_serial():
 
 def test_the_citrineos_profile_turns_on_every_optional_feature():
     features = load_profile(NIGHTLY / "profiles" / "citrineos.yaml").features
-    # payment_terminal is an OCPP 2.1 feature, and CitrineOS does not serve it.
-    assert features == tuple(name for name in FEATURES if name not in _lacked("features"))
+    # payment_terminal is an OCPP 2.1 feature, so this 2.0.1 profile leaves it out.
+    assert features == tuple(name for name in FEATURES if name != "payment_terminal")
 
 
 def test_the_citrineos_rig_cannot_reach_the_outside_certificate_services():

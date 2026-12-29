@@ -1,5 +1,5 @@
 id: v21.tariff.default_set
-title: The central system can set a default tariff on the station
+title: A default tariff from the central system, used by a transaction
 ocpp: "2.1"
 spec_refs: [I07]
 summary: The CSMS sends SetDefaultTariff with an energy price for the EVSE, and accepts the token of a transaction that the station runs on that tariff.
@@ -26,6 +26,14 @@ steps:
           prices: {$not_empty: true}
   - capture:
       tariff_id: $.tariff.tariffId
+      currency: $.tariff.currency
+  - set_reply: GetTariffs
+    reply:
+      status: Accepted
+      tariffAssignments:
+        - tariffId: "{{tariff_id}}"
+          tariffKind: DefaultTariff
+          evseIds: ["{{profile.evse_id}}"]
   - capture:
       transaction_id: "{{uuid}}"
   - send: TransactionEvent
@@ -63,7 +71,7 @@ steps:
         type: "{{profile.id_token_type}}"
       costDetails:
         totalCost:
-          currency: EUR
+          currency: "{{currency}}"
           typeOfCost: NormalCost
           energy: {exclTax: 2.5, inclTax: 3.0}
           total: {exclTax: 2.5, inclTax: 3.0}

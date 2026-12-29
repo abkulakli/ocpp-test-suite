@@ -2,7 +2,7 @@ id: v21.authorization.no_credit
 title: A token of a prepaid account without credit is refused
 ocpp: "2.1"
 spec_refs: [C17.FR.02]
-summary: The CSMS answers Authorize for the token of an empty prepaid account with NoCredit and a cacheExpiryDateTime.
+summary: The CSMS answers Authorize for the token of an empty prepaid account with NoCredit and a cacheExpiryDateTime, of which only the presence is checked.
 tags: [authorization]
 requires: [id_token.no_credit]
 steps:

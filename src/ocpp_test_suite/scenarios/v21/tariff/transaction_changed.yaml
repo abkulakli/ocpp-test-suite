@@ -1,7 +1,5 @@
-# Station setup assumed: the running transaction is priced in EUR, which is the currency the
-# hook's tariff has to use.
 id: v21.tariff.transaction_changed
-title: The central system can change the tariff of a running transaction
+title: A running transaction gets another tariff from the central system
 ocpp: "2.1"
 spec_refs: [I11]
 summary: The CSMS sends ChangeTransactionTariff for the running transaction, answers the event that reports the new tariff and accepts the token that ends the transaction.
@@ -40,9 +38,10 @@ steps:
       transactionId: {$ignore_case: "{{transaction_id}}"}
       tariff:
         tariffId: {$not_empty: true}
-        currency: EUR
+        currency: {$not_empty: true}
   - capture:
       tariff_id: $.tariff.tariffId
+      currency: $.tariff.currency
   - send: TransactionEvent
     payload:
       eventType: Updated
@@ -68,7 +67,7 @@ steps:
         type: "{{profile.id_token_type}}"
       costDetails:
         totalCost:
-          currency: EUR
+          currency: "{{currency}}"
           typeOfCost: NormalCost
           energy: {exclTax: 2.5, inclTax: 3.0}
           total: {exclTax: 2.5, inclTax: 3.0}

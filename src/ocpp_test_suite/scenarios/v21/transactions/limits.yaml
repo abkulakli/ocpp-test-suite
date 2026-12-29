@@ -29,7 +29,7 @@ steps:
       seqNo: 1
       transactionInfo:
         transactionId: "{{transaction_id}}"
-        chargingState: Charging
+        chargingState: SuspendedEVSE
         transactionLimit:
           maxEnergy: 0
     expect:
@@ -55,7 +55,7 @@ steps:
       seqNo: 3
       transactionInfo:
         transactionId: "{{transaction_id}}"
-        chargingState: Charging
+        chargingState: SuspendedEVSE
         transactionLimit:
           maxTime: 0
     expect:
@@ -81,7 +81,7 @@ steps:
       seqNo: 5
       transactionInfo:
         transactionId: "{{transaction_id}}"
-        chargingState: Charging
+        chargingState: SuspendedEVSE
         transactionLimit:
           maxCost: 0
     expect:

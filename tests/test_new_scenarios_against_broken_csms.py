@@ -34,6 +34,7 @@ from ocpp_test_suite.model import Await, SetReply, Sleep
 from ocpp_test_suite.profile import Profile
 from ocpp_test_suite.runner import packaged_root
 from ocpp_test_suite.schemas import known_actions, validate
+from ocpp_test_suite.templating import render
 
 FAST = Timing(poll_interval=0.01, grace=0.3, boot_interval_bounds=(0.0, 0.05))
 VALID = "VALID-TOKEN-1"
@@ -4568,7 +4569,11 @@ async def test_a_2_1_scenario_passes_on_the_correct_csms_and_sends_2_1_messages(
     for step in scenario.steps:
         if not isinstance(step, SetReply) or step.reply is None:
             continue
-        if "{{" in json.dumps(step.reply):
+        if step.action == "GetTariffs" and "{{" in json.dumps(step.reply):
+            # The CSMS may leave this call out, so the reply is checked with sample values.
+            sample = render(step.reply, {"tariff_id": "tariff-1", "profile": {"evse_id": 1}})
+            assert validate("2.1", step.action, "response", sample) == [], step.action
+        elif "{{" in json.dumps(step.reply):
             assert adapter.calls(step.action, "from_csms"), step.action
         else:
             assert validate("2.1", step.action, "response", step.reply) == [], step.action
@@ -4796,6 +4801,7 @@ V21_CASES: list[tuple[str, object]] = [
             request("SetDefaultTariff", evseId=9),
             tariff_changed("SetDefaultTariff", tariffId=""),
             tariff_changed("SetDefaultTariff", currency=""),
+            sends("SetDefaultTariff", lambda p: {**p, "tariff": without(p["tariff"], "currency")}),
             sends("SetDefaultTariff", lambda p: {**p, "tariff": without(p["tariff"], "energy")}),
             token_invalid(eventType="Started"),
             refused("TransactionEvent", event(eventType="Ended")),
@@ -4812,13 +4818,22 @@ V21_CASES: list[tuple[str, object]] = [
         ("tariff.transaction_changed", (
             request("ChangeTransactionTariff", transactionId="another"),
             tariff_changed("ChangeTransactionTariff", tariffId=""),
-            tariff_changed("ChangeTransactionTariff", currency="USD"),
+            tariff_changed("ChangeTransactionTariff", currency=""),
+            sends(
+                "ChangeTransactionTariff",
+                lambda p: {**p, "tariff": without(p["tariff"], "currency")},
+            ),
             token_invalid(eventType="Started"),
             refused("TransactionEvent", event(triggerReason="TariffChanged")),
             token_invalid(eventType="Ended"),
         )),
         ("tariff.change_refused", (
             request("ChangeTransactionTariff", transactionId="another"),
+            tariff_changed("ChangeTransactionTariff", currency=""),
+            sends(
+                "ChangeTransactionTariff",
+                lambda p: {**p, "tariff": without(p["tariff"], "currency")},
+            ),
             heartbeat_lost_after("ChangeTransactionTariff"),
             token_invalid(eventType="Ended"),
         )),
@@ -4905,6 +4920,22 @@ def asks_for_the_tariffs_after(action: str):
     return script
 
 
+async def reads_before_it_clears(station):
+    """A CSMS that reads the tariffs before it clears them, and clears only what is there."""
+    correct = station._csms_calls
+
+    def calls(called, payload):
+        if called == "ClearTariffs":
+            correct("GetTariffs", {"evseId": 0})
+            answer = json.loads(station.emitted[-1][1])[2]
+            if answer["status"] != "Accepted":
+                return
+            payload = {**payload, "tariffIds": [answer["tariffAssignments"][0]["tariffId"]]}
+        correct(called, payload)
+
+    station._csms_calls = calls
+
+
 #: What a correct CSMS may choose instead of what the fake does by default.
 V21_ALLOWED = [
     ("provisioning.reset_and_resume", request("Reset", evseId=0)),
@@ -4915,6 +4946,27 @@ V21_ALLOWED = [
     ("tariff.default_cleared", sends("ClearTariffs", lambda p: {**p, "evseId": 0})),
     ("tariff.default_cleared", sends("ClearTariffs", lambda p: {**p, "evseId": 1})),
     ("tariff.default_cleared", asks_for_the_tariffs_after("ClearTariffs")),
+    ("tariff.default_cleared", reads_before_it_clears),
+    ("tariff.default_set", tariff_changed("SetDefaultTariff", currency="TRY")),
+    ("tariff.transaction_changed", tariff_changed("ChangeTransactionTariff", currency="TRY")),
+    ("tariff.change_refused", tariff_changed("ChangeTransactionTariff", currency="TRY")),
+    (
+        "provisioning.network_profile_by_variables",
+        sends(
+            "SetVariables",
+            lambda p: {
+                **p,
+                "setVariableData": [
+                    {
+                        **d,
+                        "component": {**d["component"], "name": d["component"]["name"].upper()},
+                        "variable": {"name": d["variable"]["name"].lower()},
+                    }
+                    for d in p["setVariableData"]
+                ],
+            },
+        ),
+    ),
     ("transactions.limits", answered("TransactionEvent", lambda r: {**r, "totalCost": 1.5})),
     (
         "transactions.limits",

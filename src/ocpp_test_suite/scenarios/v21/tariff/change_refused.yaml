@@ -38,7 +38,7 @@ steps:
       transactionId: {$ignore_case: "{{transaction_id}}"}
       tariff:
         tariffId: {$not_empty: true}
-        currency: EUR
+        currency: {$not_empty: true}
   - send: Heartbeat
   - sleep: 1100ms
   - set_reply: ChangeTransactionTariff
@@ -51,7 +51,7 @@ steps:
       transactionId: {$ignore_case: "{{transaction_id}}"}
       tariff:
         tariffId: {$not_empty: true}
-        currency: EUR
+        currency: {$not_empty: true}
   - send: Heartbeat
   - send: TransactionEvent
     payload:

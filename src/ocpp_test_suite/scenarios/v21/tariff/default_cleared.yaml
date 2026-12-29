@@ -26,6 +26,13 @@ steps:
           prices: {$not_empty: true}
   - capture:
       tariff_id: $.tariff.tariffId
+  - set_reply: GetTariffs
+    reply:
+      status: Accepted
+      tariffAssignments:
+        - tariffId: "{{tariff_id}}"
+          tariffKind: DefaultTariff
+          evseIds: ["{{profile.evse_id}}"]
   - set_reply: ClearTariffs
     reply:
       clearTariffsResult:
@@ -44,4 +51,7 @@ steps:
           - $empty: true
           - 0
           - "{{profile.evse_id}}"
+  - set_reply: GetTariffs
+    reply:
+      status: NoTariff
   - send: Heartbeat

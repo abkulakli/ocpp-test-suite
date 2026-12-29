@@ -24,7 +24,7 @@ ID_TOKEN_TYPES = (
     "NoAuthorization",
 )
 
-#: The optional parts of OCPP 2.0.1 a profile can say its CSMS implements, under ``features``.
+#: The optional parts of OCPP 2.0.1 and 2.1 a profile can say its CSMS has, under ``features``.
 FEATURES = (
     "external_limits",
     "ev_schedules",
