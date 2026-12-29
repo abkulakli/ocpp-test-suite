@@ -31,6 +31,8 @@ FEATURES = (
     "contract_tokens",
     "total_cost",
     "payment_terminal",
+    "der_control",
+    "battery_swap",
 )
 
 _DEFAULT_STATION = {"vendor": "OpenOCPPTest", "model": "VirtualCP", "serial": "OTS-0001"}

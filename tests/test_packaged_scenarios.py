@@ -770,6 +770,20 @@ V21_ONLY_HOOKS = {
     "set_variable_monitoring_stream",
     "get_periodic_event_streams",
     "set_display_message_languages",
+    "set_v2x_central_push",
+    "set_v2x_external_setpoint",
+    "set_v2x_external_limit",
+    "set_v2x_idle",
+    "set_v2x_load_balancing",
+    "set_v2x_central_schedule",
+    "set_v2x_central_frequency",
+    "set_v2x_frequency",
+    "update_dynamic_schedule",
+    "afrr_signal",
+    "set_der_control",
+    "get_der_control",
+    "clear_der_control",
+    "request_battery_swap",
     "set_profile_offline_duration",
     "set_profile_limit_at_soc",
     "set_profile_randomized_delay",
@@ -781,6 +795,8 @@ V21_ONLY_HOOKS = {
 V21_ONLY_PROFILE_KEYS = {f"hooks.{n}" for n in V21_ONLY_HOOKS} | {
     "id_token.no_credit",
     "features.payment_terminal",
+    "features.der_control",
+    "features.battery_swap",
 }
 PROFILE_KEYS_V201 = (
     {f"id_token.{name}" for name in ID_TOKENS_V201}

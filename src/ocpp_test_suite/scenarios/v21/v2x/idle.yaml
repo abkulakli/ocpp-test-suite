@@ -1,0 +1,110 @@
+id: v21.v2x.idle
+title: The CSMS asks the vehicle to rest
+ocpp: "2.1"
+spec_refs: [Q10, Q10.FR.01, K01.FR.03]
+summary: The CSMS sends a profile whose period has the operation mode Idle and no limit, discharge limit or setpoint, and answers a Heartbeat.
+tags: [remote, smart_charging, v2x, transaction]
+requires: [id_token.valid, hooks.set_v2x_idle]
+steps:
+  - include: _fragments/boot.yaml
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Occupied, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - capture:
+      transaction_id: "{{uuid}}"
+  - send: TransactionEvent
+    payload:
+      eventType: Started
+      timestamp: "{{now}}"
+      triggerReason: Authorized
+      seqNo: 0
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: Charging
+      evse:
+        id: "{{profile.evse_id}}"
+        connectorId: "{{profile.connector_id}}"
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  # A CSMS may read or drop the installed profiles by itself.
+  - set_reply: GetChargingProfiles
+    reply:
+      status: NoProfiles
+  - set_reply: ClearChargingProfile
+    reply:
+      status: Accepted
+  - set_reply: GetCompositeSchedule
+    reply:
+      status: Rejected
+  - set_reply: SetChargingProfile
+    reply:
+      status: Accepted
+  - trigger: set_v2x_idle
+  - await: SetChargingProfile
+    within: 30s
+    match:
+      $any_of:
+        - evseId: "{{profile.evse_id}}"
+          chargingProfile:
+            chargingProfilePurpose: TxProfile
+            transactionId: {$ignore_case: "{{transaction_id}}"}
+            chargingSchedule:
+              - chargingSchedulePeriod:
+                  - startPeriod: 0
+                    operationMode: Idle
+                    limit: {$empty: true}
+                    limit_L2: {$empty: true}
+                    limit_L3: {$empty: true}
+                    dischargeLimit: {$empty: true}
+                    dischargeLimit_L2: {$empty: true}
+                    dischargeLimit_L3: {$empty: true}
+                    setpoint: {$empty: true}
+                    setpoint_L2: {$empty: true}
+                    setpoint_L3: {$empty: true}
+                    setpointReactive: {$empty: true}
+                    setpointReactive_L2: {$empty: true}
+                    setpointReactive_L3: {$empty: true}
+        - evseId: {$any_of: ["{{profile.evse_id}}", 0]}
+          chargingProfile:
+            chargingProfilePurpose: TxDefaultProfile
+            transactionId: {$empty: true}
+            chargingSchedule:
+              - chargingSchedulePeriod:
+                  - startPeriod: 0
+                    operationMode: Idle
+                    limit: {$empty: true}
+                    limit_L2: {$empty: true}
+                    limit_L3: {$empty: true}
+                    dischargeLimit: {$empty: true}
+                    dischargeLimit_L2: {$empty: true}
+                    dischargeLimit_L3: {$empty: true}
+                    setpoint: {$empty: true}
+                    setpoint_L2: {$empty: true}
+                    setpoint_L3: {$empty: true}
+                    setpointReactive: {$empty: true}
+                    setpointReactive_L2: {$empty: true}
+                    setpointReactive_L3: {$empty: true}
+  - send: TransactionEvent
+    payload:
+      eventType: Ended
+      timestamp: "{{now}}"
+      triggerReason: StopAuthorized
+      seqNo: 1
+      transactionInfo:
+        transactionId: "{{transaction_id}}"
+        chargingState: EVConnected
+        stoppedReason: Local
+      idToken:
+        idToken: "{{id_token.valid}}"
+        type: "{{profile.id_token_type}}"
+    expect:
+      match:
+        idTokenInfo:
+          status: Accepted
+  - send: StatusNotification
+    payload: {timestamp: "{{now}}", connectorStatus: Available, evseId: "{{profile.evse_id}}", connectorId: "{{profile.connector_id}}"}
+  - send: Heartbeat

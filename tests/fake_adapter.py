@@ -155,6 +155,7 @@ _KNOWN_STATION_ACTIONS = {
         "NotifyEVChargingNeeds", "NotifyEVChargingSchedule",
         "PublishFirmwareStatusNotification", "NotifyDisplayMessages", "NotifySettlement",
         "VatNumberValidation", "NotifyPriorityCharging",
+        "NotifyDERStartStop", "NotifyDERAlarm", "ReportDERControl", "BatterySwap",
         "OpenPeriodicEventStream", "ClosePeriodicEventStream",
     },
 }  # fmt: skip
@@ -496,6 +497,34 @@ def _v21_tariff(tariff_id: str) -> dict:
     }
 
 
+_V2X_CURVES = {
+    "v2xBaseline": 0,
+    "v2xFreqWattCurve": [{"frequency": 49.8, "power": -5000}, {"frequency": 50.2, "power": 5000}],
+    "v2xSignalWattCurve": [{"signal": -1, "power": -2000}, {"signal": 1, "power": 2000}],
+}
+#: For each V2X hook the kind of the profile and the members of its period.
+_V2X_PERIODS = {
+    "central-push": ("Dynamic", {"operationMode": "CentralSetpoint", "setpoint": -5000}),
+    "external-setpoint": ("Relative", {"operationMode": "ExternalSetpoint"}),
+    "external-limit": ("Relative", {"operationMode": "ExternalLimits"}),
+    "idle": ("Relative", {"operationMode": "Idle"}),
+    "load-balancing": ("Relative", {"operationMode": "LocalLoadBalancing"}),
+    "central-schedule": ("Relative", {"operationMode": "CentralSetpoint", "setpoint": -5000}),
+    "central-frequency": ("Dynamic", {"operationMode": "CentralFrequency", "setpoint": -3000}),
+    "frequency": ("Relative", {"operationMode": "LocalFrequency", **_V2X_CURVES}),
+}
+
+
+def _v2x_profile(name: str, cmd: dict, tx) -> dict:
+    kind, period = _V2X_PERIODS[name]
+    request = _v201_set_profile("TxProfile", cmd, tx)
+    profile = request["chargingProfile"]
+    profile["chargingProfileKind"] = kind
+    profile["chargingSchedule"][0]["chargingRateUnit"] = "W"
+    profile["chargingSchedule"][0]["chargingSchedulePeriod"] = [{"startPeriod": 0, **period}]
+    return request
+
+
 def _v21_call(action: str, param: str, cmd: dict, tx) -> dict | None:
     """The payload of a call that only OCPP 2.1 has, or ``None``."""
     evse = int(cmd.get("evse_id") or 1)
@@ -524,6 +553,31 @@ def _v21_call(action: str, param: str, cmd: dict, tx) -> dict | None:
         request = _v201_set_profile("TxDefaultProfile", cmd, tx)
         _V21_PROFILES[param](request["chargingProfile"])
         return request
+    if action == "SetChargingProfile" and param.startswith("v2x-"):
+        return _v2x_profile(param.removeprefix("v2x-"), cmd, tx)
+    if action == "UpdateDynamicSchedule":
+        given = int(cmd.get("charging_profile_id") or 1)
+        return {"chargingProfileId": given, "scheduleUpdate": {"setpoint": -3000}}
+    if action == "AFRRSignal":
+        return {"timestamp": "2030-01-01T00:00:00.000Z", "signal": 1}
+    if action == "SetDERControl":
+        droop = {
+            "priority": 0, "overFreq": 50.2, "underFreq": 49.8, "overDroop": 4,
+            "underDroop": 4, "responseTime": 5,
+        }
+        return {
+            "isDefault": True, "controlId": "droop-1", "controlType": param or "FreqDroop",
+            "freqDroop": droop,
+        }
+    if action == "GetDERControl":
+        return {"requestId": 51, "controlType": "FreqDroop"}
+    if action == "ClearDERControl":
+        return {"isDefault": True, "controlType": "FreqDroop"}
+    if action == "RequestBatterySwap":
+        token = cmd.get("id_token") or DEFAULT_VALID_TOKENS[0]
+        if param == "another-token":
+            token = "OTHER-DRIVER"
+        return {"requestId": 52, "idToken": {"idToken": token, "type": "ISO14443"}}
     if action == "UsePriorityCharging":
         activate = param != "priority-off"
         return {"transactionId": str(tx or "tx-unknown"), "activate": activate}

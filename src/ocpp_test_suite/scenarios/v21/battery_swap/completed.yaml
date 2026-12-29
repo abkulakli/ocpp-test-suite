@@ -1,0 +1,88 @@
+id: v21.battery_swap.completed
+title: A driver swaps an empty battery for a charged one
+ocpp: "2.1"
+spec_refs: [S02, S03]
+summary: The CSMS asks for a battery swap for the given token, answers the empty battery going in and the charged one coming out under its requestId, and a Heartbeat.
+tags: [remote, battery_swap]
+requires: [id_token.valid, second_evse_id, features.battery_swap, hooks.request_battery_swap]
+steps:
+  - include: _fragments/boot.yaml
+  # A charged battery waits in the second slot.
+  - send: NotifyEvent
+    payload:
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      eventData:
+        - eventId: 1
+          timestamp: "{{now}}"
+          trigger: Delta
+          actualValue: Occupied
+          eventNotificationType: HardWiredNotification
+          component:
+            name: Connector
+            evse: {id: "{{profile.second_evse_id}}", connectorId: 1}
+          variable: {name: AvailabilityState}
+  - set_reply: RequestBatterySwap
+    reply:
+      status: Accepted
+  - trigger: request_battery_swap
+  - await: RequestBatterySwap
+    within: 30s
+    match:
+      idToken:
+        idToken: {$ignore_case: "{{id_token.valid}}"}
+  - capture:
+      request_id: $.requestId
+      swap_token: $.idToken
+  - send: BatterySwap
+    payload:
+      eventType: BatteryIn
+      requestId: "{{request_id}}"
+      idToken: "{{swap_token}}"
+      batteryData:
+        - evseId: "{{profile.evse_id}}"
+          serialNumber: OTS-BATTERY-1
+          soC: 12
+          soH: 95
+  - send: NotifyEvent
+    payload:
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      eventData:
+        - eventId: 2
+          timestamp: "{{now}}"
+          trigger: Delta
+          actualValue: Occupied
+          eventNotificationType: HardWiredNotification
+          component:
+            name: Connector
+            evse: {id: "{{profile.evse_id}}", connectorId: 1}
+          variable: {name: AvailabilityState}
+  - send: BatterySwap
+    payload:
+      eventType: BatteryOut
+      requestId: "{{request_id}}"
+      idToken: "{{swap_token}}"
+      batteryData:
+        - evseId: "{{profile.second_evse_id}}"
+          serialNumber: OTS-BATTERY-2
+          soC: 90
+          soH: 95
+  - send: NotifyEvent
+    payload:
+      generatedAt: "{{now}}"
+      seqNo: 0
+      tbc: false
+      eventData:
+        - eventId: 3
+          timestamp: "{{now}}"
+          trigger: Delta
+          actualValue: Available
+          eventNotificationType: HardWiredNotification
+          component:
+            name: Connector
+            evse: {id: "{{profile.second_evse_id}}", connectorId: 1}
+          variable: {name: AvailabilityState}
+  - send: Heartbeat

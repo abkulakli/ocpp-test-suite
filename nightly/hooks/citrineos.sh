@@ -162,6 +162,24 @@ charging_profile() {
     "$1" "$number" "$level" "$2" "$3" "${5:-}" "$schedule" "$start" "${6:-}" "$4"
 }
 
+# A SetChargingProfile request for a V2X operation mode, in watts. The arguments are the operation
+# mode and, when the one schedule period holds more, those members with their leading comma. It is
+# a TxProfile when OCPP_TRANSACTION_ID names a running transaction, else a TxDefaultProfile. The
+# profile is Relative and its period has a limit: CitrineOS refuses the kind Dynamic and a period
+# without a limit.
+v2x_profile() {
+  number=${OCPP_CHARGING_PROFILE_ID:-$((4000 + evse))}
+  schedule=$(new_number) || return 1
+  purpose=TxDefaultProfile
+  running=
+  if [ -n "${OCPP_TRANSACTION_ID:-}" ]; then
+    purpose=TxProfile
+    running=",\"transactionId\":\"$OCPP_TRANSACTION_ID\""
+  fi
+  printf '{"evseId":%s,"chargingProfile":{"id":%s,"stackLevel":0,"chargingProfilePurpose":"%s","chargingProfileKind":"Relative"%s,"chargingSchedule":[{"id":%s,"chargingRateUnit":"W","chargingSchedulePeriod":[{"startPeriod":0,"limit":11000,"operationMode":"%s"%s}]}]}}' \
+    "$evse" "$number" "$purpose" "$running" "$schedule" "$1" "${2:-}"
+}
+
 # A GetChargingProfiles request. The arguments are the criteria and further members, each with
 # its trailing comma.
 charging_profiles_request() {
@@ -638,6 +656,18 @@ case "$hook" in
   set_display_message_languages)
     path=configuration/setDisplayMessage
     body=$(display_message ',"messageExtra":[{"format":"UTF8","language":"tr-TR","content":"OCPP deneme iletisi"}]') ;;
+  set_v2x_external_setpoint)
+    path=smartcharging/setChargingProfile
+    body=$(v2x_profile ExternalSetpoint) ;;
+  set_v2x_external_limit)
+    path=smartcharging/setChargingProfile
+    body=$(v2x_profile ExternalLimits) ;;
+  set_v2x_load_balancing)
+    path=smartcharging/setChargingProfile
+    body=$(v2x_profile LocalLoadBalancing) ;;
+  set_v2x_central_schedule)
+    path=smartcharging/setChargingProfile
+    body=$(v2x_profile CentralSetpoint ',"setpoint":-5000') ;;
   *)
     echo "citrineos.sh: unknown hook '$hook'" >&2
     exit 2 ;;

@@ -1,0 +1,32 @@
+id: v21.der.event
+title: The station reports what its grid controls are doing
+ocpp: "2.1"
+spec_refs: [R04, R05]
+summary: The CSMS gives a valid answer to a grid control that starts, to an alarm that begins and ends and to the control stopping, then to a Heartbeat.
+tags: [der]
+requires: [features.der_control]
+steps:
+  - include: _fragments/boot.yaml
+  - send: NotifyDERStartStop
+    payload:
+      controlId: OTS-DER-1
+      started: true
+      timestamp: "{{now}}"
+  - send: NotifyDERAlarm
+    payload:
+      controlType: VoltWatt
+      gridEventFault: OverVoltage
+      alarmEnded: false
+      timestamp: "{{now}}"
+  - send: NotifyDERAlarm
+    payload:
+      controlType: VoltWatt
+      gridEventFault: OverVoltage
+      alarmEnded: true
+      timestamp: "{{now}}"
+  - send: NotifyDERStartStop
+    payload:
+      controlId: OTS-DER-1
+      started: false
+      timestamp: "{{now}}"
+  - send: Heartbeat

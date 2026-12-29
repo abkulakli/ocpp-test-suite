@@ -77,6 +77,8 @@ def profile(**hooks: str) -> Profile:
             "ev_schedules",
             "total_cost",
             "payment_terminal",
+            "der_control",
+            "battery_swap",
         ),
         hooks=hooks,
         hooks_timeout=5,
@@ -4050,6 +4052,8 @@ async def test_a_csms_that_writes_the_transaction_id_in_capitals_passes(
 #: The same command with the other value, so a hook that names the wrong thing is a real call.
 OTHER_PARAM = {
     "oem-root": "v2g-root",
+    "FreqDroop": "VoltVar",
+    "given-token": "another-token",
     "languages": "shown",
     "target-delta": "stream",
     "stream": "target-delta",
@@ -5128,6 +5132,167 @@ V21_CASES: list[tuple[str, object]] = [
 ]
 
 
+# -- bidirectional power transfer, DER control and battery swapping --------------------
+
+
+def tx_default(change=lambda payload: payload):
+    """``change`` on a TxDefaultProfile, the other purpose a CSMS may send a V2X mode in."""
+
+    def to_default(payload):
+        fields = profile_fields(chargingProfilePurpose="TxDefaultProfile", transactionId=None)
+        return change(fields(payload))
+
+    return with_profile(to_default)
+
+
+def _v2x_faults(*extra_period_faults):
+    """What every V2X profile row has to notice, on either purpose."""
+    return (
+        with_profile(profile_fields(transactionId="42")),
+        with_profile(profile_fields(chargingProfilePurpose="ChargingStationMaxProfile")),
+        with_profile(profile_fields(chargingProfilePurpose="TxDefaultProfile")),
+        request("SetChargingProfile", evseId=9),
+        tx_default(lambda p: {**p, "evseId": 9}),
+        with_profile(period_fields(startPeriod=60)),
+        with_profile(period_fields(operationMode=None)),
+        with_profile(period_fields(operationMode="ChargingOnly")),
+        tx_default(period_fields(operationMode="ChargingOnly")),
+        tx_default(profile_fields(chargingProfilePurpose="ChargingStationMaxProfile")),
+        tx_default(period_fields(startPeriod=60)),
+        heartbeat_lost_after("SetChargingProfile"),
+        token_invalid(eventType="Started"),
+        token_invalid(eventType="Ended"),
+        *(with_profile(period_fields(**fault)) for fault in extra_period_faults),
+        *(tx_default(period_fields(**fault)) for fault in extra_period_faults),
+    )
+
+
+def _phases(*names, value=1):
+    return [{f"{name}{phase}": value} for name in names for phase in ("", "_L2", "_L3")]
+
+
+_LIMITS = [*_phases("limit"), *_phases("dischargeLimit", value=-1)]
+_SETPOINTS = [*_phases("setpoint"), *_phases("setpointReactive")]
+_UPDATE_FAULTS = (
+    request("UpdateDynamicSchedule", chargingProfileId=1),
+    request("UpdateDynamicSchedule", scheduleUpdate={}),
+    request("UpdateDynamicSchedule", scheduleUpdate={"limit": 10}),
+    heartbeat_lost_after("UpdateDynamicSchedule"),
+)
+_PUSH_FAULTS = (
+    with_profile(profile_fields(chargingProfileKind="Absolute")),
+    with_profile(period_fields(setpoint=None)),
+    tx_default(profile_fields(chargingProfileKind="Absolute")),
+    tx_default(period_fields(setpoint=None)),
+    *_UPDATE_FAULTS,
+)
+
+
+def one_point(curve: str):
+    def change(payload):
+        schedule = payload["chargingProfile"]["chargingSchedule"][0]
+        return period_fields(**{curve: schedule["chargingSchedulePeriod"][0][curve][:1]})(payload)
+
+    return with_profile(change)
+
+
+def _droop(**fields):
+    return sends("SetDERControl", lambda p: {**p, "freqDroop": changed(p["freqDroop"], fields)})
+
+
+_CURVE = {"priority": 0, "yUnit": "PctMaxW", "curveData": [{"x": 1, "y": 1}]}
+_OTHER_CONTROLS = {
+    "curve": _CURVE,
+    "enterService": {
+        "priority": 0, "highVoltage": 253, "lowVoltage": 207, "highFreq": 50.2, "lowFreq": 49.8,
+    },
+    "fixedPFAbsorb": {"priority": 0, "displacement": 0.95, "excitation": True},
+    "fixedPFInject": {"priority": 0, "displacement": 0.95, "excitation": True},
+    "fixedVar": {"priority": 0, "setpoint": 10, "unit": "PctMaxVar"},
+    "gradient": {"priority": 0, "gradient": 1, "softGradient": 1},
+    "limitMaxDischarge": {"priority": 0},
+}
+_OTHER_TOKEN = {"idToken": "OTHER-DRIVER", "type": "ISO14443"}
+
+
+V21_CASES += [
+    (f"v21.{name}", case)
+    for name, cases in (
+        ("v2x.central_push", (*_v2x_faults(), *_PUSH_FAULTS)),
+        ("v2x.external_setpoint", _v2x_faults()),
+        ("v2x.external_limit", _v2x_faults()),
+        ("v2x.idle", _v2x_faults(*_LIMITS, *_SETPOINTS)),
+        ("v2x.load_balancing", _v2x_faults()),
+        ("v2x.central_schedule", (
+            *_v2x_faults(),
+            with_profile(period_fields(setpoint=None)),
+            tx_default(period_fields(setpoint=None)),
+            refused("TransactionEvent", event(triggerReason="OperationModeChanged")),
+            invalid("TransactionEvent", event(triggerReason="OperationModeChanged")),
+        )),
+        ("v2x.frequency_push", (*_v2x_faults(*_LIMITS), *_PUSH_FAULTS)),
+        ("v2x.frequency_signal", (
+            *_v2x_faults(),
+            with_profile(period_fields(v2xSignalWattCurve=None)),
+            tx_default(period_fields(v2xSignalWattCurve=None)),
+            one_point("v2xSignalWattCurve"),
+            request("AFRRSignal", signal=0),
+            heartbeat_lost_after("AFRRSignal"),
+        )),
+        ("v2x.frequency_local", (
+            *_v2x_faults(*_LIMITS, *_SETPOINTS),
+            with_profile(schedule_fields(chargingRateUnit="A")),
+            with_profile(period_fields(v2xBaseline=None)),
+            with_profile(period_fields(v2xFreqWattCurve=None)),
+            tx_default(schedule_fields(chargingRateUnit="A")),
+            tx_default(period_fields(v2xBaseline=None)),
+            tx_default(period_fields(v2xFreqWattCurve=None)),
+            one_point("v2xFreqWattCurve"),
+        )),
+        ("der.control_set", (
+            request("SetDERControl", isDefault=False),
+            request("SetDERControl", controlType="VoltVar"),
+            sends("SetDERControl", lambda p: without(p, "freqDroop")),
+            _droop(startTime="2030-01-01T00:00:00.000Z"),
+            _droop(duration=60),
+            *(request("SetDERControl", **{key: value}) for key, value in _OTHER_CONTROLS.items()),
+            request("GetDERControl", isDefault=False),
+            request("GetDERControl", controlType="VoltVar"),
+            request("GetDERControl", controlId="another"),
+            request("ClearDERControl", isDefault=False),
+            request("ClearDERControl", controlType="VoltVar"),
+            request("ClearDERControl", controlId="another"),
+            refused("ReportDERControl"),
+            invalid("ReportDERControl"),
+            heartbeat_lost_after("ClearDERControl"),
+        )),
+        ("der.event", (
+            refused("NotifyDERStartStop", lambda p: p["started"]),
+            refused("NotifyDERStartStop", lambda p: not p["started"]),
+            invalid("NotifyDERStartStop", lambda p: p["started"]),
+            refused("NotifyDERAlarm", lambda p: not p["alarmEnded"]),
+            refused("NotifyDERAlarm", lambda p: p["alarmEnded"]),
+            invalid("NotifyDERAlarm"),
+            refused("Heartbeat"),
+        )),
+        ("battery_swap.refused", (
+            request("RequestBatterySwap", idToken=_OTHER_TOKEN),
+            heartbeat_lost_after("RequestBatterySwap"),
+        )),
+        ("battery_swap.completed", (
+            request("RequestBatterySwap", idToken=_OTHER_TOKEN),
+            refused("BatterySwap", lambda p: p["eventType"] == "BatteryIn"),
+            refused("BatterySwap", lambda p: p["eventType"] == "BatteryOut"),
+            invalid("BatterySwap"),
+            refused("NotifyEvent", lambda p: p["eventData"][0]["actualValue"] == "Occupied"),
+            refused("NotifyEvent", lambda p: p["eventData"][0]["actualValue"] == "Available"),
+            heartbeat_lost_after("RequestBatterySwap"),
+        )),
+    )
+    for case in cases
+]
+
+
 def test_every_2_1_only_scenario_has_broken_csms_rows():
     assert {scenario_id for scenario_id, _ in V21_CASES} == V21_ONLY_IDS
 
@@ -5253,6 +5418,71 @@ V21_ALLOWED = [
     ),
     ("monitoring.target_delta", monitor(variable={"name": "power"})),
     ("monitoring.event_stream_opened", monitor(periodicEventStream={"values": 10})),
+]
+
+
+def upper_case_transaction(payload):
+    profile = payload["chargingProfile"]
+    return profile_fields(transactionId=profile["transactionId"].upper())(payload)
+
+
+def two_periods(payload):
+    given = payload["chargingProfile"]
+    schedule = given["chargingSchedule"][0]
+    first = schedule["chargingSchedulePeriod"][0]
+    periods = [first, {**first, "startPeriod": 600}]
+    changed_schedule = {**schedule, "chargingSchedulePeriod": periods}
+    return {**payload, "chargingProfile": {**given, "chargingSchedule": [changed_schedule]}}
+
+
+_V2X_PUSHED = ("central_push", "frequency_push")
+_V2X_ANY_KIND = (
+    "external_setpoint", "external_limit", "idle", "load_balancing", "central_schedule",
+    "frequency_signal", "frequency_local",
+)
+
+V21_ALLOWED += [
+    *(
+        (f"v2x.{name}", case)
+        for name in (*_V2X_PUSHED, *_V2X_ANY_KIND)
+        for case in (
+            tx_default(),
+            tx_default(lambda p: {**p, "evseId": 0}),
+            with_profile(upper_case_transaction),
+        )
+    ),
+    *(
+        (f"v2x.{name}", case)
+        for name in _V2X_ANY_KIND
+        for case in (
+            absolute(),
+            absolute(profile_fields(chargingProfileKind="Recurring", recurrencyKind="Daily")),
+            with_profile(profile_fields(chargingProfileKind="Dynamic")),
+            with_profile(two_periods),
+        )
+    ),
+    ("v2x.idle", with_profile(period_fields(preconditioningRequest=True, evseSleep=True))),
+    ("v2x.external_setpoint", with_profile(period_fields(limit=11000, dischargeLimit=-11000))),
+    ("v2x.external_limit", with_profile(period_fields(limit=11000))),
+    ("v2x.load_balancing", with_profile(period_fields(limit=11000))),
+    ("v2x.central_schedule", with_profile(period_fields(limit=11000, dischargeLimit=-11000))),
+    ("v2x.central_schedule", with_profile(period_fields(setpoint=0))),
+    ("v2x.frequency_local", with_profile(period_fields(v2xSignalWattCurve=None))),
+    ("der.control_set", sends("GetDERControl", lambda p: {"requestId": p["requestId"]})),
+    ("der.control_set", request("GetDERControl", isDefault=True, controlId="DROOP-1")),
+    ("der.control_set", sends("ClearDERControl", lambda p: {"isDefault": True})),
+    (
+        "der.control_set",
+        sends("ClearDERControl", lambda p: {"isDefault": True, "controlId": "DROOP-1"}),
+    ),
+    (
+        "battery_swap.completed",
+        request("RequestBatterySwap", idToken={"idToken": "valid-token-1", "type": "Central"}),
+    ),
+    (
+        "battery_swap.refused",
+        request("RequestBatterySwap", idToken={"idToken": "valid-token-1", "type": "Central"}),
+    ),
 ]
 
 

@@ -277,6 +277,8 @@ def test_the_feature_names():
         "contract_tokens",
         "total_cost",
         "payment_terminal",
+        "der_control",
+        "battery_swap",
     )
 
 

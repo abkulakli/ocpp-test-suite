@@ -67,6 +67,19 @@ V21_ONLY_IDS = {
     "v21.monitoring.event_stream_refused",
     "v21.monitoring.event_streams",
     "v21.display.driver_language",
+    "v21.v2x.central_push",
+    "v21.v2x.external_setpoint",
+    "v21.v2x.external_limit",
+    "v21.v2x.idle",
+    "v21.v2x.load_balancing",
+    "v21.v2x.central_schedule",
+    "v21.v2x.frequency_push",
+    "v21.v2x.frequency_signal",
+    "v21.v2x.frequency_local",
+    "v21.der.control_set",
+    "v21.der.event",
+    "v21.battery_swap.refused",
+    "v21.battery_swap.completed",
 }
 V21_IDS = {"v21." + i.removeprefix("v201.") for i in V201_IDS} | V21_ONLY_IDS
 #: The 2.1-only scenarios that need nothing from a profile, and those that leave the reply of the
@@ -103,7 +116,7 @@ def v201():
 
 def test_the_packaged_v21_scenarios_are_the_v201_ones_and_the_new_ones(v21):
     ids = [s.id for s in v21]
-    assert len(ids) == len(set(ids)) == 248
+    assert len(ids) == len(set(ids)) == 261
     assert set(ids) == V21_IDS
     assert all(s.ocpp == "2.1" for s in v21)
 
@@ -289,6 +302,13 @@ def test_no_v21_scenario_cites_a_requirement_that_binds_only_the_station(v21):
     assert {"B01", "B12", "G01"} <= cited
 
 
+#: The operation modes of bidirectional power transfer.
+V2X_MODES = (
+    "CentralSetpoint", "ExternalSetpoint", "ExternalLimits", "CentralFrequency",
+    "LocalFrequency", "LocalLoadBalancing", "Idle",
+)
+
+
 def test_every_awaited_charging_period_asks_for_a_limit(v21, v201):
     def periods(node):
         if isinstance(node, dict):
@@ -308,7 +328,12 @@ def test_every_awaited_charging_period_asks_for_a_limit(v21, v201):
             for period in periods(step.match)
         ]
         assert found
-        assert [i for i, p in found if p.get("limit") != {"$not_empty": True}] == []
+        # A V2X mode has its own fields; every other period needs a limit.
+        assert [
+            i
+            for i, p in found
+            if p.get("operationMode") not in V2X_MODES and p.get("limit") != {"$not_empty": True}
+        ] == []
 
 
 #: The actions a 2.0.1 station starts; the CSMS starts every other one, and DataTransfer both sides.
@@ -370,10 +395,13 @@ def test_the_fields_2_1_no_longer_requires_of_a_csms_are_all_covered():
 def test_the_2_1_only_profile_keys_are_documented_and_can_be_set():
     doc = (REPO / "docs" / "profile.md").read_text(encoding="utf-8")
     example = (REPO / "examples" / "ocpp-test.yaml").read_text(encoding="utf-8")
-    full = Profile(id_tokens={"no_credit": "TOKEN"}, features=("payment_terminal",))
+    features = ("payment_terminal", "der_control", "battery_swap")
+    full = Profile(id_tokens={"no_credit": "TOKEN"}, features=features)
     for key, documented, written in (
         ("id_token.no_credit", "`id_tokens.no_credit`", "no_credit: "),
         ("features.payment_terminal", "`payment_terminal`", "payment_terminal"),
+        ("features.der_control", "`der_control`", "der_control"),
+        ("features.battery_swap", "`battery_swap`", "battery_swap"),
     ):
         assert full.has(key) and not Profile().has(key), key
         assert documented in doc and written in example, key

@@ -201,10 +201,24 @@ HOOKS["v21"] = HOOKS["v201"] | {
     "set_priority_profile": ("SetChargingProfile", "priority"),
     "use_priority_charging": ("UsePriorityCharging", "priority-on"),
     "install_oem_root": ("InstallCertificate", "oem-root"),
+    "set_v2x_central_push": ("SetChargingProfile", "v2x-central-push"),
+    "set_v2x_external_setpoint": ("SetChargingProfile", "v2x-external-setpoint"),
+    "set_v2x_external_limit": ("SetChargingProfile", "v2x-external-limit"),
+    "set_v2x_idle": ("SetChargingProfile", "v2x-idle"),
+    "set_v2x_load_balancing": ("SetChargingProfile", "v2x-load-balancing"),
+    "set_v2x_central_schedule": ("SetChargingProfile", "v2x-central-schedule"),
+    "set_v2x_central_frequency": ("SetChargingProfile", "v2x-central-frequency"),
+    "set_v2x_frequency": ("SetChargingProfile", "v2x-frequency"),
+    "update_dynamic_schedule": ("UpdateDynamicSchedule", ""),
+    "afrr_signal": ("AFRRSignal", ""),
+    "set_der_control": ("SetDERControl", "FreqDroop"),
+    "get_der_control": ("GetDERControl", ""),
+    "clear_der_control": ("ClearDERControl", ""),
+    "request_battery_swap": ("RequestBatterySwap", "given-token"),
 }
 
 #: How many scenarios each version ships. A new scenario changes this number on purpose.
-SCENARIO_COUNT = {"v16": 92, "v201": 218, "v21": 248}
+SCENARIO_COUNT = {"v16": 92, "v201": 218, "v21": 261}
 
 
 @dataclass
@@ -309,6 +323,8 @@ def write_profile(
             "ev_schedules",
             "total_cost",
             "payment_terminal",
+            "der_control",
+            "battery_swap",
         ],
         "default_timeout": 3,
         "hooks": commands,

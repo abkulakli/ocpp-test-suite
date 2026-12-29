@@ -1,0 +1,64 @@
+id: v21.der.control_set
+title: The CSMS sets, reads back and removes a grid control
+ocpp: "2.1"
+spec_refs: [R04, R04.FR.12, R04.FR.16]
+summary: The CSMS sets a default frequency droop, asks for it, takes the report of the station, clears it and answers a Heartbeat.
+tags: [remote, der]
+requires: [hooks.set_der_control, hooks.get_der_control, hooks.clear_der_control]
+steps:
+  - include: _fragments/boot.yaml
+  - set_reply: SetDERControl
+    reply:
+      status: Accepted
+  - set_reply: GetDERControl
+    reply:
+      status: Accepted
+  - set_reply: ClearDERControl
+    reply:
+      status: Accepted
+  - trigger: set_der_control
+  - await: SetDERControl
+    within: 30s
+    match:
+      isDefault: true
+      controlType: FreqDroop
+      freqDroop:
+        startTime: {$empty: true}
+        duration: {$empty: true}
+      curve: {$empty: true}
+      enterService: {$empty: true}
+      fixedPFAbsorb: {$empty: true}
+      fixedPFInject: {$empty: true}
+      fixedVar: {$empty: true}
+      gradient: {$empty: true}
+      limitMaxDischarge: {$empty: true}
+  - capture:
+      control_id: $.controlId
+      droop: $.freqDroop
+  - trigger: get_der_control
+  - await: GetDERControl
+    within: 30s
+    match:
+      isDefault: {$any_of: [{$empty: true}, true]}
+      controlType: {$any_of: [{$empty: true}, FreqDroop]}
+      controlId: {$any_of: [{$empty: true}, {$ignore_case: "{{control_id}}"}]}
+  - capture:
+      request_id: $.requestId
+  # The station reports the control as the CSMS set it.
+  - send: ReportDERControl
+    payload:
+      requestId: "{{request_id}}"
+      tbc: false
+      freqDroop:
+        - id: "{{control_id}}"
+          isDefault: true
+          isSuperseded: false
+          freqDroop: "{{droop}}"
+  - trigger: clear_der_control
+  - await: ClearDERControl
+    within: 30s
+    match:
+      isDefault: true
+      controlType: {$any_of: [{$empty: true}, FreqDroop]}
+      controlId: {$any_of: [{$empty: true}, {$ignore_case: "{{control_id}}"}]}
+  - send: Heartbeat
